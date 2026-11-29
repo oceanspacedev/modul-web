@@ -1,10 +1,11 @@
 {{-- Satu kartu dokumen di form Permintaan Dokumen. $i = indeks (atau __INDEX__ di template), $process = nilai lama,
-     $templateMode = kategori terpilih bertemplate (mis. Jobdesk). Bagian [data-mode] yang tidak dipakai disembunyikan dan
+     $templateMode = kategori terpilih bertemplate (mis. Jobdesk), $asksSistem = kategori menanyakan sistem/alat (bukan SOP). Bagian [data-mode] yang tidak dipakai disembunyikan dan
      dinonaktifkan supaya tidak ikut terkirim; JavaScript form menyesuaikannya saat kategori diganti. --}}
 @php
     // Titik prioritas: isian status yang sama di tema terang dan gelap (kontras >= 3:1 di kedua permukaan).
     $priorityColors = ['Urgent' => 'var(--danger-solid)', 'High' => '#ea580c', 'Medium' => '#ca8a04', 'Low' => 'var(--success-solid)'];
     $templateMode ??= false;
+    $asksSistem ??= ! $templateMode;
     $lampiranError = $errors->first("proses.$i.lampiran*");
     $templateError = $errors->has("proses.$i.template");
 @endphp
@@ -66,7 +67,7 @@
         </fieldset>
 
         <div class="form-row">
-            <div class="form-group col-12 mb-0">
+            <div class="form-group col-md mb-md-0">
                 <label id="proses-{{ $i }}-prioritas">Prioritas <span class="text-danger">*</span></label>
                 <div class="request-seg" role="radiogroup" aria-labelledby="proses-{{ $i }}-prioritas">
                     @foreach (App\Models\OdDocument::PRIORITAS as $priority)
@@ -78,6 +79,12 @@
                 </div>
                 <div class="invalid-feedback{{ $errors->has("proses.$i.prioritas") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][prioritas]">{{ $errors->first("proses.$i.prioritas") }}</div>
             </div>
+            <fieldset class="form-group col-md-5 mb-0" data-sistem @if (! $asksSistem) hidden disabled @endif>
+                <label for="proses-{{ $i }}-sistem">Sistem / alat <span class="text-muted font-weight-normal">(opsional)</span></label>
+                <input type="text" class="form-control @error("proses.$i.sistem") is-invalid @enderror" id="proses-{{ $i }}-sistem" name="proses[{{ $i }}][sistem]" maxlength="200"
+                    value="{{ $process['sistem'] ?? '' }}" placeholder="Contoh: Accurate, Excel">
+                @error("proses.$i.sistem")<div class="invalid-feedback">{{ $message }}</div>@enderror
+            </fieldset>
         </div>
     </div>
 </div>

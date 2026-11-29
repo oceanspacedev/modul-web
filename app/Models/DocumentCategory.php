@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class DocumentCategory extends Model
 {
+    /** Kategori yang tidak menanyakan sistem/alat yang dipakai di Permintaan Dokumen. */
+    public const CODES_WITHOUT_SISTEM = ['SOP'];
+
     /** Kategori cadangan untuk jenis yang tidak dikenal. */
     public const FALLBACK_CODE = 'Dokumen Lainnya';
 
@@ -211,6 +214,17 @@ class DocumentCategory extends Model
     public function hasTemplate(): bool
     {
         return filled($this->template_path);
+    }
+
+    /** Permintaan Dokumen kategori ini menanyakan sistem/alat yang dipakai (tidak untuk SOP dan kategori bertemplate). */
+    public function asksSistem(): bool
+    {
+        return ! $this->hasTemplate() && ! self::withoutSistem($this->code);
+    }
+
+    public static function withoutSistem(?string $code): bool
+    {
+        return in_array(strtoupper((string) $code), self::CODES_WITHOUT_SISTEM, true);
     }
 
     public function label(): string

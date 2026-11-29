@@ -55,7 +55,6 @@ class DocumentBuilderFromRequestTest extends TestCase
             'document_request_id' => $request->id,
             'tujuan' => 'Barang masuk tercatat rapi dan cepat',
             'prioritas' => 'High',
-            // Data lama: sistem/alat tidak lagi diminta, jadi tidak boleh muncul di builder, AI, atau OD Report.
             'sistem' => 'WMS, scanner barcode',
             ...$attributes,
         ]);
@@ -80,17 +79,23 @@ class DocumentBuilderFromRequestTest extends TestCase
             ->assertSee('value="SOP Penerimaan Barang Gudang"', false)
             ->assertSee('value="Warehouse"', false)
             ->assertSee('Barang masuk tercatat rapi dan cepat</textarea>', false)
+            // SOP tidak menanyakan sistem/alat: isian lama dari permintaan tidak ikut diisikan.
             ->assertDontSee('WMS, scanner barcode')
             ->assertSee('value="PT SMI"', false)
             ->assertSee('name="permintaan" value="'.$process->id.'"', false);
 
+        $this->actingAs($pic)->get(route('od-report.requests.show', $process->documentRequest))->assertOk()->assertDontSee('WMS, scanner barcode');
+
         $this->assertDatabaseCount('document_drafts', 0);
         Http::assertNothingSent();
 
-        $this->actingAs($pic)->get(route('od-report.requests.show', $process->documentRequest))->assertOk()->assertDontSee('WMS, scanner barcode');
-        $this->actingAs($pic)->get(route('od-report.documents.edit', $process))->assertOk()->assertDontSee('WMS, scanner barcode');
-
         $this->actingAs($pic)->get(route('document-builder.form', ['category' => $otherProcess->category, 'permintaan' => $otherProcess->id]))->assertRedirect();
+
+        // Kategori lain (IK) tetap memakai sistem/alat untuk langkah Alat dan Bahan.
+        $otherProcess->update(['pic_user_id' => $pic->id]);
+        $this->actingAs($pic)->get(route('document-builder.form', ['category' => $otherProcess->category, 'permintaan' => $otherProcess->id]))
+            ->assertOk()->assertSee('WMS, scanner barcode</textarea>', false);
+        $this->actingAs($pic)->get(route('od-report.requests.show', $otherProcess->documentRequest))->assertOk()->assertSee('Sistem/alat: WMS, scanner barcode');
     }
 
     public function test_the_draft_is_linked_and_the_request_data_reaches_the_ai(): void

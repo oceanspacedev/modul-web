@@ -194,7 +194,7 @@ class HelpdeskIntegrationTest extends TestCase
         $this->assertSame('repeater', $proses['type']);
         $this->assertSame([1, FormSchema::MAX_DOCUMENTS], [$proses['min_items'], $proses['max_items']]);
         $this->assertSame(1, FormSchema::MAX_DOCUMENTS);
-        $this->assertSame(['judul', 'prioritas', 'tujuan', 'lampiran'], array_column($proses['fields'], 'key'));
+        $this->assertSame(['judul', 'prioritas', 'tujuan', 'sistem', 'lampiran'], array_column($proses['fields'], 'key'));
         $this->assertSame(OdDocument::PRIORITAS, array_column(self::find($proses['fields'], 'prioritas')['options'], 'value'));
         $this->assertSame([
             'accept' => OdDocumentAttachment::LAMPIRAN_EXTENSIONS,
@@ -275,6 +275,7 @@ class HelpdeskIntegrationTest extends TestCase
     {
         $fields = $this->api()->get('/api/helpdesk/v1/forms/SOP')->assertOk()->json('data.fields');
         $this->assertNotContains('obs_tanggal_1', array_column($fields, 'key'));
+        // SOP tidak menanyakan sistem/alat; kategori biasa lain (IK di atas) tetap menanyakannya.
         $this->assertSame(['judul', 'prioritas', 'tujuan', 'lampiran'], array_column(self::find($fields, 'proses')['fields'], 'key'));
 
         $jd = $this->jobdeskWithTemplate();

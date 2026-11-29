@@ -2,10 +2,11 @@
 
 @php
     $old = fn ($key, $default = null) => old($key, $prefill[$key] ?? $default);
-    $processes = old('proses', [['judul' => '', 'tujuan' => '', 'prioritas' => '']]);
+    $processes = old('proses', [['judul' => '', 'tujuan' => '', 'prioritas' => '', 'sistem' => '']]);
     $steps = ['Data pemohon', 'Dokumen', 'Observasi'];
     $chosen = (int) old('kategori', $selectedCategory);
     $templateMode = (bool) $categories->firstWhere('id', $chosen)?->hasTemplate();
+    $asksSistem = $categories->firstWhere('id', $chosen)?->asksSistem() ?? true;
     $icons = ['SOP' => 'fa-tasks', 'SE' => 'fa-envelope-open-text', 'MEMO' => 'fa-sticky-note', 'IK' => 'fa-tools', 'JD' => 'fa-user-tie', 'PL' => 'fa-bullseye', 'PLAN' => 'fa-bullseye'];
     $required = '<span class="text-danger">*</span>';
 @endphp
@@ -150,7 +151,7 @@
                                 @foreach ($categories as $category)
                                     <label class="choice-card request-category" for="kategori-{{ $category->id }}">
                                         <input type="radio" class="@error('kategori') is-invalid @enderror" id="kategori-{{ $category->id }}" name="kategori" value="{{ $category->id }}" required
-                                            data-needs-observation="{{ $category->needs_observation ? 1 : 0 }}" data-template="{{ $category->hasTemplate() ? 1 : 0 }}" @checked($chosen === $category->id)>
+                                            data-needs-observation="{{ $category->needs_observation ? 1 : 0 }}" data-template="{{ $category->hasTemplate() ? 1 : 0 }}" data-asks-sistem="{{ $category->asksSistem() ? 1 : 0 }}" @checked($chosen === $category->id)>
                                         <span class="request-category-check"><i class="fas fa-check"></i></span>
                                         <span class="request-category-icon"><i class="fas {{ $icons[strtoupper($category->code)] ?? 'fa-file-alt' }}"></i></span>
                                         <span class="choice-card-title">{{ $category->code }}</span>
@@ -197,7 +198,7 @@
                         </div>
                         <div id="processList">
                             @foreach ($processes as $i => $process)
-                                @include('document-request._process', ['i' => $i, 'process' => $process, 'templateMode' => $templateMode])
+                                @include('document-request._process', ['i' => $i, 'process' => $process, 'templateMode' => $templateMode, 'asksSistem' => $asksSistem])
                             @endforeach
                         </div>
                         @error('proses')<div class="alert alert-danger">{{ $message }}</div>@enderror
@@ -251,7 +252,7 @@
 </section>
 
 <template id="processTemplate">
-    @include('document-request._process', ['i' => '__INDEX__', 'process' => [], 'templateMode' => $templateMode])
+    @include('document-request._process', ['i' => '__INDEX__', 'process' => [], 'templateMode' => $templateMode, 'asksSistem' => $asksSistem])
 </template>
 @endsection
 
@@ -286,7 +287,8 @@
         }
 
         // Kategori bertemplate (mis. Jobdesk): kartu dokumen berisi keterangan baru/revisi dan template terisi, bukan
-        // uraian dan lampiran. Bagian yang tidak dipakai dinonaktifkan supaya tidak divalidasi atau terkirim.
+        // uraian, lampiran, dan sistem. SOP juga tidak menanyakan sistem/alat. Bagian yang tidak dipakai dinonaktifkan
+        // supaya tidak divalidasi atau terkirim.
         function syncMode(root) {
             const chosen = chosenCategory();
             const template = !!chosen && chosen.dataset.template === '1';
@@ -294,6 +296,11 @@
                 const off = part.dataset.mode !== (template ? 'template' : 'normal');
                 part.hidden = off;
                 if (part.tagName === 'FIELDSET') { part.disabled = off; }
+            });
+            const asksSistem = !chosen || chosen.dataset.asksSistem === '1';
+            root.querySelectorAll('[data-sistem]').forEach(part => {
+                part.hidden = !asksSistem;
+                part.disabled = !asksSistem;
             });
             root.querySelectorAll('[data-placeholder-normal]').forEach(input => {
                 input.placeholder = template ? input.dataset.placeholderTemplate : input.dataset.placeholderNormal;
