@@ -12,6 +12,7 @@ Route::prefix('helpdesk/v1')->name('api.helpdesk.')
     ->group(function () {
         Route::get('categories', 'categories')->name('categories');
         Route::get('forms/{categoryKey}', 'form')->name('forms.show');
+        Route::get('tickets', 'index')->name('tickets.index');
         Route::post('tickets', 'store')->name('tickets.store');
         Route::get('tickets/{ref}', 'show')->name('tickets.show');
         Route::put('webhook', 'registerWebhook')->name('webhook.register');

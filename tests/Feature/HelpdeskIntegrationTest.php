@@ -133,7 +133,7 @@ class HelpdeskIntegrationTest extends TestCase
     public function test_every_endpoint_requires_the_bearer_token(): void
     {
         $code = DocumentRequest::generateCode();
-        foreach (['/api/helpdesk/v1/categories', '/api/helpdesk/v1/forms/IK', "/api/helpdesk/v1/tickets/{$code}"] as $url) {
+        foreach (['/api/helpdesk/v1/categories', '/api/helpdesk/v1/forms/IK', '/api/helpdesk/v1/tickets', "/api/helpdesk/v1/tickets/{$code}"] as $url) {
             $this->getJson($url)->assertUnauthorized()->assertJsonPath('message', 'Token integrasi tidak valid.');
             $this->withToken('salah')->getJson($url)->assertUnauthorized();
         }
@@ -472,7 +472,7 @@ class HelpdeskIntegrationTest extends TestCase
         $show()->assertJsonPath('data.status.code', 'cancelled')->assertJsonPath('data.files', []);
     }
 
-    public function test_only_helpdesk_requests_are_readable(): void
+    public function test_web_requests_are_readable_too(): void
     {
         $this->post(route('document-request.store'), [
             'kategori' => DocumentCategory::where('code', 'SOP')->value('id'), 'nama' => 'Budi', 'divisi' => 'Gudang',
@@ -485,7 +485,9 @@ class HelpdeskIntegrationTest extends TestCase
         // Form web tetap mengabari pemohonnya.
         $this->assertSame(1, $this->requesterMessages());
 
-        $this->api()->get("/api/helpdesk/v1/tickets/{$web->code}")->assertNotFound();
+        // Kontrak v1.3: helpdesk memantau semua pengajuan, termasuk yang masuk langsung lewat form web.
+        $this->api()->get("/api/helpdesk/v1/tickets/{$web->code}")->assertOk()->assertJsonPath('data.ref', $web->code)
+            ->assertJsonPath('data.status.code', 'open');
         $this->api()->get('/api/helpdesk/v1/tickets/IK-20261118-XXXX')->assertNotFound();
     }
 

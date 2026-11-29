@@ -41,10 +41,8 @@ class TicketSnapshot
 
         return [
             'ref' => $request->code,
-            'url' => route('document-request.track', ['kode' => $request->code]),
-            // Halaman lacak publik: helpdesk mengarahkan pemohon ke sini setelah pengajuan berhasil. Dibangun dari
-            // APP_URL (alamat yang dibuka pemohon), bukan host yang dipakai helpdesk memanggil API (bisa alamat internal).
-            'track_url' => rtrim((string) config('app.url'), '/').route('document-request.track', ['kode' => $request->code], false),
+            'url' => self::url($request),
+            'track_url' => self::trackUrl($request),
             'status' => self::status($request, $processes),
             'summary' => self::summary($request, $processes),
             'items' => $processes->map(fn (OdDocument $process) => [
@@ -71,6 +69,20 @@ class TicketSnapshot
                 ])->values()->all(),
             'updated_at' => self::time(self::updatedAt($request, $processes)),
         ];
+    }
+
+    public static function url(DocumentRequest $request): string
+    {
+        return route('document-request.track', ['kode' => $request->code]);
+    }
+
+    /**
+     * Halaman lacak publik: helpdesk mengarahkan pemohon ke sini setelah pengajuan berhasil. Dibangun dari APP_URL
+     * (alamat yang dibuka pemohon), bukan host yang dipakai helpdesk memanggil API (bisa alamat internal).
+     */
+    public static function trackUrl(DocumentRequest $request): string
+    {
+        return rtrim((string) config('app.url'), '/').route('document-request.track', ['kode' => $request->code], false);
     }
 
     /**
@@ -149,7 +161,7 @@ class TicketSnapshot
             ->filter()->map(fn ($time) => Carbon::parse($time))->max();
     }
 
-    private static function time(mixed $time): ?string
+    public static function time(mixed $time): ?string
     {
         return $time ? Carbon::parse($time)->toIso8601String() : null;
     }
