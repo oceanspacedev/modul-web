@@ -32,6 +32,8 @@ class DocumentRequestRules
 
     public const TUJUAN_MAX = 2000;
 
+    public const SISTEM_MAX = 200;
+
     public const OBS_CATATAN_MAX = 300;
 
     public const IDEMPOTENCY_KEY_MAX = 64;
@@ -85,6 +87,7 @@ class DocumentRequestRules
                 'proses.*.template' => ['required', 'file', 'extensions:'.implode(',', OdDocumentAttachment::TEMPLATE_EXTENSIONS), "max:{$maxKb}"],
             ] : [
                 'proses.*.tujuan' => ['required', 'string', 'min:'.self::TUJUAN_MIN, 'max:'.self::TUJUAN_MAX],
+                'proses.*.sistem' => ['nullable', 'string', 'max:'.self::SISTEM_MAX],
                 'proses.*.lampiran' => ['nullable', 'array', 'max:'.OdDocumentAttachment::MAX_FILES],
                 'proses.*.lampiran.*' => ['file', 'extensions:'.implode(',', OdDocumentAttachment::LAMPIRAN_EXTENSIONS), "max:{$maxKb}"],
             ]),
@@ -113,6 +116,7 @@ class DocumentRequestRules
             'proses.*.judul' => 'judul',
             'proses.*.tujuan' => 'uraian',
             'proses.*.prioritas' => 'prioritas',
+            'proses.*.sistem' => 'sistem/alat',
             'proses.*.lampiran' => 'lampiran',
             'proses.*.lampiran.*' => 'lampiran',
             'proses.*.template' => 'template terisi',

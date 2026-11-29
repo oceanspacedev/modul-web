@@ -74,6 +74,7 @@ class DocumentRequestService
                         'tujuan' => $template ? null : $process['tujuan'],
                         'jenis_pengajuan' => $template ? $process['jenis_pengajuan'] : null,
                         'prioritas' => $process['prioritas'],
+                        'sistem' => $template ? null : ($process['sistem'] ?? null),
                         'stage' => $firstStage,
                         'sort' => $index + 1,
                     ]);

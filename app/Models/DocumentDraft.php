@@ -71,11 +71,13 @@ class DocumentDraft extends Model
             'IK' => 'activity',
             default => 'objective',
         };
+        $toolsKey = $template['key'] === 'IK' ? 'equipment' : 'tools';
 
         $values = [
             'title' => $process->title,
             'department' => $process->documentRequest?->departemen,
             $purposeKey => $process->tujuan,
+            $toolsKey => $process->sistem,
         ];
 
         $keys = array_column($template['questions'], 'key');
@@ -108,6 +110,7 @@ class DocumentDraft extends Model
             'Atasan pemohon' => $request->atasan,
             'Judul yang diminta' => $process->title,
             'Tujuan menurut pemohon' => $process->tujuan,
+            'Sistem / alat yang dipakai' => $process->sistem,
             'Prioritas' => $process->prioritas,
             'Catatan tim OD' => $request->catatan_admin,
         ], fn ($value) => filled($value));

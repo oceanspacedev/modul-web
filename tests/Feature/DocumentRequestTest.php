@@ -62,8 +62,7 @@ class DocumentRequestTest extends TestCase
         $staff = $this->member(User::OD_STAFF, 'STAFF IK');
         DocumentCategory::where('code', 'IK')->update(['pic_user_id' => $staff->id]);
 
-        $this->get(route('document-request.create'))->assertOk()->assertSee('Permintaan Dokumen')->assertSee('Instruksi Kerja')
-            ->assertDontSee('proses[0][sistem]', false);
+        $this->get(route('document-request.create'))->assertOk()->assertSee('Permintaan Dokumen')->assertSee('Instruksi Kerja');
         $response = $this->post(route('document-request.store'), $this->payload());
 
         $request = DocumentRequest::sole();
@@ -78,8 +77,6 @@ class DocumentRequestTest extends TestCase
         $this->assertSame(['Penerimaan barang', 'Retur barang'], $documents->pluck('title')->all());
         $this->assertTrue($documents->every(fn ($d) => $d->jenis === 'IK' && $d->stage === 'Pengajuan diterima' && $d->pic_user_id === $staff->id));
         $this->assertSame('Urgent', $request->load('processes')->topPriority());
-        // Sistem/alat tidak lagi diminta: kiriman lama yang masih membawanya diabaikan.
-        $this->assertTrue($documents->every(fn ($d) => $d->sistem === null));
 
         // Pemohon dikabari lewat WhatsApp dengan link lacak.
         Http::assertSent(fn ($r) => str_contains($r->body(), $request->code));

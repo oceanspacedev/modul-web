@@ -15,10 +15,9 @@ use Symfony\Component\Mime\MimeTypes;
 
 /**
  * Dokumen yang ditangani tim OD (halaman Approval Dokumen). jenis = kode Kategori Dokumen. Dokumen dari Permintaan
- * Dokumen adalah satu "proses" pengajuan: punya document_request_id, tujuan (uraian), prioritas, lampiran, dan
+ * Dokumen adalah satu "proses" pengajuan: punya document_request_id, tujuan (uraian), prioritas, sistem, lampiran, dan
  * stage yang terlihat pemohon (REQUEST_STAGES, sama untuk semua kategori). Tahap terakhir dan status bertipe done
  * selalu berjalan bersama (lihat applyStage() dan applyStatus()).
- * Kolom sistem (sistem/alat yang dipakai) hanya menyimpan data lama: tidak lagi diminta, ditampilkan, atau diekspor.
  */
 class OdDocument extends Model
 {
