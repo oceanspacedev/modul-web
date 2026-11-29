@@ -2,7 +2,7 @@
 
 @php
     $old = fn ($key, $default = null) => old($key, $prefill[$key] ?? $default);
-    $processes = old('proses', [['judul' => '', 'tujuan' => '', 'prioritas' => '', 'sistem' => '']]);
+    $processes = old('proses', [['judul' => '', 'tujuan' => '', 'prioritas' => '']]);
     $steps = ['Data pemohon', 'Dokumen', 'Observasi'];
     $chosen = (int) old('kategori', $selectedCategory);
     $templateMode = (bool) $categories->firstWhere('id', $chosen)?->hasTemplate();
@@ -286,7 +286,7 @@
         }
 
         // Kategori bertemplate (mis. Jobdesk): kartu dokumen berisi keterangan baru/revisi dan template terisi, bukan
-        // uraian, lampiran, dan sistem. Bagian yang tidak dipakai dinonaktifkan supaya tidak divalidasi atau terkirim.
+        // uraian dan lampiran. Bagian yang tidak dipakai dinonaktifkan supaya tidak divalidasi atau terkirim.
         function syncMode(root) {
             const chosen = chosenCategory();
             const template = !!chosen && chosen.dataset.template === '1';
