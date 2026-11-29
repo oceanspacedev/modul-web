@@ -17,11 +17,12 @@ use Illuminate\Support\Str;
 class TrainingPortalController extends Controller
 {
     /**
-     * Helper: cari participant by token, abort 404 ramah jika tidak ditemukan
+     * Helper: cari participant by token, abort 404 ramah jika tidak ditemukan.
+     * Link WhatsApp lama ke pelatihan yang sudah dihapus juga dianggap tidak aktif lagi.
      */
     private function findParticipant(string $token, array $with = [])
     {
-        $query = TrainingParticipant::where('token', $token);
+        $query = TrainingParticipant::where('token', $token)->whereHas('training');
 
         if (! empty($with)) {
             $query->with($with);
