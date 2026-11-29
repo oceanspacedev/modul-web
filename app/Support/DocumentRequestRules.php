@@ -87,7 +87,7 @@ class DocumentRequestRules
                 'proses.*.template' => ['required', 'file', 'extensions:'.implode(',', OdDocumentAttachment::TEMPLATE_EXTENSIONS), "max:{$maxKb}"],
             ] : [
                 'proses.*.tujuan' => ['required', 'string', 'min:'.self::TUJUAN_MIN, 'max:'.self::TUJUAN_MAX],
-                'proses.*.sistem' => ['nullable', 'string', 'max:'.self::SISTEM_MAX],
+                ...($category?->asksSistem() ?? true ? ['proses.*.sistem' => ['nullable', 'string', 'max:'.self::SISTEM_MAX]] : []),
                 'proses.*.lampiran' => ['nullable', 'array', 'max:'.OdDocumentAttachment::MAX_FILES],
                 'proses.*.lampiran.*' => ['file', 'extensions:'.implode(',', OdDocumentAttachment::LAMPIRAN_EXTENSIONS), "max:{$maxKb}"],
             ]),

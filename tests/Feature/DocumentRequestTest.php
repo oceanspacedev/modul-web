@@ -77,6 +77,7 @@ class DocumentRequestTest extends TestCase
         $this->assertSame(['Penerimaan barang', 'Retur barang'], $documents->pluck('title')->all());
         $this->assertTrue($documents->every(fn ($d) => $d->jenis === 'IK' && $d->stage === 'Pengajuan diterima' && $d->pic_user_id === $staff->id));
         $this->assertSame('Urgent', $request->load('processes')->topPriority());
+        $this->assertSame([null, 'Accurate'], $documents->pluck('sistem')->all());
 
         // Pemohon dikabari lewat WhatsApp dengan link lacak.
         Http::assertSent(fn ($r) => str_contains($r->body(), $request->code));
@@ -97,6 +98,32 @@ class DocumentRequestTest extends TestCase
 
         $this->post(route('document-request.store'), $this->payload(['website' => 'http://spam.test']))->assertSessionHas('success');
         $this->assertSame(0, DocumentRequest::count());
+    }
+
+    public function test_sop_requests_do_not_ask_for_the_system_or_tool(): void
+    {
+        $sop = DocumentCategory::where('code', 'SOP')->firstOrFail();
+        $ik = DocumentCategory::where('code', 'IK')->firstOrFail();
+        $this->assertFalse($sop->asksSistem());
+        $this->assertTrue($ik->asksSistem());
+
+        // Form web: kartu dokumen untuk SOP tidak menampilkan isian sistem/alat, kategori lain tetap.
+        $hiddenSistem = '/data-sistem\s+hidden disabled/';
+        $sopForm = $this->get(route('document-request.create', ['kategori' => 'SOP']))->assertOk()->assertSee('data-asks-sistem="0"', false);
+        $this->assertMatchesRegularExpression($hiddenSistem, $sopForm->getContent());
+        $ikForm = $this->get(route('document-request.create', ['kategori' => 'IK']))->assertOk()->assertSee('data-asks-sistem="1"', false);
+        $this->assertDoesNotMatchRegularExpression($hiddenSistem, $ikForm->getContent());
+
+        // Kiriman SOP yang masih membawa sistem/alat diabaikan, bukan ditolak.
+        $this->post(route('document-request.store'), $this->payload(['kategori' => $sop->id]))->assertSessionHasNoErrors();
+        $this->assertSame([null, null], OdDocument::orderBy('sort')->pluck('sistem')->all());
+
+        // Data SOP lama yang terlanjur berisi sistem/alat tidak ditampilkan lagi.
+        $document = OdDocument::orderBy('sort')->get()->last();
+        $document->update(['sistem' => 'Accurate lama']);
+        $this->assertNull($document->fresh()->shownSistem());
+        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $this->actingAs($leader)->get(route('od-report.requests.show', $document->documentRequest))->assertOk()->assertDontSee('Accurate lama');
     }
 
     public function test_the_observation_schedule_is_only_validated_when_the_category_needs_it(): void

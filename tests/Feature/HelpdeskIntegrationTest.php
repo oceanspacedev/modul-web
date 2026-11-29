@@ -275,7 +275,8 @@ class HelpdeskIntegrationTest extends TestCase
     {
         $fields = $this->api()->get('/api/helpdesk/v1/forms/SOP')->assertOk()->json('data.fields');
         $this->assertNotContains('obs_tanggal_1', array_column($fields, 'key'));
-        $this->assertSame(['judul', 'prioritas', 'tujuan', 'sistem', 'lampiran'], array_column(self::find($fields, 'proses')['fields'], 'key'));
+        // SOP tidak menanyakan sistem/alat; kategori biasa lain (IK di atas) tetap menanyakannya.
+        $this->assertSame(['judul', 'prioritas', 'tujuan', 'lampiran'], array_column(self::find($fields, 'proses')['fields'], 'key'));
 
         $jd = $this->jobdeskWithTemplate();
         $form = $this->api()->get('/api/helpdesk/v1/forms/JD')->assertOk()->json('data');

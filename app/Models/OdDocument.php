@@ -64,6 +64,12 @@ class OdDocument extends Model
     }
 
     /** @return BelongsTo<OdDocumentStatus, $this> */
+    /** Sistem/alat yang dipakai, kosong untuk kategori yang tidak menanyakannya (mis. SOP, termasuk data lama). */
+    public function shownSistem(): ?string
+    {
+        return DocumentCategory::withoutSistem($this->jenis) ? null : $this->sistem;
+    }
+
     public function status(): BelongsTo
     {
         return $this->belongsTo(OdDocumentStatus::class, 'od_document_status_id');

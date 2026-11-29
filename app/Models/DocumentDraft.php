@@ -77,7 +77,7 @@ class DocumentDraft extends Model
             'title' => $process->title,
             'department' => $process->documentRequest?->departemen,
             $purposeKey => $process->tujuan,
-            $toolsKey => $process->sistem,
+            $toolsKey => $process->shownSistem(),
         ];
 
         $keys = array_column($template['questions'], 'key');
@@ -110,7 +110,7 @@ class DocumentDraft extends Model
             'Atasan pemohon' => $request->atasan,
             'Judul yang diminta' => $process->title,
             'Tujuan menurut pemohon' => $process->tujuan,
-            'Sistem / alat yang dipakai' => $process->sistem,
+            'Sistem / alat yang dipakai' => $process->shownSistem(),
             'Prioritas' => $process->prioritas,
             'Catatan tim OD' => $request->catatan_admin,
         ], fn ($value) => filled($value));

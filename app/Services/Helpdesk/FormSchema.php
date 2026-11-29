@@ -132,10 +132,10 @@ class FormSchema
                 'help' => 'Jelaskan proses yang perlu didokumentasikan dan alasannya.',
                 'rules' => ['min' => DocumentRequestRules::TUJUAN_MIN, 'max' => DocumentRequestRules::TUJUAN_MAX],
             ]),
-            self::field('sistem', 'text', 'Sistem/alat yang dipakai', false, [
+            ...($category->asksSistem() ? [self::field('sistem', 'text', 'Sistem/alat yang dipakai', false, [
                 'placeholder' => 'Contoh: Accurate, Excel',
                 'rules' => ['max' => DocumentRequestRules::SISTEM_MAX],
-            ]),
+            ])] : []),
             self::field('lampiran', 'files', 'Lampiran pendukung', false, [
                 'help' => 'Word, PDF, Excel, atau Visio.',
                 'rules' => [

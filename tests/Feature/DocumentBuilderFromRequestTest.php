@@ -79,14 +79,23 @@ class DocumentBuilderFromRequestTest extends TestCase
             ->assertSee('value="SOP Penerimaan Barang Gudang"', false)
             ->assertSee('value="Warehouse"', false)
             ->assertSee('Barang masuk tercatat rapi dan cepat</textarea>', false)
-            ->assertSee('WMS, scanner barcode</textarea>', false)
+            // SOP tidak menanyakan sistem/alat: isian lama dari permintaan tidak ikut diisikan.
+            ->assertDontSee('WMS, scanner barcode')
             ->assertSee('value="PT SMI"', false)
             ->assertSee('name="permintaan" value="'.$process->id.'"', false);
+
+        $this->actingAs($pic)->get(route('od-report.requests.show', $process->documentRequest))->assertOk()->assertDontSee('WMS, scanner barcode');
 
         $this->assertDatabaseCount('document_drafts', 0);
         Http::assertNothingSent();
 
         $this->actingAs($pic)->get(route('document-builder.form', ['category' => $otherProcess->category, 'permintaan' => $otherProcess->id]))->assertRedirect();
+
+        // Kategori lain (IK) tetap memakai sistem/alat untuk langkah Alat dan Bahan.
+        $otherProcess->update(['pic_user_id' => $pic->id]);
+        $this->actingAs($pic)->get(route('document-builder.form', ['category' => $otherProcess->category, 'permintaan' => $otherProcess->id]))
+            ->assertOk()->assertSee('WMS, scanner barcode</textarea>', false);
+        $this->actingAs($pic)->get(route('od-report.requests.show', $otherProcess->documentRequest))->assertOk()->assertSee('Sistem/alat: WMS, scanner barcode');
     }
 
     public function test_the_draft_is_linked_and_the_request_data_reaches_the_ai(): void
@@ -110,7 +119,8 @@ class DocumentBuilderFromRequestTest extends TestCase
             && str_contains($prompt, 'Kode permintaan: SOP-20261120-AB12')
             && str_contains($prompt, 'Pemohon: Budi Santoso (Leader)')
             && str_contains($prompt, 'Prioritas: High')
-            && str_contains($prompt, 'Catatan tim OD: Fokus ke shift malam'));
+            && str_contains($prompt, 'Catatan tim OD: Fokus ke shift malam')
+            && ! str_contains($prompt, 'WMS, scanner barcode'));
 
         $this->actingAs($pic)->get(route('document-builder.edit', $draft))->assertOk()->assertSee('SOP-20261120-AB12');
     }

@@ -97,8 +97,8 @@
                                         <div class="ticket-field-label">Uraian</div>
                                         <div class="ticket-field-value text-break mb-3" style="white-space: pre-line;">{{ $process->tujuan }}</div>
                                     @endif
-                                    @if ($process->sistem)
-                                        <p class="small text-muted mb-3 text-break">Sistem/alat: {{ $process->sistem }}</p>
+                                    @if ($process->shownSistem())
+                                        <p class="small text-muted mb-3 text-break">Sistem/alat: {{ $process->shownSistem() }}</p>
                                     @endif
 
                                     @if ($template || $lampiran->isNotEmpty())
