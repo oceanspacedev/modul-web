@@ -118,7 +118,7 @@ class GenerateExportFile extends BackgroundTask
         // load() bertingkat yang menyusul akan memuat ulang peserta dan membuang relasi yang sudah dimuat.
         $withEvaluation = $training->has_evaluation || $training->evaluations()->exists();
         $training->load([
-            'trainer', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult',
+            'trainer', 'attendanceFields', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult',
             ...($withEvaluation
                 ? ['evaluationQuestions', 'participants.evaluation', 'participants.user.position', 'participants.user.area', 'participants.user.roles']
                 : []),

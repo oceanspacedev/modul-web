@@ -355,16 +355,19 @@ Route::middleware('auth')->group(function () {
                 });
             });
 
-            // # TRAINING EVALUATION FORM QUESTIONS
-            Route::controller(TrainingEvaluationQuestionController::class)->prefix('evaluation')->name('evaluation.')->group(function () {
-                Route::get('/', 'index')->name('index');
-                Route::post('/', 'store')->name('store');
-                Route::post('defaults', 'addDefaults')->name('defaults');
-                Route::post('copy', 'copyFrom')->name('copy');
-                Route::put('{evaluationQuestion}', 'update')->name('update');
-                Route::post('{evaluationQuestion}/move', 'move')->name('move');
-                Route::delete('{evaluationQuestion}', 'destroy')->name('destroy');
-            });
+            // # TRAINING FORM BUILDER: pertanyaan form evaluasi dan kolom form presensi (penyusun yang sama)
+            foreach (['evaluation' => 'evaluation', 'attendance-form' => 'attendance'] as $prefix => $form) {
+                Route::controller(TrainingEvaluationQuestionController::class)->prefix($prefix)->name($prefix.'.')
+                    ->group(function () use ($form) {
+                        Route::get('/', 'index')->name('index')->defaults('form', $form);
+                        Route::post('/', 'store')->name('store')->defaults('form', $form);
+                        Route::post('defaults', 'addDefaults')->name('defaults')->defaults('form', $form);
+                        Route::post('copy', 'copyFrom')->name('copy')->defaults('form', $form);
+                        Route::put('{formQuestion}', 'update')->whereNumber('formQuestion')->name('update')->defaults('form', $form);
+                        Route::post('{formQuestion}/move', 'move')->whereNumber('formQuestion')->name('move')->defaults('form', $form);
+                        Route::delete('{formQuestion}', 'destroy')->whereNumber('formQuestion')->name('destroy')->defaults('form', $form);
+                    });
+            }
 
             // # TRAINING QUIZ QUESTIONS
             Route::controller(TrainingQuestionController::class)->prefix('questions')->name('questions.')->group(function () {

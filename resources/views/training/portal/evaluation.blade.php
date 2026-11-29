@@ -100,43 +100,7 @@
                                 @endif
                             </legend>
 
-                            @if($question->isScale())
-                                <div class="rating-scale">
-                                    @foreach(\App\Support\TrainingEvaluationForm::scale() as $value)
-                                        <label class="rating-option">
-                                            <input type="radio" name="{{ $field }}" value="{{ $value }}" @required($question->is_required)
-                                                @checked($old === (string) $value)>
-                                            <span>{{ $value }}</span>
-                                        </label>
-                                    @endforeach
-                                </div>
-                                @if(filled($question->low_label) || filled($question->high_label))
-                                    <div class="rating-scale-labels gap-2">
-                                        <span class="min-w-0 text-break">{{ $question->low_label }}</span>
-                                        <span class="min-w-0 text-break">{{ $question->high_label }}</span>
-                                    </div>
-                                @endif
-                            @elseif($question->type === \App\Models\TrainingEvaluationQuestion::TYPE_CHOICE && $question->hasLongOptionList())
-                                {{-- Daftar panjang (mis. nama toko) dipilih lewat dropdown supaya form tidak memanjang. --}}
-                                <select name="{{ $field }}" class="form-control" aria-label="{{ $question->question }}" @required($question->is_required)>
-                                    <option value="">Pilih jawaban...</option>
-                                    @foreach($question->options as $option)
-                                        <option value="{{ $option }}" @selected($old === (string) $option)>{{ $option }}</option>
-                                    @endforeach
-                                </select>
-                            @elseif($question->type === \App\Models\TrainingEvaluationQuestion::TYPE_CHOICE)
-                                @foreach($question->options ?? [] as $option)
-                                    <label class="option-label">
-                                        <input type="radio" name="{{ $field }}" value="{{ $option }}" @required($question->is_required)
-                                            @checked($old === (string) $option)>
-                                        <div class="min-w-0 text-break">{{ $option }}</div>
-                                    </label>
-                                @endforeach
-                            @else
-                                <textarea name="{{ $field }}" class="form-control" rows="3" @required($question->is_required)
-                                    maxlength="{{ \App\Support\TrainingEvaluationForm::TEXT_MAX }}"
-                                    aria-label="{{ $question->question }}" placeholder="Tuliskan jawaban Anda...">{{ $old }}</textarea>
-                            @endif
+                            @include('training.portal.partials.form-answer', ['question' => $question, 'field' => $field, 'old' => $old])
                         </fieldset>
                     @endforeach
                 </div>

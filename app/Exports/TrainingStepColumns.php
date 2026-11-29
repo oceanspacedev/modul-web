@@ -3,9 +3,11 @@
 namespace App\Exports;
 
 use App\Models\Training;
+use App\Models\TrainingEvaluationQuestion;
 use App\Models\TrainingParticipant;
 use App\Models\TrainingQuizResult;
 use App\Support\StorageUrl;
+use Illuminate\Support\Collection;
 
 /**
  * Kolom rekap per langkah peserta (presensi, pretest, form evaluasi, posttest), dipakai rekap satu pelatihan
@@ -62,9 +64,10 @@ class TrainingStepColumns
      * @param  bool  $detailed  rekap satu pelatihan: ditambah waktu/bukti presensi dan catatan, pelanggaran, serta
      *                          status submit kuis
      * @param  bool  $essay  fase ini punya soal essay: nilai dipecah menjadi PG, essay, dan akhir
+     * @param  Training|null  $training  rekap rinci presensi: satu kolom tambahan per kolom form presensinya
      * @return list<string>
      */
-    public static function headings(string $step, bool $detailed = false, bool $essay = false): array
+    public static function headings(string $step, bool $detailed = false, bool $essay = false, ?Training $training = null): array
     {
         if (isset(self::PHASES[$step])) {
             $label = self::PHASES[$step][1];
@@ -81,7 +84,9 @@ class TrainingStepColumns
         }
 
         return match ($step) {
-            Training::STEP_ATTENDANCE => $detailed ? ['Status Kehadiran', 'Waktu Absen', 'Bukti Screenshot'] : ['Kehadiran'],
+            Training::STEP_ATTENDANCE => $detailed
+                ? ['Status Kehadiran', 'Waktu Absen', 'Bukti Screenshot', ...self::attendanceFieldHeadings($training)]
+                : ['Kehadiran'],
             Training::STEP_EVALUATION => ['Status Evaluasi', 'Rata-rata Evaluasi (1-5)', 'Waktu Isi Evaluasi'],
             default => [],
         };
@@ -97,7 +102,7 @@ class TrainingStepColumns
     public static function cells(string $step, Training $training, TrainingParticipant $participant, bool $detailed = false, bool $essay = false): array
     {
         if (! self::uses($training, $step)) {
-            return array_fill(0, count(self::headings($step, $detailed, $essay)), '-');
+            return array_fill(0, count(self::headings($step, $detailed, $essay, $training)), '-');
         }
 
         if (isset(self::PHASES[$step])) {
@@ -117,6 +122,15 @@ class TrainingStepColumns
                 $participant->attended_at?->format('d-m-Y H:i') ?? '-',
                 // File dibuka lama setelah export, jadi tautannya ditandatangani selama yang diizinkan S3.
                 $participant->attendance_proof ? StorageUrl::for($participant->attendance_proof, StorageUrl::MAX_TTL_MINUTES) : '-',
+                ...self::attendanceFields($training)->map(function (TrainingEvaluationQuestion $field) use ($participant) {
+                    $answer = $participant->attendanceAnswerTo($field);
+
+                    return match (true) {
+                        $answer === null => '-',
+                        $field->isPhoto() => StorageUrl::for($answer, StorageUrl::MAX_TTL_MINUTES),
+                        default => $answer,
+                    };
+                })->all(),
             ] : [$status];
         }
 
@@ -128,6 +142,43 @@ class TrainingStepColumns
             $average !== null ? (float) $average : '-',
             $evaluation?->submitted_at?->format('d-m-Y H:i') ?? '-',
         ];
+    }
+
+    /**
+     * Judul kolom rekap untuk tiap kolom form presensi pelatihan ini.
+     *
+     * @return list<string>
+     */
+    public static function attendanceFieldHeadings(?Training $training): array
+    {
+        return self::attendanceFields($training)->map(fn (TrainingEvaluationQuestion $field) => 'Presensi: '.$field->question)->all();
+    }
+
+    /**
+     * Judul kolom rekap yang berisi tautan foto (bukti lama dan kolom foto form presensi), untuk dijadikan tautan.
+     *
+     * @return list<string>
+     */
+    public static function photoHeadings(Training $training): array
+    {
+        return [
+            'Bukti Screenshot',
+            ...self::attendanceFields($training)->filter->isPhoto()->map(fn (TrainingEvaluationQuestion $field) => 'Presensi: '.$field->question)->all(),
+        ];
+    }
+
+    /**
+     * Kolom form presensi yang ikut direkap. Butuh relasi attendanceFields (dimuat bila belum).
+     *
+     * @return Collection<int, TrainingEvaluationQuestion>
+     */
+    private static function attendanceFields(?Training $training): Collection
+    {
+        if ($training === null || ! $training->has_attendance) {
+            return collect();
+        }
+
+        return $training->loadMissing('attendanceFields')->attendanceFields->values();
     }
 
     /**

@@ -47,6 +47,8 @@
                     </div>
                 </div>
             @endif
+
+            @include('training.partials.attendance-answers', ['participant' => $participant, 'fields' => $training->attendanceFields, 'portal' => true])
         </div>
     @elseif($participant->attendance_status === 'tidak_hadir')
         <div class="alert alert-danger mb-0" id="attendanceBody">
@@ -84,6 +86,47 @@
                 Sesi presensi telah dibuka! Silakan lakukan konfirmasi kehadiran Anda untuk pelatihan ini:
             </p>
 
+            @if($training->hasAttendanceForm())
+                {{-- Form presensi yang disusun pemateri: kolomnya diisi saat menekan "Saya Hadir". --}}
+                <form action="/training/portal/{{ $participant->token }}/attendance" method="POST" enctype="multipart/form-data" id="attendanceForm" data-custom-form>
+                    @csrf
+                    <input type="hidden" name="status" value="hadir">
+
+                    @foreach($training->attendanceFields as $attendanceField)
+                        @php
+                            $old = old('answers.'.$attendanceField->id);
+                            $old = is_scalar($old) ? (string) $old : '';
+                        @endphp
+                        <fieldset class="form-group mb-3">
+                            <legend class="small font-weight-bold text-dark mb-1 text-break">
+                                @if(filled($attendanceField->section))
+                                    <span class="d-block text-muted font-weight-normal">{{ $attendanceField->section }}</span>
+                                @endif
+                                {{ $attendanceField->question }}
+                                @if($attendanceField->is_required)
+                                    <span class="text-danger">*</span>
+                                @else
+                                    <span class="text-muted font-weight-normal">(opsional)</span>
+                                @endif
+                            </legend>
+                            @include('training.portal.partials.form-answer', ['question' => $attendanceField, 'field' => 'answers['.$attendanceField->id.']', 'old' => $old])
+                            @unless($attendanceField->isPhoto())
+                                @error('answers.'.$attendanceField->id)<small class="text-danger d-block mt-1">{{ $message }}</small>@enderror
+                            @endunless
+                        </fieldset>
+                    @endforeach
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="fas fa-check-circle mr-1"></i> Saya Hadir
+                        </button>
+
+                        <button type="button" class="btn btn-default px-4" data-toggle="collapse" data-target="#notAttendBox">
+                            Tidak Hadir
+                        </button>
+                    </div>
+                </form>
+            @else
             @if($training->require_attendance_proof)
                 <div class="alert alert-info py-2 px-3 small mb-3" id="proofInfoBox">
                     <i class="fas fa-info-circle mr-1"></i> <strong>{{ $proofText['requiredTitle'] }}:</strong> {{ $proofText['required'] }}
@@ -119,6 +162,7 @@
                     </button>
                 </div>
             </form>
+            @endif
 
             <div class="collapse mt-3" id="notAttendBox">
                 <form action="/training/portal/{{ $participant->token }}/attendance" method="POST" class="p-3 border rounded bg-light">
