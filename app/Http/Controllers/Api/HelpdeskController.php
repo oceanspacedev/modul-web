@@ -8,11 +8,13 @@ use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Services\Helpdesk\FormSchema;
 use App\Services\Helpdesk\TicketIntake;
+use App\Services\Helpdesk\TicketList;
 use App\Services\Helpdesk\TicketSnapshot;
 use App\Support\HelpdeskConnection;
 use App\Support\OutboundUrl;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * API untuk helpdesk (kontrak integrasi helpdesk v1, docs/integrations/README.md di repo helpdesk): helpdesk menjadi
@@ -59,11 +61,30 @@ class HelpdeskController extends Controller
         return response()->json(['data' => TicketSnapshot::for($documentRequest)], $documentRequest->wasRecentlyCreated ? 201 : 200);
     }
 
+    /**
+     * GET {base}/tickets (kontrak v1.3): semua Permintaan Dokumen yang belum dihapus, dari form web maupun helpdesk,
+     * supaya helpdesk bisa memantau semuanya tanpa menyalin data. counts mengabaikan filter status.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'between:1,100'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'string', Rule::in(TicketList::STATUSES)],
+            'refs' => ['nullable', 'array', 'max:200'],
+            'refs.*' => ['string', 'max:50'],
+        ]);
+
+        return response()->json(TicketList::page($filters));
+    }
+
     public function show(string $ref): JsonResponse
     {
-        // Pengajuan yang sudah dihapus tetap terbaca (status cancelled/"Dihapus"), supaya "Muat ulang" di helpdesk bisa
-        // memulihkan pembatalan bila webhook terakhirnya gagal terkirim.
-        $documentRequest = DocumentRequest::withTrashed()->where('code', $ref)->where('source', DocumentRequest::SOURCE_HELPDESK)->first();
+        // Semua sumber (form web maupun helpdesk) terbaca. Pengajuan yang sudah dihapus tetap terbaca (status
+        // cancelled/"Dihapus"), supaya "Muat ulang" di helpdesk bisa memulihkan pembatalan bila webhook terakhirnya
+        // gagal terkirim.
+        $documentRequest = DocumentRequest::withTrashed()->where('code', $ref)->first();
         if (! $documentRequest) {
             return $this->notFound('Tiket tidak ditemukan.');
         }
