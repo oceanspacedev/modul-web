@@ -44,7 +44,7 @@ class TrainingRekapExport implements FromArray, WithCustomValueBinder, WithEvent
 
         // Kolom kuis mengikuti soalnya dan kolom evaluasi butuh relasi ini; pemanggil yang belum memuatnya tidak
         // perlu tahu.
-        $training->loadMissing(['questions', ...($training->has_evaluation ? ['evaluationQuestions', 'participants.evaluation'] : [])]);
+        $training->loadMissing(['questions', 'attendanceFields', ...($training->has_evaluation ? ['evaluationQuestions', 'participants.evaluation'] : [])]);
     }
 
     public function title(): string
@@ -60,7 +60,7 @@ class TrainingRekapExport implements FromArray, WithCustomValueBinder, WithEvent
         return [
             ...self::BASE_HEADINGS,
             ...($this->hasCameraColumn() ? ['Status Kamera'] : []),
-            ...array_merge([], ...array_map(fn (string $step) => TrainingStepColumns::headings($step, detailed: true, essay: TrainingStepColumns::hasEssay($this->training, $step)), TrainingStepColumns::stepsOf($this->training))),
+            ...array_merge([], ...array_map(fn (string $step) => TrainingStepColumns::headings($step, detailed: true, essay: TrainingStepColumns::hasEssay($this->training, $step), training: $this->training), TrainingStepColumns::stepsOf($this->training))),
         ];
     }
 
@@ -169,9 +169,10 @@ class TrainingRekapExport implements FromArray, WithCustomValueBinder, WithEvent
                     }
                 }
 
-                // ── Bukti presensi: tautan pendek yang bisa diklik, bukan URL panjang ──
-                $proofIndex = array_search('Bukti Screenshot', $headings, true);
-                if ($proofIndex !== false && $totalRows > 0) {
+                // ── Bukti presensi dan kolom foto form presensi: tautan pendek yang bisa diklik, bukan URL panjang ──
+                $photoHeadings = TrainingStepColumns::photoHeadings($this->training);
+                $photoIndexes = $totalRows > 0 ? array_keys(array_filter($headings, fn (string $heading) => in_array($heading, $photoHeadings, true))) : [];
+                foreach ($photoIndexes as $proofIndex) {
                     $col = Coordinate::stringFromColumnIndex($proofIndex + 1);
                     $sheet->getStyle($col.$dStart.':'.$col.$lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 

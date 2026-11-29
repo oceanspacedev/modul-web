@@ -63,6 +63,7 @@ class TrainingPortalController extends Controller
             'training.documents.dokumentype',
             'training.documents.quizModule',
             'training.evaluationQuestions',
+            'training.attendanceFields',
             'user.divisi',
             'quizResult',
             'pretestResult',
@@ -84,7 +85,7 @@ class TrainingPortalController extends Controller
      */
     public function submitAttendance(Request $request, $token)
     {
-        $participant = $this->findParticipant($token, ['training']);
+        $participant = $this->findParticipant($token, ['training.attendanceFields']);
         $training = $participant->training;
 
         if (! $training->has_attendance) {
@@ -100,6 +101,11 @@ class TrainingPortalController extends Controller
                 $training->phaseTimedOut(Training::STEP_ATTENDANCE) => 'Waktu pengisian presensi sudah habis.',
                 default => 'Presensi kehadiran saat ini belum dibuka oleh Pemateri / Admin. Harap menunggu instruksi dari pemateri.',
             });
+        }
+
+        // Form presensi yang disusun pemateri: kolomnya diisi saat menyatakan hadir. Tanpa kolom, alur foto bukti lama.
+        if ($training->hasAttendanceForm()) {
+            return $this->submitAttendanceForm($request, $participant, $training);
         }
 
         $rules = [
@@ -141,11 +147,48 @@ class TrainingPortalController extends Controller
             'attendance_proof' => $proofPath,
         ]);
 
-        $msg = $validated['status'] === 'hadir'
+        return back()->with('success', $this->attendanceMessage($validated['status']));
+    }
+
+    /**
+     * Presensi dengan form kustom: "hadir" mengisi kolom-kolom form (disimpan di attendance_answers, foto di folder
+     * bukti presensi), "tidak_hadir" cukup alasan seperti biasa.
+     */
+    private function submitAttendanceForm(Request $request, TrainingParticipant $participant, Training $training): RedirectResponse
+    {
+        $status = $request->validate(['status' => 'required|in:hadir,tidak_hadir'])['status'];
+        $fields = $training->attendanceFields;
+
+        if ($status === 'tidak_hadir') {
+            $notes = $request->validate(['notes' => 'nullable|string|max:255'])['notes'] ?? null;
+            $answers = null;
+        } else {
+            $validated = $request->validate(TrainingEvaluationForm::rules($fields), TrainingEvaluationForm::messages());
+            $notes = null;
+            $answers = TrainingEvaluationForm::answersFromInput($fields, $validated['answers'] ?? []);
+            $answers += TrainingEvaluationForm::photoPathsFromInput($fields, $request->file('answers') ?? []);
+        }
+
+        // Isian sebelumnya (mis. setelah direset pemateri, file lama tertinggal) dibersihkan dulu.
+        $previous = $participant->clearAttendanceFiles();
+
+        $participant->update([
+            ...$previous,
+            'attendance_status' => $status,
+            'attended_at' => now(),
+            'attendance_notes' => $notes,
+            // Array kosong tetap disimpan supaya tercatat sudah mengisi form, walau semua kolomnya opsional.
+            'attendance_answers' => $answers,
+        ]);
+
+        return back()->with('success', $this->attendanceMessage($status));
+    }
+
+    private function attendanceMessage(string $status): string
+    {
+        return $status === 'hadir'
             ? 'Terima kasih! Kehadiran Anda berhasil dicatat sebagai HADIR.'
             : 'Konfirmasi ketidakhadiran Anda telah tercatat.';
-
-        return back()->with('success', $msg);
     }
 
     /**

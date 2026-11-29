@@ -5,11 +5,14 @@ namespace App\Support;
 use App\Models\TrainingEvaluation;
 use App\Models\TrainingEvaluationQuestion;
 use Closure;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Form evaluasi pelatihan. Pertanyaannya milik tiap pelatihan (TrainingEvaluationQuestion); kelas ini menyediakan
- * template bawaan, validasi kiriman peserta, dan rekap jawaban. Identitas peserta (nama, jabatan, divisi) serta
+ * template bawaan, validasi kiriman peserta, dan rekap jawaban. Form presensi kustom memakai validasi dan
+ * penyimpanan jawaban yang sama, ditambah kolom foto (photoPathsFromInput). Identitas peserta (nama, jabatan, divisi) serta
  * tanggal dan materi tidak pernah ditanyakan karena sudah ada di sistem.
  */
 final class TrainingEvaluationForm
@@ -112,6 +115,9 @@ final class TrainingEvaluationForm
                 ...match ($question->type) {
                     TrainingEvaluationQuestion::TYPE_SCALE => ['integer', 'between:'.self::SCALE_MIN.','.self::SCALE_MAX],
                     TrainingEvaluationQuestion::TYPE_CHOICE => ['string', self::oneOf(array_map('strval', $question->options ?? []))],
+                    TrainingEvaluationQuestion::TYPE_PHOTO => [
+                        'image', 'mimes:'.implode(',', TrainingEvaluationQuestion::PHOTO_EXTENSIONS), 'max:'.TrainingEvaluationQuestion::PHOTO_MAX_KB,
+                    ],
                     default => ['string', self::withinTextLimit()],
                 },
             ];
@@ -165,6 +171,10 @@ final class TrainingEvaluationForm
             'answers.*.between' => 'Nilai harus antara '.self::SCALE_MIN.' dan '.self::SCALE_MAX.'.',
             'answers.*.integer' => 'Nilai harus berupa angka '.self::SCALE_MIN.' sampai '.self::SCALE_MAX.'.',
             'answers.*.string' => 'Jawaban tidak valid.',
+            'answers.*.image' => 'File harus berupa gambar (JPG, PNG, atau WEBP).',
+            'answers.*.mimes' => 'File harus berupa gambar (JPG, PNG, atau WEBP).',
+            'answers.*.max' => 'Ukuran foto maksimal '.(TrainingEvaluationQuestion::PHOTO_MAX_KB / 1024).'MB.',
+            'answers.*.uploaded' => 'Foto gagal diunggah. Coba lagi atau pilih foto yang lebih kecil.',
         ];
     }
 
@@ -180,6 +190,11 @@ final class TrainingEvaluationForm
     {
         $answers = [];
         foreach ($questions as $question) {
+            // Foto disimpan terpisah lewat photoPathsFromInput().
+            if ($question->isPhoto()) {
+                continue;
+            }
+
             $value = $input[$question->id] ?? null;
             $value = $question->isScale()
                 ? ($value === null || $value === '' ? null : (int) $value)
@@ -191,6 +206,29 @@ final class TrainingEvaluationForm
         }
 
         return $answers;
+    }
+
+    /**
+     * Simpan foto kiriman peserta (sudah tervalidasi) dan kembalikan path-nya per id kolom foto.
+     *
+     * @param  Collection<int, TrainingEvaluationQuestion>  $questions
+     * @param  array<int|string, mixed>  $files
+     * @return array<int, string>
+     */
+    public static function photoPathsFromInput(Collection $questions, array $files): array
+    {
+        $paths = [];
+        foreach ($questions as $question) {
+            $file = $files[$question->id] ?? null;
+            if ($question->isPhoto() && $file instanceof UploadedFile) {
+                $paths[$question->id] = $file->storeAs(
+                    TrainingEvaluationQuestion::PHOTO_DIRECTORY,
+                    Str::random(30).'.'.strtolower($file->extension() ?: $file->getClientOriginalExtension()),
+                );
+            }
+        }
+
+        return $paths;
     }
 
     /**

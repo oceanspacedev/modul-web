@@ -3,9 +3,37 @@
 @php
     use App\Models\TrainingEvaluationQuestion;
 
+    // Halaman ini menyusun form evaluasi atau form presensi (lihat TrainingEvaluationQuestionController).
+    $isAttendance = $form === TrainingEvaluationQuestion::FORM_ATTENDANCE;
+    $text = $isAttendance ? [
+        'heading' => 'Kolom Form Presensi',
+        'crumb' => 'Form Presensi',
+        'noun' => 'kolom',
+        'Noun' => 'Kolom',
+        'add' => 'Tambah Kolom',
+        'list' => 'Daftar Kolom',
+        'emptyTitle' => 'Belum ada kolom presensi',
+        'emptyText' => 'Tanpa kolom, presensi memakai cara lama: tombol "Saya Hadir" dengan foto bukti (wajib atau opsional lewat Kontrol Sesi). Tambah kolom sendiri, salin dari pelatihan lain, atau mulai dari template bawaan (satu kolom foto).',
+        'footer' => 'Kolom ini diisi peserta saat menekan "Saya Hadir". Peserta yang tidak hadir tetap cukup menulis alasannya. Nama, jabatan, dan divisi tidak perlu ditanyakan.',
+        'label' => 'Label kolom',
+        'copySourceNone' => 'Belum ada pelatihan lain yang punya kolom presensi.',
+    ] : [
+        'heading' => 'Pertanyaan Form Evaluasi',
+        'crumb' => 'Form Evaluasi',
+        'noun' => 'pertanyaan',
+        'Noun' => 'Pertanyaan',
+        'add' => 'Tambah Pertanyaan',
+        'list' => 'Daftar Pertanyaan',
+        'emptyTitle' => 'Belum ada pertanyaan',
+        'emptyText' => 'Tanpa pertanyaan, peserta tidak diminta mengisi form evaluasi. Tambah pertanyaan sendiri, salin dari pelatihan lain, atau mulai dari template bawaan.',
+        'footer' => 'Nama, jabatan, divisi, tanggal, dan materi pelatihan tidak perlu ditanyakan: semuanya terisi otomatis dari data peserta dan jadwal.',
+        'label' => 'Pertanyaan',
+        'copySourceNone' => 'Belum ada pelatihan lain yang punya pertanyaan evaluasi.',
+    ];
+
     // Data tiap pertanyaan untuk mengisi modal ubah.
     $questionPayload = fn (TrainingEvaluationQuestion $q) => [
-        'action' => route('training.evaluation.update', [$training, $q]),
+        'action' => route($routePrefix.'update', [$training, $q]),
         'section' => $q->section,
         'type' => $q->type,
         'question' => $q->question,
@@ -21,7 +49,7 @@
     if ($errors->any() && session()->hasOldInput('type')) {
         $failedQuestion = $questions->firstWhere('id', (int) old('editing_id'));
         $failedInput = [
-            'action' => $failedQuestion ? route('training.evaluation.update', [$training, $failedQuestion]) : null,
+            'action' => $failedQuestion ? route($routePrefix.'update', [$training, $failedQuestion]) : null,
             'id' => $failedQuestion?->id,
             'section' => old('section'),
             'type' => old('type'),
@@ -37,8 +65,8 @@
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
-        <x-page-header title="Pertanyaan Form Evaluasi" :subtitle="$training->title"
-            :breadcrumbs="['Pelatihan' => null, 'Jadwal Pelatihan' => route('training.index'), $training->title => route('training.show', $training), 'Form Evaluasi' => null]">
+        <x-page-header :title="$text['heading']" :subtitle="$training->title"
+            :breadcrumbs="['Pelatihan' => null, 'Jadwal Pelatihan' => route('training.index'), $training->title => route('training.show', $training), $text['crumb'] => null]">
             <x-slot:actions>
                 <a href="{{ route('training.show', $training) }}" class="btn btn-default">
                     <i class="fas fa-arrow-left"></i> Kembali
@@ -47,7 +75,7 @@
                     <i class="fas fa-copy"></i> Salin dari Pelatihan Lain
                 </button>
                 <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#evaluationQuestionModal" data-mode="create">
-                    <i class="fas fa-plus"></i> Tambah Pertanyaan
+                    <i class="fas fa-plus"></i> {{ $text['add'] }}
                 </button>
             </x-slot:actions>
         </x-page-header>
@@ -58,7 +86,13 @@
     <div class="container-fluid">
         <x-flash />
 
-        @unless($training->has_evaluation)
+        @if($isAttendance && ! $training->has_attendance)
+            <div class="alert alert-warning">
+                Presensi tidak dipakai di pelatihan ini, jadi kolom di bawah belum ditampilkan ke peserta. Nyalakan lewat <strong>Pakai Presensi</strong> di Kontrol Sesi.
+            </div>
+        @endif
+
+        @unless($isAttendance || $training->has_evaluation)
             <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <span>Form evaluasi pelatihan ini sedang <strong>nonaktif</strong>, jadi peserta belum diminta mengisinya.</span>
                 <form action="{{ route('training.toggle-evaluation', $training) }}" method="POST" class="m-0">
@@ -70,22 +104,21 @@
 
         @if($answerCount > 0)
             <div class="alert alert-info">
-                Sudah ada <strong>{{ $answerCount }} peserta</strong> yang mengisi. Mengubah atau menghapus pertanyaan memengaruhi rekap jawaban yang sudah masuk; tipe pertanyaan tidak bisa diganti lagi.
+                Sudah ada <strong>{{ $answerCount }} peserta</strong> yang mengisi. Mengubah atau menghapus {{ $text['noun'] }} memengaruhi rekap jawaban yang sudah masuk; tipe {{ $text['noun'] }} tidak bisa diganti lagi.
             </div>
         @endif
 
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">
-                    Daftar Pertanyaan <span class="text-muted text-sm font-weight-normal">({{ $questions->count() }})</span>
+                    {{ $text['list'] }} <span class="text-muted text-sm font-weight-normal">({{ $questions->count() }})</span>
                 </h3>
             </div>
 
             @if($questions->isEmpty())
                 <div class="card-body">
-                    <x-empty-state icon="fa-clipboard-list" title="Belum ada pertanyaan"
-                        text="Tanpa pertanyaan, peserta tidak diminta mengisi form evaluasi. Tambah pertanyaan sendiri, salin dari pelatihan lain, atau mulai dari template bawaan.">
-                        <form action="{{ route('training.evaluation.defaults', $training) }}" method="POST" class="d-inline m-0">
+                    <x-empty-state icon="fa-clipboard-list" :title="$text['emptyTitle']" :text="$text['emptyText']">
+                        <form action="{{ route($routePrefix.'defaults', $training) }}" method="POST" class="d-inline m-0">
                             @csrf
                             <button type="submit" class="btn btn-default">Pakai template bawaan</button>
                         </form>
@@ -98,7 +131,7 @@
                         <thead>
                             <tr>
                                 <th class="text-center" style="width: 50px;">No</th>
-                                <th style="width: 60%;">Pertanyaan</th>
+                                <th style="width: 60%;">{{ $text['Noun'] }}</th>
                                 <th>Tipe</th>
                                 <th class="text-center">Wajib</th>
                                 <th class="text-right">Aksi</th>
@@ -130,7 +163,7 @@
                                         <span class="badge {{ $q->is_required ? 'badge-primary' : 'badge-secondary' }}">{{ $q->is_required ? 'Wajib' : 'Opsional' }}</span>
                                     </td>
                                     <td class="text-right align-middle text-nowrap">
-                                        <form action="{{ route('training.evaluation.move', [$training, $q]) }}" method="POST" class="d-inline m-0">
+                                        <form action="{{ route($routePrefix.'move', [$training, $q]) }}" method="POST" class="d-inline m-0">
                                             @csrf
                                             <button type="submit" name="direction" value="up" class="btn btn-default btn-xs" title="Geser ke atas" aria-label="Geser ke atas" @disabled($loop->first)>
                                                 <i class="fas fa-arrow-up"></i>
@@ -143,8 +176,8 @@
                                             data-mode="edit" data-question="{{ json_encode($questionPayload($q)) }}">
                                             Ubah
                                         </button>
-                                        <form action="{{ route('training.evaluation.destroy', [$training, $q]) }}" method="POST" class="d-inline m-0"
-                                            onsubmit="return confirm(@js($answerCount > 0 ? 'Hapus pertanyaan ini? Jawaban peserta untuk pertanyaan ini ikut hilang dari rekap.' : 'Hapus pertanyaan ini?'))">
+                                        <form action="{{ route($routePrefix.'destroy', [$training, $q]) }}" method="POST" class="d-inline m-0"
+                                            onsubmit="return confirm(@js($answerCount > 0 ? 'Hapus '.$text['noun'].' ini? Jawaban peserta untuk '.$text['noun'].' ini ikut hilang dari rekap.' : 'Hapus '.$text['noun'].' ini?'))">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
@@ -157,7 +190,7 @@
                 </div>
             @endif
             <div class="card-footer text-muted text-sm">
-                Nama, jabatan, divisi, tanggal, dan materi pelatihan tidak perlu ditanyakan: semuanya terisi otomatis dari data peserta dan jadwal.
+                {{ $text['footer'] }}
             </div>
         </div>
     </div>
@@ -166,33 +199,33 @@
 {{-- MODAL TAMBAH / UBAH PERTANYAAN --}}
 <div class="modal fade" id="evaluationQuestionModal" tabindex="-1" role="dialog" aria-labelledby="evaluationQuestionModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
-        <form action="{{ route('training.evaluation.store', $training) }}" method="POST" class="modal-content" id="evaluationQuestionForm"
-            data-store-action="{{ route('training.evaluation.store', $training) }}">
+        <form action="{{ route($routePrefix.'store', $training) }}" method="POST" class="modal-content" id="evaluationQuestionForm"
+            data-store-action="{{ route($routePrefix.'store', $training) }}">
             @csrf
             <input type="hidden" name="_method" value="POST" id="evaluationQuestionMethod">
             {{-- Pertanyaan yang sedang diubah; dipakai untuk membuka kembali form ini bila validasi gagal. --}}
             <input type="hidden" name="editing_id" value="" id="evaluationQuestionEditing">
             <div class="modal-header">
-                <h5 class="modal-title" id="evaluationQuestionModalTitle">Tambah Pertanyaan</h5>
+                <h5 class="modal-title" id="evaluationQuestionModalTitle">{{ $text['add'] }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
                 <div class="form-group">
-                    <label for="eq_question">Pertanyaan <span class="text-danger">*</span></label>
+                    <label for="eq_question">{{ $text['label'] }} <span class="text-danger">*</span></label>
                     <textarea class="form-control" id="eq_question" name="question" rows="2" maxlength="500" required></textarea>
                 </div>
                 <div class="row">
                     <div class="col-sm-6 form-group">
                         <label for="eq_type">Tipe jawaban</label>
                         <select class="form-control" id="eq_type" name="type">
-                            @foreach(TrainingEvaluationQuestion::TYPES as $value => $label)
+                            @foreach($types as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="col-sm-6 form-group">
                         <label for="eq_section">Bagian <span class="text-muted font-weight-normal">(opsional)</span></label>
-                        <input type="text" class="form-control" id="eq_section" name="section" maxlength="100" list="eq_sections" placeholder="mis. Pemateri">
+                        <input type="text" class="form-control" id="eq_section" name="section" maxlength="100" list="eq_sections" placeholder="{{ $isAttendance ? 'mis. Bukti Hadir' : 'mis. Pemateri' }}">
                         <datalist id="eq_sections">
                             @foreach($sectionNames as $name)
                                 <option value="{{ $name }}"></option>
@@ -218,6 +251,9 @@
                         lebih dari {{ TrainingEvaluationQuestion::SHORT_LIST_MAX }} pilihan tampil sebagai dropdown.
                     </small>
                 </div>
+                <p class="form-text text-muted small" data-for-type="photo">
+                    Peserta mengunggah satu foto JPG, PNG, atau WEBP (maks. {{ TrainingEvaluationQuestion::PHOTO_MAX_KB / 1024 }}MB); foto besar diperkecil otomatis di ponsel peserta.
+                </p>
                 <input type="hidden" name="is_required" value="0">
                 <div class="custom-control custom-switch">
                     <input type="checkbox" class="custom-control-input" id="eq_required" name="is_required" value="1" checked>
@@ -234,7 +270,7 @@
 {{-- MODAL SALIN PERTANYAAN DARI PELATIHAN LAIN --}}
 <div class="modal fade" id="copyEvaluationModal" tabindex="-1" role="dialog" aria-labelledby="copyEvaluationModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
-        <form action="{{ route('training.evaluation.copy', $training) }}" method="POST" class="modal-content">
+        <form action="{{ route($routePrefix.'copy', $training) }}" method="POST" class="modal-content">
             @csrf
             <div class="modal-header">
                 <h5 class="modal-title" id="copyEvaluationModalTitle">Salin dari Pelatihan Lain</h5>
@@ -242,7 +278,7 @@
             </div>
             <div class="modal-body">
                 @if($copySources->isEmpty())
-                    <p class="text-muted mb-0">Belum ada pelatihan lain yang punya pertanyaan evaluasi.</p>
+                    <p class="text-muted mb-0">{{ $text['copySourceNone'] }}</p>
                 @else
                     <div class="form-group">
                         <label for="copy_source">Pelatihan sumber <span class="text-danger">*</span></label>
@@ -250,19 +286,19 @@
                             <option value=""></option>
                             @foreach($copySources as $source)
                                 <option value="{{ $source->id }}" @selected((int) old('source_training_id') === $source->id)>
-                                    {{ $source->title }} ({{ $source->training_date?->translatedFormat('d M Y') }}, {{ $source->evaluation_questions_count }} pertanyaan)
+                                    {{ $source->title }} ({{ $source->training_date?->translatedFormat('d M Y') }}, {{ $source->form_questions_count }} {{ $text['noun'] }})
                                 </option>
                             @endforeach
                         </select>
                         @error('source_training_id')<small class="text-danger">{{ $message }}</small>@enderror
                     </div>
                     <div class="form-group mb-0">
-                        <label class="d-block">Pertanyaan yang sudah ada di sini</label>
+                        <label class="d-block">{{ $text['Noun'] }} yang sudah ada di sini</label>
                         <div class="custom-control custom-radio">
                             <input type="radio" class="custom-control-input" id="copy_replace" name="mode" value="replace"
                                 @checked($answerCount === 0) @disabled($answerCount > 0)>
                             <label class="custom-control-label" for="copy_replace">
-                                Ganti semuanya ({{ $questions->count() }} pertanyaan dihapus)
+                                Ganti semuanya ({{ $questions->count() }} {{ $text['noun'] }} dihapus)
                                 @if($answerCount > 0)<span class="text-muted">&middot; tidak bisa, sudah ada peserta yang mengisi</span>@endif
                             </label>
                         </div>
@@ -276,7 +312,7 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
                 @if($copySources->isNotEmpty())
-                    <button type="submit" class="btn btn-primary">Salin Pertanyaan</button>
+                    <button type="submit" class="btn btn-primary">Salin {{ $text['Noun'] }}</button>
                 @endif
             </div>
         </form>
@@ -311,11 +347,11 @@ document.addEventListener('DOMContentLoaded', function () {
         form.action = editing ? data.action : form.dataset.storeAction;
         document.getElementById('evaluationQuestionMethod').value = editing ? 'PUT' : 'POST';
         document.getElementById('evaluationQuestionEditing').value = editing ? data.id : '';
-        document.getElementById('evaluationQuestionModalTitle').textContent = editing ? 'Ubah Pertanyaan' : 'Tambah Pertanyaan';
+        document.getElementById('evaluationQuestionModalTitle').textContent = editing ? @js('Ubah '.$text['Noun']) : @js($text['add']);
         document.getElementById('evaluationQuestionSubmit').textContent = editing ? 'Simpan' : 'Tambah';
 
         Object.keys(fields).forEach(function (name) { fields[name].value = data[name] || ''; });
-        type.value = data.type || 'scale';
+        type.value = data.type || @js(array_key_first($types));
         if (typeof $ !== 'undefined' && $(type).hasClass('select2-hidden-accessible')) {
             $(type).trigger('change.select2');
         }

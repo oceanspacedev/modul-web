@@ -14,7 +14,9 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * Kelola pertanyaan form evaluasi sebuah pelatihan: tambah, ubah, hapus, dan urutkan.
+ * Penyusun form pelatihan: kelola pertanyaan form evaluasi atau kolom form presensi sebuah pelatihan (tambah, ubah,
+ * hapus, urutkan, template bawaan, salin dari pelatihan lain). Form yang diatur ditentukan default rute "form"
+ * (TrainingEvaluationQuestion::FORM_*); kedua form berbagi tabel, aturan, dan tampilan yang sama.
  */
 #[Authorize('update', 'training')]
 class TrainingEvaluationQuestionController extends Controller
@@ -25,65 +27,76 @@ class TrainingEvaluationQuestionController extends Controller
     /** Pelatihan sumber yang ditawarkan di dialog salin, terbaru dulu. */
     private const COPY_SOURCES_SHOWN = 200;
 
-    public function index(Training $training): View
+    public function index(Request $request, Training $training): View
     {
-        $training->load('evaluationQuestions');
+        $form = $this->form($request);
+        $questions = $training->questionsOfForm($form)->get();
+        $relation = $this->relationName($form);
 
         $copySources = Training::query()
             ->whereKeyNot($training->id)
-            ->whereHas('evaluationQuestions')
-            ->withCount('evaluationQuestions')
+            ->whereHas($relation)
+            ->withCount([$relation.' as form_questions_count'])
             ->latest('training_date')
             ->latest('id')
             ->limit(self::COPY_SOURCES_SHOWN)
             ->get(['id', 'title', 'training_date']);
 
+        $attendance = $form === TrainingEvaluationQuestion::FORM_ATTENDANCE;
+
         return view('training.evaluation.index', [
-            'title' => 'Pertanyaan Evaluasi: '.$training->title,
+            'title' => ($attendance ? 'Kolom Presensi: ' : 'Pertanyaan Evaluasi: ').$training->title,
             'active' => 'training',
             'training' => $training,
-            'questions' => $training->evaluationQuestions,
-            'sectionNames' => $training->evaluationQuestions->pluck('section')->filter(fn ($section) => filled($section))->unique(strict: true)->values(),
-            'answerCount' => $training->evaluations()->count(),
+            'form' => $form,
+            'routePrefix' => $this->routePrefix($form),
+            'types' => TrainingEvaluationQuestion::typesFor($form),
+            'questions' => $questions,
+            'sectionNames' => $questions->pluck('section')->filter(fn ($section) => filled($section))->unique(strict: true)->values(),
+            'answerCount' => $this->answerCount($training, $form),
             'copySources' => $copySources,
         ]);
     }
 
     public function store(Request $request, Training $training): RedirectResponse
     {
-        $training->evaluationQuestions()->create([
-            ...$this->questionData($request),
-            'position' => (int) $training->evaluationQuestions()->max('position') + 1,
+        $form = $this->form($request);
+
+        $training->questionsOfForm($form)->create([
+            ...$this->questionData($request, $form),
+            'position' => (int) $training->questionsOfForm($form)->max('position') + 1,
         ]);
 
-        return back()->with('success', 'Pertanyaan evaluasi ditambahkan.');
+        return back()->with('success', $this->noun($form).' ditambahkan.');
     }
 
-    public function update(Request $request, Training $training, TrainingEvaluationQuestion $evaluationQuestion): RedirectResponse
+    public function update(Request $request, Training $training, TrainingEvaluationQuestion $formQuestion): RedirectResponse
     {
-        $data = $this->questionData($request);
+        $form = $this->formOf($request, $formQuestion);
+        $data = $this->questionData($request, $form);
 
         // Jawaban yang sudah masuk disimpan sesuai tipe lamanya, jadi tipe tidak boleh berganti setelah ada jawaban.
-        if ($data['type'] !== $evaluationQuestion->type && $training->evaluations()->exists()) {
+        if ($data['type'] !== $formQuestion->type && $this->answerCount($training, $form) > 0) {
             throw ValidationException::withMessages([
                 'type' => 'Tipe tidak bisa diubah karena sudah ada peserta yang mengisi. Hapus pertanyaan ini lalu buat yang baru.',
             ]);
         }
 
-        $evaluationQuestion->update($data);
+        $formQuestion->update($data);
 
-        return back()->with('success', 'Pertanyaan evaluasi diperbarui.');
+        return back()->with('success', $this->noun($form).' diperbarui.');
     }
 
     /**
      * Geser pertanyaan satu langkah ke atas/bawah dengan menukar urutannya dengan tetangganya.
      */
-    public function move(Request $request, Training $training, TrainingEvaluationQuestion $evaluationQuestion): RedirectResponse
+    public function move(Request $request, Training $training, TrainingEvaluationQuestion $formQuestion): RedirectResponse
     {
+        $form = $this->formOf($request, $formQuestion);
         $direction = $request->validate(['direction' => ['required', 'in:up,down']])['direction'];
 
-        $ids = $training->evaluationQuestions()->pluck('id')->all();
-        $index = array_search($evaluationQuestion->id, $ids, true);
+        $ids = $training->questionsOfForm($form)->pluck('id')->all();
+        $index = array_search($formQuestion->id, $ids, true);
         $swap = $direction === 'up' ? $index - 1 : $index + 1;
 
         if ($index !== false && isset($ids[$swap])) {
@@ -96,25 +109,32 @@ class TrainingEvaluationQuestionController extends Controller
         return back();
     }
 
-    public function destroy(Training $training, TrainingEvaluationQuestion $evaluationQuestion): RedirectResponse
+    public function destroy(Request $request, Training $training, TrainingEvaluationQuestion $formQuestion): RedirectResponse
     {
-        $evaluationQuestion->delete();
+        $form = $this->formOf($request, $formQuestion);
+        $formQuestion->delete();
 
-        return back()->with('success', 'Pertanyaan evaluasi dihapus.');
+        return back()->with('success', $this->noun($form).' dihapus.');
     }
 
     /**
      * Isi form yang masih kosong dengan template bawaan.
      */
-    public function addDefaults(Training $training): RedirectResponse
+    public function addDefaults(Request $request, Training $training): RedirectResponse
     {
-        if ($training->evaluationQuestions()->exists()) {
-            return back()->with('error', 'Template bawaan hanya bisa dipakai saat belum ada pertanyaan.');
+        $form = $this->form($request);
+
+        if ($training->questionsOfForm($form)->exists()) {
+            return back()->with('error', 'Template bawaan hanya bisa dipakai saat form masih kosong.');
         }
 
-        $training->addDefaultEvaluationQuestions();
+        if ($form === TrainingEvaluationQuestion::FORM_ATTENDANCE) {
+            $training->addDefaultAttendanceFields();
+        } else {
+            $training->addDefaultEvaluationQuestions();
+        }
 
-        return back()->with('success', 'Pertanyaan bawaan ditambahkan. Silakan sesuaikan.');
+        return back()->with('success', $this->noun($form).' bawaan ditambahkan. Silakan sesuaikan.');
     }
 
     /**
@@ -123,6 +143,8 @@ class TrainingEvaluationQuestionController extends Controller
      */
     public function copyFrom(Request $request, Training $training): RedirectResponse
     {
+        $form = $this->form($request);
+        $relation = $this->relationName($form);
         $validated = $request->validate([
             'source_training_id' => ['required', 'integer', Rule::exists('trainings', 'id'), Rule::notIn([$training->id])],
             'mode' => ['required', Rule::in(['replace', 'append'])],
@@ -132,33 +154,81 @@ class TrainingEvaluationQuestionController extends Controller
             'source_training_id.not_in' => 'Pilih pelatihan lain sebagai sumber.',
         ]);
 
-        $source = Training::with('evaluationQuestions')->findOrFail($validated['source_training_id']);
+        $source = Training::with($relation)->findOrFail($validated['source_training_id']);
+        $sourceQuestions = $source->getRelation($relation);
 
-        if ($source->evaluationQuestions->isEmpty()) {
-            return back()->with('error', 'Pelatihan sumber belum punya pertanyaan evaluasi.');
+        if ($sourceQuestions->isEmpty()) {
+            return back()->with('error', 'Pelatihan sumber belum punya '.strtolower($this->noun($form)).'.');
         }
 
         $replace = $validated['mode'] === 'replace';
-        if ($replace && $training->evaluations()->exists()) {
-            return back()->with('error', 'Pertanyaan tidak bisa diganti karena sudah ada peserta yang mengisi. Pilih "Tambahkan di akhir".');
+        if ($replace && $this->answerCount($training, $form) > 0) {
+            return back()->with('error', 'Isian tidak bisa diganti karena sudah ada peserta yang mengisi. Pilih "Tambahkan di akhir".');
         }
 
-        DB::transaction(function () use ($training, $source, $replace) {
+        DB::transaction(function () use ($training, $sourceQuestions, $replace, $form) {
             if ($replace) {
-                $training->evaluationQuestions()->delete();
+                $training->questionsOfForm($form)->delete();
             }
 
-            $position = $replace ? 0 : (int) $training->evaluationQuestions()->max('position');
+            $position = $replace ? 0 : (int) $training->questionsOfForm($form)->max('position');
 
-            foreach ($source->evaluationQuestions as $question) {
-                $training->evaluationQuestions()->create([
+            foreach ($sourceQuestions as $question) {
+                $training->questionsOfForm($form)->create([
                     ...$question->only(['section', 'type', 'question', 'low_label', 'high_label', 'options', 'is_required']),
                     'position' => ++$position,
                 ]);
             }
         });
 
-        return back()->with('success', $source->evaluationQuestions->count().' pertanyaan disalin dari "'.$source->title.'".');
+        return back()->with('success', $sourceQuestions->count().' '.strtolower($this->noun($form)).' disalin dari "'.$source->title.'".');
+    }
+
+    /**
+     * Form yang sedang diatur, dari default rute "form".
+     */
+    private function form(Request $request): string
+    {
+        return $request->route('form') === TrainingEvaluationQuestion::FORM_ATTENDANCE
+            ? TrainingEvaluationQuestion::FORM_ATTENDANCE
+            : TrainingEvaluationQuestion::FORM_EVALUATION;
+    }
+
+    /**
+     * Form rute ini, dan pastikan pertanyaannya memang milik form itu (kolom presensi tidak bisa diubah lewat alamat
+     * pertanyaan evaluasi, dan sebaliknya).
+     */
+    private function formOf(Request $request, TrainingEvaluationQuestion $question): string
+    {
+        $form = $this->form($request);
+        abort_unless($question->form === $form, 404);
+
+        return $form;
+    }
+
+    private function relationName(string $form): string
+    {
+        return $form === TrainingEvaluationQuestion::FORM_ATTENDANCE ? 'attendanceFields' : 'evaluationQuestions';
+    }
+
+    private function routePrefix(string $form): string
+    {
+        return $form === TrainingEvaluationQuestion::FORM_ATTENDANCE ? 'training.attendance-form.' : 'training.evaluation.';
+    }
+
+    private function noun(string $form): string
+    {
+        return $form === TrainingEvaluationQuestion::FORM_ATTENDANCE ? 'Kolom presensi' : 'Pertanyaan evaluasi';
+    }
+
+    /**
+     * Banyaknya peserta yang sudah mengisi form ini.
+     */
+    private function answerCount(Training $training, string $form): int
+    {
+        return $form === TrainingEvaluationQuestion::FORM_ATTENDANCE
+            ? $training->participants()->whereNotNull('attendance_answers')->count()
+            : $training->evaluations()->count();
     }
 
     /**
@@ -166,11 +236,11 @@ class TrainingEvaluationQuestionController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function questionData(Request $request): array
+    private function questionData(Request $request, string $form): array
     {
         $validated = $request->validate([
             'section' => ['nullable', 'string', 'max:100'],
-            'type' => ['required', Rule::in(array_keys(TrainingEvaluationQuestion::TYPES))],
+            'type' => ['required', Rule::in(array_keys(TrainingEvaluationQuestion::typesFor($form)))],
             'question' => ['required', 'string', 'max:500'],
             'low_label' => ['nullable', 'string', 'max:60'],
             'high_label' => ['nullable', 'string', 'max:60'],
@@ -178,6 +248,7 @@ class TrainingEvaluationQuestionController extends Controller
             'is_required' => ['nullable', 'boolean'],
         ], [
             'question.required' => 'Tulis pertanyaannya.',
+            'type.in' => 'Tipe isian ini tidak tersedia untuk form ini.',
         ]);
 
         $type = $validated['type'];

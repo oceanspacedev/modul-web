@@ -26,8 +26,18 @@
     </div>
 @endif
 
-<!-- SYARAT SCREENSHOT -->
-@if($training->has_attendance)
+<!-- FORM PRESENSI: kolom yang disusun sendiri menggantikan syarat foto bukti lama -->
+@if($training->hasAttendanceForm())
+<div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="min-w-0">
+        <div class="text-sm font-weight-bold">Form Presensi</div>
+        <div class="text-muted text-xs text-break">
+            {{ $training->attendanceFields->count() }} kolom: {{ $training->attendanceFields->pluck('question')->map(fn ($q) => \Illuminate\Support\Str::limit($q, 30))->implode(', ') }}
+        </div>
+    </div>
+    <a href="{{ route('training.attendance-form.index', $training) }}" class="btn btn-default btn-xs text-nowrap flex-shrink-0">Kelola Kolom</a>
+</div>
+@elseif($training->has_attendance)
 <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div class="min-w-0">
         <div class="text-sm font-weight-bold">Bukti Foto{{ $training->isOnline() ? ' / SS' : '' }}</div>
@@ -41,5 +51,6 @@
             {{ $training->require_attendance_proof ? 'Jadikan Opsional' : 'Wajibkan Foto' }}
         </button>
     </form>
+    <a href="{{ route('training.attendance-form.index', $training) }}" class="text-xs w-100">Atur kolom presensi sendiri (teks, pilihan, foto)</a>
 </div>
 @endif

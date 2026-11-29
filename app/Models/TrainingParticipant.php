@@ -32,6 +32,7 @@ class TrainingParticipant extends Model
             'camera_recorded_at' => 'datetime',
             'camera_status' => CameraStatus::class,
             'camera_on_percent' => 'integer',
+            'attendance_answers' => 'array',
         ];
     }
 
@@ -63,7 +64,7 @@ class TrainingParticipant extends Model
      */
     public function remove(): void
     {
-        $proof = $this->attendance_proof;
+        $files = $this->attendanceFiles();
 
         DB::transaction(function (): void {
             TrainingQuizResult::where('training_participant_id', $this->id)->delete();
@@ -73,9 +74,7 @@ class TrainingParticipant extends Model
         });
 
         // Foto bukti presensi ikut dihapus setelah barisnya benar-benar terhapus.
-        if ($proof && Storage::exists($proof)) {
-            Storage::delete($proof);
-        }
+        self::deleteFiles($files);
     }
 
     /**
@@ -307,6 +306,56 @@ class TrainingParticipant extends Model
         }
 
         return (! $training->has_pretest || $this->pretestResult !== null) && (! $hasEvaluation || $this->evaluation !== null);
+    }
+
+    /**
+     * Jawaban form presensi untuk satu kolom: teks/pilihan, atau path foto untuk kolom foto.
+     */
+    public function attendanceAnswerTo(TrainingEvaluationQuestion $field): ?string
+    {
+        $value = $this->attendance_answers[$field->id] ?? null;
+
+        return $value === null ? null : (string) $value;
+    }
+
+    /**
+     * Semua file presensi peserta: foto bukti lama dan foto dari kolom foto form presensi. Foto ditandai dengan awalan
+     * folder fotonya, jadi kolom yang sudah dihapus tetap ikut terbawa.
+     *
+     * @return list<string>
+     */
+    public function attendanceFiles(): array
+    {
+        $answers = array_filter(
+            array_values($this->attendance_answers ?? []),
+            fn ($value) => is_string($value) && str_starts_with($value, TrainingEvaluationQuestion::PHOTO_DIRECTORY.'/'),
+        );
+
+        return array_values(array_filter([$this->attendance_proof, ...$answers]));
+    }
+
+    /**
+     * Kosongkan isian presensi (foto bukti dan jawaban form) beserta filenya; pemanggil menyimpan perubahan status.
+     *
+     * @return array{attendance_proof: null, attendance_answers: null}
+     */
+    public function clearAttendanceFiles(): array
+    {
+        self::deleteFiles($this->attendanceFiles());
+
+        return ['attendance_proof' => null, 'attendance_answers' => null];
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private static function deleteFiles(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (Storage::exists($path)) {
+                Storage::delete($path);
+            }
+        }
     }
 
     public function getAttendanceProofUrlAttribute()

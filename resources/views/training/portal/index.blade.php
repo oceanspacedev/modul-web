@@ -133,7 +133,7 @@
                 const chosen = input.files && input.files[0];
                 if (chosen && chosen.size > PROOF_MAX_BYTES) {
                     alert('Ukuran foto melebihi 5MB. Pilih foto lain atau ambil screenshot.');
-                    clearProofInput();
+                    clearProofInput(input);
                     return;
                 }
                 // Foto bisa sudah diganti versi kecil: samakan baris file di kotak unggah.
@@ -180,13 +180,16 @@
             image.src = url;
         }
 
-        // Berlaku juga untuk form presensi yang dibuat ulang oleh polling.
+        // Berlaku juga untuk form presensi yang dibuat ulang oleh polling dan untuk kolom foto form presensi kustom.
         document.addEventListener('change', function (event) {
-            if (event.target && event.target.id === 'attendanceProofInput') shrinkAttendanceProof(event.target);
+            const target = event.target;
+            if (target && (target.id === 'attendanceProofInput' || (target.matches && target.matches('[data-shrink-photo]')))) {
+                shrinkAttendanceProof(target);
+            }
         });
 
-        function clearProofInput() {
-            const input = document.getElementById('attendanceProofInput');
+        function clearProofInput(target) {
+            const input = target || document.getElementById('attendanceProofInput');
             const zone = input && input.closest('.file-dropzone');
 
             if (input) input.value = '';
@@ -217,6 +220,8 @@
             // dirender server. Form evaluasi kini bisa sudah terbuka sebelum kuis, jadi dibukanya kuis harus memuat ulang.
             const evaluationBeforeQuiz  = {{ $evaluationFollowsPosttest && ! $evaluation && $training->hasEvaluationForm() ? 'true' : 'false' }};
             let currentRequireProof     = {{ $training->require_attendance_proof ? 'true' : 'false' }};
+            // Form presensi yang disusun pemateri hanya dirender server: saat presensi dibuka, halaman dimuat ulang.
+            const customAttendance      = {{ $training->hasAttendanceForm() ? 'true' : 'false' }};
             const attendanceStatus      = '{{ $participant->attendance_status }}';
             const hasQuizResult         = {{ $participant->quizResult ? 'true' : 'false' }};
 
@@ -351,10 +356,12 @@
             }
 
             function attendanceInProgress() {
-                const proof = document.getElementById('attendanceProofInput');
-                const notes = document.querySelectorAll('#attendanceCard textarea');
-                return (proof && proof.files && proof.files.length > 0)
-                    || Array.prototype.some.call(notes, function (note) { return note.value.trim() !== ''; });
+                const files = document.querySelectorAll('#attendanceCard input[type="file"]');
+                const notes = document.querySelectorAll('#attendanceCard textarea, #attendanceCard select');
+                const picked = document.querySelectorAll('#attendanceCard input[type="radio"]:checked');
+                return Array.prototype.some.call(files, function (file) { return file.files && file.files.length > 0; })
+                    || Array.prototype.some.call(notes, function (note) { return note.value.trim() !== ''; })
+                    || picked.length > 0;
             }
 
             // ---- BATAS WAKTU pretest/posttest: hitung mundur dari sisa detik yang dikirim server ----
@@ -503,7 +510,11 @@
                             // is_quiz_active TIDAK mempengaruhi tampilan absensi
                             const attendanceOpen = data.is_attendance_active;
 
-                            if (attendanceOpen && !currentAttendanceActive) {
+                            if (attendanceOpen && !currentAttendanceActive && customAttendance) {
+                                // Form presensi kustom dirender server: muat ulang untuk menampilkannya.
+                                currentAttendanceActive = true;
+                                reloadSoon();
+                            } else if (attendanceOpen && !currentAttendanceActive) {
                                 // Admin buka absen → tampilkan form
                                 currentAttendanceActive = true;
                                 currentRequireProof     = data.require_attendance_proof;
@@ -527,7 +538,7 @@
                                     }
                                     setAttendanceLocked(data.attendance_opens_at, data.attendance_timed_out);
                                 }
-                            } else if (attendanceOpen && data.require_attendance_proof !== currentRequireProof) {
+                            } else if (attendanceOpen && !customAttendance && data.require_attendance_proof !== currentRequireProof) {
                                 // Admin toggle wajib screenshot saat absen sudah terbuka
                                 // → render ulang form agar field upload muncul/hilang tanpa refresh
                                 currentRequireProof = data.require_attendance_proof;

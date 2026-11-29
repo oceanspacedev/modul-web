@@ -610,6 +610,40 @@ class Training extends Model
     }
 
     /**
+     * Isi form presensi yang masih kosong dengan template bawaan: satu kolom foto bukti hadir, seperti presensi lama.
+     */
+    public function addDefaultAttendanceFields(): void
+    {
+        if ($this->attendanceFields()->exists()) {
+            return;
+        }
+
+        $this->attendanceFields()->create([
+            'type' => TrainingEvaluationQuestion::TYPE_PHOTO,
+            'question' => $this->isOnline() ? 'Screenshot bukti mengikuti pertemuan' : 'Foto bukti kehadiran di lokasi pelatihan',
+            'is_required' => true,
+            'position' => 1,
+        ]);
+
+        $this->unsetRelation('attendanceFields');
+    }
+
+    /**
+     * Presensi dipakai dan kolomnya disusun sendiri. Tanpa kolom, presensi memakai alur lama: tombol hadir dengan foto
+     * bukti yang wajib/opsional (require_attendance_proof).
+     */
+    public function hasAttendanceForm(): bool
+    {
+        if (! $this->has_attendance) {
+            return false;
+        }
+
+        return $this->relationLoaded('attendanceFields')
+            ? $this->attendanceFields->isNotEmpty()
+            : $this->attendanceFields()->exists();
+    }
+
+    /**
      * Form evaluasi dinyalakan dan punya pertanyaan. Tanpa pertanyaan, peserta tidak diminta mengisi apa pun.
      */
     public function hasEvaluationForm(): bool
@@ -858,7 +892,31 @@ class Training extends Model
      */
     public function evaluationQuestions()
     {
+        return $this->formQuestions()->withAttributes(['form' => TrainingEvaluationQuestion::FORM_EVALUATION]);
+    }
+
+    /**
+     * Kolom form presensi pelatihan ini, sesuai urutan tampil. Kosong berarti presensi memakai alur foto bukti lama.
+     */
+    public function attendanceFields()
+    {
+        return $this->formQuestions()->withAttributes(['form' => TrainingEvaluationQuestion::FORM_ATTENDANCE]);
+    }
+
+    /**
+     * Pertanyaan/kolom semua form (evaluasi dan presensi), sesuai urutan tampil. Dipakai binding rute penyusun form.
+     */
+    public function formQuestions()
+    {
         return $this->hasMany(TrainingEvaluationQuestion::class, 'training_id')->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * Pertanyaan salah satu form (TrainingEvaluationQuestion::FORM_*).
+     */
+    public function questionsOfForm(string $form)
+    {
+        return $form === TrainingEvaluationQuestion::FORM_ATTENDANCE ? $this->attendanceFields() : $this->evaluationQuestions();
     }
 
     public function videos()
