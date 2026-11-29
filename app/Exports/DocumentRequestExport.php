@@ -24,7 +24,7 @@ class DocumentRequestExport implements FromArray, ShouldAutoSize, WithCustomValu
     {
         return [
             'Kode', 'Kategori', 'Tanggal', 'Nama', 'Divisi', 'Departemen', 'Jabatan', 'Badan usaha', 'Atasan', 'WhatsApp', 'Email',
-            'Dokumen ke', 'Judul', 'Uraian', 'Keterangan', 'Prioritas', 'Sistem/alat', 'Status', 'Status OD', 'PIC',
+            'Dokumen ke', 'Judul', 'Uraian', 'Keterangan', 'Prioritas', 'Status', 'Status OD', 'PIC',
             'Observasi pilihan 1', 'Observasi pilihan 2', 'Catatan observasi', 'Jadwal observasi', 'Status tiket', 'Progres tiket (%)', 'Catatan internal',
         ];
     }
@@ -39,7 +39,7 @@ class DocumentRequestExport implements FromArray, ShouldAutoSize, WithCustomValu
                     $rows[] = [
                         $request->code, (string) $request->category?->code, $request->tanggal->format('Y-m-d'), $request->nama, $request->divisi, $request->departemen,
                         $request->jabatan, (string) $request->badan_usaha, (string) $request->atasan, $request->whatsapp, $request->email,
-                        $index + 1, $process->title, (string) $process->tujuan, (string) $process->jenis_pengajuan, (string) $process->prioritas, (string) $process->sistem,
+                        $index + 1, $process->title, (string) $process->tujuan, (string) $process->jenis_pengajuan, (string) $process->prioritas,
                         $process->publicStage(), $process->status->name, (string) $process->pic?->nama_lengkap,
                         (string) $request->obs_tanggal_1?->format('Y-m-d'), (string) $request->obs_tanggal_2?->format('Y-m-d'), (string) $request->obs_catatan,
                         (string) $request->jadwal_observasi?->format('Y-m-d'), $request->stage(), $request->progress(), (string) $request->catatan_admin,

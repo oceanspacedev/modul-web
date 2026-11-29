@@ -55,6 +55,7 @@ class DocumentBuilderFromRequestTest extends TestCase
             'document_request_id' => $request->id,
             'tujuan' => 'Barang masuk tercatat rapi dan cepat',
             'prioritas' => 'High',
+            // Data lama: sistem/alat tidak lagi diminta, jadi tidak boleh muncul di builder, AI, atau OD Report.
             'sistem' => 'WMS, scanner barcode',
             ...$attributes,
         ]);
@@ -79,12 +80,15 @@ class DocumentBuilderFromRequestTest extends TestCase
             ->assertSee('value="SOP Penerimaan Barang Gudang"', false)
             ->assertSee('value="Warehouse"', false)
             ->assertSee('Barang masuk tercatat rapi dan cepat</textarea>', false)
-            ->assertSee('WMS, scanner barcode</textarea>', false)
+            ->assertDontSee('WMS, scanner barcode')
             ->assertSee('value="PT SMI"', false)
             ->assertSee('name="permintaan" value="'.$process->id.'"', false);
 
         $this->assertDatabaseCount('document_drafts', 0);
         Http::assertNothingSent();
+
+        $this->actingAs($pic)->get(route('od-report.requests.show', $process->documentRequest))->assertOk()->assertDontSee('WMS, scanner barcode');
+        $this->actingAs($pic)->get(route('od-report.documents.edit', $process))->assertOk()->assertDontSee('WMS, scanner barcode');
 
         $this->actingAs($pic)->get(route('document-builder.form', ['category' => $otherProcess->category, 'permintaan' => $otherProcess->id]))->assertRedirect();
     }
@@ -110,7 +114,8 @@ class DocumentBuilderFromRequestTest extends TestCase
             && str_contains($prompt, 'Kode permintaan: SOP-20261120-AB12')
             && str_contains($prompt, 'Pemohon: Budi Santoso (Leader)')
             && str_contains($prompt, 'Prioritas: High')
-            && str_contains($prompt, 'Catatan tim OD: Fokus ke shift malam'));
+            && str_contains($prompt, 'Catatan tim OD: Fokus ke shift malam')
+            && ! str_contains($prompt, 'WMS, scanner barcode'));
 
         $this->actingAs($pic)->get(route('document-builder.edit', $draft))->assertOk()->assertSee('SOP-20261120-AB12');
     }

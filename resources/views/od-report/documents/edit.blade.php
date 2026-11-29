@@ -48,9 +48,6 @@
                         <div class="card-body small">
                             <p class="mb-1"><strong>{{ $request->nama }}</strong> &middot; {{ $request->departemen }}</p>
                             <p class="mb-1">Prioritas: <span class="badge {{ App\Models\DocumentRequest::priorityBadgeClass($document->prioritas) }}">{{ $document->prioritas ?? '-' }}</span></p>
-                            @if ($document->sistem)
-                                <p class="mb-1">Sistem/alat: {{ $document->sistem }}</p>
-                            @endif
                             <p class="mb-2 text-break" style="white-space: pre-line;">{{ $document->tujuan }}</p>
                             @if (Route::has('od-report.requests.show'))
                                 <a href="{{ route('od-report.requests.show', $request) }}">Buka permintaan &rarr;</a>

@@ -9,8 +9,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * Form Permintaan Dokumen (publik atau login): data pemohon, kategori dokumen, 1–10 item, dan jadwal observasi bila
- * kategorinya butuh observasi. Item biasa berisi judul, uraian, lampiran opsional (Word, PDF, Excel, Visio), prioritas
- * dan sistem; item kategori bertemplate (mis. Jobdesk) berisi judul, keterangan baru/revisi, prioritas, dan template
+ * kategorinya butuh observasi. Item biasa berisi judul, uraian, lampiran opsional (Word, PDF, Excel, Visio), dan
+ * prioritas; item kategori bertemplate (mis. Jobdesk) berisi judul, keterangan baru/revisi, prioritas, dan template
  * yang sudah diisi. Aturannya ada di DocumentRequestRules, dipakai bersama API helpdesk.
  */
 class StoreDocumentRequestRequest extends FormRequest
