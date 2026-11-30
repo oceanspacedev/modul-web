@@ -141,6 +141,27 @@ const VIDEOS = [
         },
     },
     {
+        id: 'dashboard',
+        title: 'Dashboard',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/dashboard');
+            await rec.poster();
+            await rec.step('Dashboard merangkum data sesuai hak akses Anda');
+            await rec.moveTo(rec.page.getByRole('link', { name: /Isi Daily/ }).first());
+            await sleep(600);
+            await rec.step('Gulir untuk melihat ringkasan pelatihan, video, dokumen, dan user');
+            await rec.scroll(rec.page.locator('.stat-tile').first(), { wait: 900 });
+            await rec.step('Klik kartu ringkasan untuk langsung membuka halamannya');
+            for (const i of [0, 1, 2]) {
+                await rec.moveTo(rec.page.locator('a.stat-tile').nth(i));
+                await sleep(500);
+            }
+            await rec.clickAndWait(rec.page.locator('a.stat-tile').nth(1), { wait: 1500 });
+            return rec.finish();
+        },
+    },
+    {
         id: 'master-data',
         title: 'Mengisi master data',
         async record() {
@@ -381,8 +402,24 @@ const VIDEOS = [
         },
     },
     {
+        id: 'pelatihan-saya',
+        title: 'Pelatihan Saya',
+        async record() {
+            const rec = await asUser('andi', this.id, this.title);
+            await rec.open('/my-trainings');
+            await rec.poster();
+            await rec.step('Pelatihan Saya: semua pelatihan yang Anda ikuti beserta statusnya');
+            await rec.moveTo(rec.page.locator('tbody tr').first());
+            await sleep(800);
+            await rec.step('Klik tombolnya untuk membuka portal, sama seperti link dari WhatsApp');
+            await rec.moveTo(rec.page.locator('a[href*="/training/portal/"]').first());
+            await sleep(1600);
+            return rec.finish();
+        },
+    },
+    {
         id: 'setelah-sesi',
-        title: 'Setelah sesi: nilai, status, dan rekap',
+        title: 'Setelah sesi: nilai, status, dan ekspor',
         async record() {
             const rec = await asUser('admin', this.id, this.title);
             await rec.open('/training');
@@ -410,12 +447,47 @@ const VIDEOS = [
             await rec.clickAndWait(rec.page.getByRole('button', { name: 'Ekspor rekap' }), { wait: 1500 });
             await rec.click('.notification-toggle', { wait: 1300 });
             await rec.clickAndWait(rec.page.getByText('Lihat semua notifikasi'), { wait: 1500 });
-            await rec.step('Rekap Nilai: gabungan nilai banyak pelatihan dan modul dalam satu Excel');
-            await rec.clickAndWait(rec.menu('Rekap Nilai'));
+            return rec.finish();
+        },
+    },
+    {
+        id: 'rekap-nilai',
+        title: 'Rekap Nilai',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/rekap-nilai');
+            await rec.poster();
+            await rec.step('Pilih rentang tanggal kegiatan');
+            await rec.moveTo('#from');
             await rec.page.fill('#from', '2026-11-01');
             await rec.page.fill('#to', '2026-11-30');
-            await sleep(500);
-            await rec.clickAndWait(rec.page.getByRole('button', { name: /Export Excel/ }), { wait: 1600 });
+            await sleep(600);
+            await rec.step('Saring per divisi dan pilih jenis nilai yang ikut diekspor');
+            await rec.select2('#divisi_id', 'Customer Service');
+            await rec.click(rec.page.locator('label[for^="section_"]').nth(1), { wait: 500 });
+            await rec.click(rec.page.locator('label[for^="section_"]').nth(1), { wait: 500 });
+            await rec.step('Klik Export Excel; filenya dikirim ke menu Notifikasi');
+            await rec.clickAndWait(rec.page.getByRole('button', { name: /Export Excel/ }), { wait: 1800 });
+            return rec.finish();
+        },
+    },
+    {
+        id: 'notifikasi',
+        title: 'Notifikasi',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/dashboard');
+            await rec.poster();
+            await rec.step('Ikon lonceng menampilkan kabar terbaru: hasil import, export, dan proses lain');
+            await rec.click('.notification-toggle', { wait: 1400 });
+            await rec.step('Klik Lihat semua notifikasi');
+            await rec.clickAndWait(rec.page.getByText('Lihat semua notifikasi'), { wait: 1000 });
+            await rec.step('Unduh file hasil export di sini; tersedia 7 hari');
+            await rec.moveTo(rec.page.locator('a[href*="/download"]').first());
+            await sleep(1200);
+            await rec.step('Hapus notifikasi yang sudah tidak perlu');
+            await rec.click(rec.page.locator('button[aria-label="Hapus notifikasi"]').last(), { wait: 300 });
+            await rec.confirm({ wait: 1400 });
             return rec.finish();
         },
     },
@@ -547,6 +619,31 @@ const VIDEOS = [
         },
     },
     {
+        id: 'kategori-dokumen',
+        title: 'Kategori Dokumen',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/kategori-dokumen');
+            await rec.poster();
+            await rec.step('Kategori Dokumen: jenis dokumen yang bisa diminta beserta tahapannya');
+            await rec.moveTo(rec.page.locator('tbody tr').first());
+            await sleep(700);
+            await rec.step('Klik Edit untuk mengatur PIC bawaan dan tahapan');
+            const row = rec.page.locator('tbody tr', { hasText: 'Standard Operating Procedure' }).first();
+            await rec.clickAndWait(row.getByRole('link', { name: 'Edit' }));
+            await rec.select2('#pic_user_id', 'DEWI LESTARI');
+            await rec.scroll('#stageList', { wait: 900 });
+            await rec.moveTo('#addStage');
+            await sleep(700);
+            await rec.clickAndWait(rec.page.getByRole('button', { name: 'Simpan Perubahan' }), { wait: 1300 });
+            await rec.step('Tombol Form mengatur kolom yang diisi pemohon');
+            await rec.goto('/kategori-dokumen');
+            await rec.moveTo(rec.page.locator('tbody tr', { hasText: 'Standard Operating Procedure' }).first().getByRole('link', { name: 'Form' }));
+            await sleep(1500);
+            return rec.finish();
+        },
+    },
+    {
         id: 'permintaan',
         title: 'Mengajukan permintaan dokumen',
         async record() {
@@ -571,7 +668,7 @@ const VIDEOS = [
     },
     {
         id: 'permintaan-masuk',
-        title: 'Memproses permintaan masuk dan approval dokumen',
+        title: 'Memproses permintaan masuk',
         async record() {
             const rec = await asUser('admin', this.id, this.title);
             await rec.open('/od-report/permintaan');
@@ -586,12 +683,6 @@ const VIDEOS = [
             await rec.step('Tulis komentar untuk pemohon bila perlu');
             await rec.type('#commentBody', 'Draf pertama kami kirim Jumat ini.', { delay: 30 });
             await rec.clickAndWait(rec.page.getByRole('button', { name: /Kirim komentar/ }), { wait: 1400 });
-            await rec.step('Approval Dokumen: pantau dan ubah status tiap dokumen');
-            await rec.clickAndWait(rec.menu('Approval Dokumen'), { wait: 1200 });
-            await rec.click(rec.page.locator('.filter-tabs a').nth(1), { wait: 300 });
-            await rec.page.waitForLoadState('networkidle');
-            await rec.refreshCaption();
-            await sleep(1200);
             return rec.finish();
         },
     },
@@ -628,6 +719,32 @@ const VIDEOS = [
         },
     },
     {
+        id: 'approval-dokumen',
+        title: 'Approval Dokumen',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/od-report/dokumen');
+            await rec.poster();
+            await rec.step('Approval Dokumen: semua dokumen yang sedang ditangani tim OD');
+            await rec.click(rec.page.locator('.filter-tabs a').nth(1), { wait: 300 });
+            await rec.page.waitForLoadState('networkidle');
+            await rec.refreshCaption();
+            await sleep(900);
+            await rec.step('Ubah status langsung dari kolom Status');
+            await rec.click(rec.page.locator('select[data-status-select] + .select2-container').first(), { wait: 1300 });
+            await rec.page.keyboard.press('Escape');
+            await sleep(400);
+            await rec.step('Dokumen di luar permintaan? Klik Tambah Dokumen');
+            await rec.click(rec.page.getByRole('button', { name: /Tambah Dokumen/ }).first(), { wait: 900 });
+            await rec.type('#addDocumentModal #title', 'Kebijakan Lembur Karyawan', { delay: 30 });
+            await rec.clickAndWait('#addDocumentModal button[type="submit"]', { wait: 1400 });
+            await rec.step('Klik Edit untuk mengubah detail dan melihat aktivitas terkait');
+            await rec.moveTo(rec.page.locator('tbody tr', { hasText: 'Kebijakan Lembur Karyawan' }).getByRole('link', { name: 'Edit' }));
+            await sleep(1400);
+            return rec.finish();
+        },
+    },
+    {
         id: 'daily-report',
         title: 'Mengisi Daily Report',
         async record() {
@@ -646,6 +763,114 @@ const VIDEOS = [
             await rec.clickAndWait(rec.page.getByRole('link', { name: /Buat Teks Laporan/ }), { wait: 1600 });
             await rec.step('Weekly dan Monthly Report terisi otomatis dari laporan harian');
             await rec.clickAndWait(rec.menu('Weekly Report'), { wait: 2000 });
+            return rec.finish();
+        },
+    },
+    {
+        id: 'weekly-report',
+        title: 'Weekly Report',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/od-report/weekly');
+            await rec.poster();
+            await rec.step('Weekly Report terisi otomatis dari Daily Report tim');
+            await rec.scrollBy(200, { wait: 900 });
+            await rec.step('Saring per bulan, anggota, minggu, atau status');
+            await rec.click(rec.page.locator('select[name="minggu"] + .select2-container').first(), { wait: 1200 });
+            await rec.page.keyboard.press('Escape');
+            await sleep(400);
+            await rec.step('Ekspor ke Excel atau Cetak');
+            await rec.moveTo(rec.page.getByRole('button', { name: /Ekspor/ }).first());
+            await sleep(700);
+            await rec.moveTo(rec.page.getByRole('button', { name: /Cetak/ }).first());
+            await sleep(1200);
+            return rec.finish();
+        },
+    },
+    {
+        id: 'monthly-report',
+        title: 'Monthly Report',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/od-report/monthly');
+            await rec.poster();
+            await rec.step('Monthly Report: capaian bulanan tim dari laporan harian');
+            await rec.scrollBy(300, { wait: 1200 });
+            await rec.step('Ekspor Achievement ke Excel atau Cetak');
+            await rec.scrollBy(-300, { wait: 600 });
+            await rec.moveTo(rec.page.getByRole('button', { name: /Ekspor/ }).first());
+            await sleep(1400);
+            return rec.finish();
+        },
+    },
+    {
+        id: 'od-pengaturan',
+        title: 'Pengaturan OD Report',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/od-report/pengaturan');
+            await rec.poster();
+            await rec.step('Atur status dokumen: ubah nama, atau tambah status baru');
+            await rec.type('input[name="name"][placeholder="Status baru"]', 'Menunggu Tanda Tangan', { delay: 30 });
+            await rec.clickAndWait(rec.page.getByRole('button', { name: /Tambah/ }).first(), { wait: 1300 });
+            await rec.step('Hubungkan Google Sheets agar Daily Report ikut tersalin');
+            await rec.scroll('input[name="sheet_link"]', { wait: 700 });
+            await rec.moveTo('input[name="sheet_link"]');
+            await sleep(900);
+            await rec.step('Unduh Apps Script lalu ikuti petunjuk di halaman ini');
+            await rec.moveTo(rec.page.getByRole('link', { name: /Unduh/ }).first());
+            await sleep(1500);
+            return rec.finish();
+        },
+    },
+    {
+        id: 'pengaturan-helpdesk',
+        title: 'Pengaturan Helpdesk',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/pengaturan-helpdesk');
+            await rec.poster();
+            await rec.step('Hubungkan aplikasi Helpdesk: klik Buat kode koneksi');
+            // Kode koneksi berisi token akses; disamarkan sejak halaman dimuat, di video cukup terlihat formatnya.
+            await rec.context.addInitScript({ content: `document.addEventListener('DOMContentLoaded', () => {
+                const code = document.getElementById('helpdesk-code');
+                if (code) code.value = 'hd1_' + '•'.repeat(40);
+            });` });
+            const issue = rec.page.getByRole('button', { name: /Buat kode koneksi/ }).first();
+            await rec.moveTo(issue);
+            const issued = rec.page.waitForNavigation({ waitUntil: 'networkidle', timeout: 15000 });
+            await issue.click();
+            // Sudah pernah terhubung: aplikasi meminta konfirmasi dulu.
+            const ok = rec.page.locator('#confirmDialog [data-confirm-ok]');
+            if (await ok.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)) {
+                await sleep(600);
+                await ok.click();
+            }
+            await issued;
+            await rec.refreshCaption();
+            await sleep(1300);
+            await rec.step('Salin kodenya, lalu tempel di pengaturan aplikasi Helpdesk');
+            await rec.moveTo('[data-copy-target="helpdesk-code"]');
+            await sleep(1600);
+            return rec.finish();
+        },
+    },
+    {
+        id: 'pengaturan-ai',
+        title: 'Pengaturan AI',
+        async record() {
+            const rec = await asUser('admin', this.id, this.title);
+            await rec.open('/pengaturan-ai');
+            await rec.poster();
+            await rec.step('Pilih provider AI yang dipakai');
+            await rec.click(rec.page.locator('label[for^="provider_"]').first(), { wait: 800 });
+            await rec.step('Tempel API key dari provider, lalu klik Tes API key');
+            await rec.type(rec.page.locator('input[type="password"][name$="_api_key"]:visible').first(), 'contoh-api-key-anda', { delay: 40 });
+            await rec.moveTo(rec.page.locator('[data-ai-test]:visible').first());
+            await sleep(900);
+            await rec.step('Pilih model, lalu Simpan. Fitur AI aktif setelah tersimpan');
+            await rec.moveTo(rec.page.locator('[data-ai-save]').first());
+            await sleep(1600);
             return rec.finish();
         },
     },
