@@ -188,7 +188,8 @@ class DocumentRequestTest extends TestCase
 
         $request = DocumentRequest::sole();
         $this->assertSame($user->id, $request->user_id);
-        $this->actingAs($user)->get(route('document-request.mine'))->assertOk()->assertSee($request->code)->assertSee('Penerimaan barang');
+        $this->actingAs($user)->get(route('document-request.mine'))->assertOk()->assertSee($request->code)->assertSee('Penerimaan barang')
+            ->assertDontSee(route('document-request.example'), false);
     }
 
     public function test_guest_fills_everything_and_logged_in_user_gets_saved_details_back(): void
