@@ -6,24 +6,27 @@
         <a class="training-back-link" href="{{ route('training.show', $training) }}">
             <i class="fas fa-arrow-left" aria-hidden="true"></i> Detail pelatihan
         </a>
-        <h1 class="training-title">Aktivitas {{ $training->meetingPlatformLabel() ?? 'Meeting' }}</h1>
-        <p class="training-session-meta">{{ $training->title }} · {{ $training->training_date->translatedFormat('j F Y') }}</p>
+        <h1 class="training-title text-break">Aktivitas {{ $training->meetingPlatformLabel() ?? 'Meeting' }}</h1>
+        <p class="training-session-meta text-break"><span class="min-w-0 text-break">{{ $training->title }} · {{ $training->training_date->translatedFormat('j F Y') }}</span></p>
     </div>
 </section>
 
 <section class="content training-detail">
     <div class="container-fluid">
-        <x-flash />
+        <div data-meeting-refresh="flash"><x-flash /></div>
 
         <section class="card" aria-labelledby="meeting-monitor-title">
+            <div class="card-header">
+                <h2 class="card-title" id="meeting-monitor-title">Monitoring {{ $provider?->label() ?? 'meeting' }}</h2>
+            </div>
             <div class="card-body" data-meeting-monitor
+                data-meeting-url="{{ route('training.meeting.show', $training) }}"
                 data-join-url="{{ route('training.meeting.join', $training) }}"
                 data-start-url="{{ route('training.meeting.monitors.start', $training) }}"
                 data-sync-url="{{ route('training.meeting.monitors.sync', [$training, '__MONITOR__']) }}"
                 data-end-url="{{ route('training.meeting.monitors.end', [$training, '__MONITOR__']) }}"
                 data-csrf-token="{{ csrf_token() }}"
                 data-display-name="{{ auth()->user()->nama_lengkap ?: 'Petugas OD' }}">
-                <h2 class="h5" id="meeting-monitor-title">Monitoring {{ $provider?->label() ?? 'meeting' }}</h2>
                 @if($meetingAccount && ! $provider->supportsMonitoring())
                     <p class="mb-2">Akun penyelenggara <strong>{{ $meetingAccount->name }}</strong></p>
                     <p class="text-muted">Jam masuk dan keluar peserta ditarik dari catatan {{ $provider->label() }}. Tarik data setelah rapat berakhir; penarikan ulang tidak menggandakan data. Informasikan kepada peserta bahwa kehadirannya dicatat.</p>
@@ -34,16 +37,35 @@
                 @elseif($meetingAccount)
                     <p class="mb-2">Akun penyelenggara <strong>{{ $meetingAccount->name }}</strong></p>
                     <p class="text-muted">Masuk sebelum peserta dan biarkan halaman ini terbuka selama pelatihan. Informasikan kepada peserta bahwa jam masuk, jam keluar, status kamera, dan chat ke semua peserta dicatat.</p>
-                    <form data-meeting-join method="POST" class="form-inline align-items-end">
-                        <div class="form-group d-block mr-sm-2 mb-2">
+                    <form data-meeting-join method="POST" class="form-inline align-items-end flex-wrap gap-2 mb-2">
+                        <div class="form-group d-block mb-0">
                             <label for="meeting-passcode" class="d-block font-weight-normal mb-1">Passcode rapat</label>
                             <input id="meeting-passcode" class="form-control" data-meeting-passcode type="password" autocomplete="off" maxlength="255" placeholder="Jika diperlukan">
                         </div>
-                        <button type="submit" class="btn btn-primary mb-2">Mulai Monitoring</button>
+                        <button type="submit" class="btn btn-primary mb-0">Mulai Monitoring</button>
                     </form>
                     <button type="button" class="btn btn-outline-danger btn-sm mb-2" data-meeting-leave hidden>Selesai Monitoring</button>
                     <p data-meeting-status role="status" class="mb-2">Siap bergabung.</p>
-                    <div data-meeting-client></div>
+                    {{-- Selama monitoring, pindah halaman membuka halaman tujuan di atas halaman ini dan klien meeting
+                         tetap berjalan di pemutar mini (public/meeting-player.js). --}}
+                    <div class="meeting-player" data-meeting-player aria-label="Pemutar meeting">
+                        <div class="meeting-player-bar" data-player-handle>
+                            <span class="meeting-player-title text-truncate">
+                                <i class="fas fa-video" aria-hidden="true"></i>
+                                <span class="text-truncate">{{ $training->title }}</span>
+                            </span>
+                            <span class="meeting-player-actions">
+                                <button type="button" class="meeting-player-btn" data-player-size aria-label="Perbesar pemutar" title="Perbesar pemutar"><i class="fas fa-expand-alt" aria-hidden="true"></i></button>
+                                <button type="button" class="meeting-player-btn" data-player-expand aria-label="Kembali ke halaman monitoring" title="Kembali ke halaman monitoring"><i class="fas fa-external-link-alt" aria-hidden="true"></i></button>
+                                <button type="button" class="meeting-player-btn is-danger" data-player-leave aria-label="Selesai monitoring" title="Selesai monitoring"><i class="fas fa-phone-slash" aria-hidden="true"></i></button>
+                                <button type="button" class="meeting-player-btn" data-player-close aria-label="Tutup pemutar" title="Tutup pemutar"><i class="fas fa-times" aria-hidden="true"></i></button>
+                            </span>
+                        </div>
+                        <div class="meeting-player-body">
+                            <div data-meeting-client></div>
+                        </div>
+                        <p class="meeting-player-status text-truncate" data-player-status role="status" aria-live="off"></p>
+                    </div>
                 @elseif($meetingCode !== $currentMeeting)
                     <p class="mb-0 text-muted">Riwayat rapat {{ $meetingCode }}.</p>
                 @else
@@ -53,12 +75,14 @@
         </section>
 
         <section class="card" id="meeting-log" aria-labelledby="meeting-log-title">
+            <div class="card-header">
+                <h2 class="card-title" id="meeting-log-title">Riwayat aktivitas</h2>
+            </div>
             <div class="card-body">
-                <h2 class="h5" id="meeting-log-title">Riwayat aktivitas</h2>
-                <form action="{{ route('training.meeting.show', $training) }}#meeting-log" method="GET" class="form-inline mb-3">
+                <form action="{{ route('training.meeting.show', $training) }}#meeting-log" method="GET" class="form-inline flex-wrap gap-2 mb-3">
                     @if(count($meetingOptions) > 1)
-                        <label class="mr-2" for="meeting-history">Rapat</label>
-                        <select id="meeting-history" class="form-control mr-2" name="meeting">
+                        <label class="mb-0" for="meeting-history">Rapat</label>
+                        <select id="meeting-history" data-native-select class="form-control" name="meeting">
                             @foreach($meetingOptions as $option)
                                 <option value="{{ $option }}" @selected($option === $meetingCode)>{{ $option }}{{ $option === $currentMeeting ? ' (tautan aktif)' : '' }}</option>
                             @endforeach
@@ -67,18 +91,20 @@
                         <input type="hidden" name="meeting" value="{{ $meetingCode }}">
                     @endif
                     <label class="sr-only" for="meeting-participant-name">Nama di meeting</label>
-                    <input id="meeting-participant-name" class="form-control mr-2" name="nama" value="{{ $participantName }}" maxlength="120" placeholder="Cari nama di meeting">
+                    <input id="meeting-participant-name" class="form-control" name="nama" value="{{ $participantName }}" maxlength="120" placeholder="Cari nama di meeting">
                     <button type="submit" class="btn btn-default">Cari</button>
                 </form>
-                <div id="meeting-activity-content" data-url="{{ route('training.meeting.activity', [$training, 'meeting' => $meetingCode, ...request()->only(['nama', 'aktivitas', 'chat'])]) }}">
+                <div id="meeting-activity-content" data-meeting-refresh="activity" data-url="{{ route('training.meeting.activity', [$training, 'meeting' => $meetingCode, ...request()->only(['nama', 'aktivitas', 'chat'])]) }}">
                     @include('training.detail.meeting-activity')
                 </div>
             </div>
         </section>
 
         <section class="card" id="meeting-chat" aria-labelledby="meeting-chat-title">
+            <div class="card-header">
+                <h2 class="card-title" id="meeting-chat-title">Chat publik</h2>
+            </div>
             <div class="card-body">
-                <h2 class="h5" id="meeting-chat-title">Chat publik</h2>
                 @if($meetingAccount && $provider->supportsMonitoring())
                     <p class="text-muted">Chat ke semua peserta tercatat otomatis selama monitoring berjalan. Impor file TXT hanya untuk sesi yang tidak dimonitor, karena chat yang sudah tercatat akan muncul dua kali.</p>
                 @endif
@@ -87,11 +113,12 @@
                         @csrf
                         <input type="hidden" name="account_revision" value="{{ $monitorRevision }}">
                         <label for="meeting-chat-file" class="d-block">File TXT chat dari sesi ini</label>
-                        <input type="file" id="meeting-chat-file" name="chat_file" accept=".txt,text/plain" required class="mb-2">
-                        <button type="submit" class="btn btn-default btn-sm">Impor Chat</button>
+                        <x-file-dropzone name="chat_file" id="meeting-chat-file" :extensions="['txt']" accept=".txt,text/plain"
+                            :max-mb="1" compact required />
+                        <button type="submit" class="btn btn-default btn-sm mt-2">Impor Chat</button>
                     </form>
                 @endif
-                <div id="meeting-chat-content" data-url="{{ route('training.meeting.chat.index', [$training, 'meeting' => $meetingCode, ...request()->only(['chat'])]) }}">
+                <div id="meeting-chat-content" data-meeting-refresh="chat" data-url="{{ route('training.meeting.chat.index', [$training, 'meeting' => $meetingCode, ...request()->only(['chat'])]) }}">
                     @include('training.detail.meeting-chat')
                 </div>
             </div>
@@ -101,6 +128,7 @@
 
 @if($meetingAccount && $provider->supportsMonitoring())
     {{-- Klien pemantauan milik platformnya: memuat SDK dan mengirim aktivitas ke rute monitors. --}}
+    <script src="{{ asset('meeting-player.js') }}?v={{ filemtime(public_path('meeting-player.js')) }}"></script>
     @includeIf('training.meeting-clients.'.$provider->key())
     <script>
         (() => {

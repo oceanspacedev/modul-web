@@ -10,12 +10,13 @@
 
     <header class="portal-header">
         <div class="container portal-container">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <span class="portal-brand"><img src="{{ asset('images/logo.svg') }}" alt="" class="brand-logo"> Modul <span class="portal-brand-sub">Portal Pelatihan</span></span>
                 </div>
-                <div class="text-muted small">
-                    {{ $user->nama_lengkap }}
+                <div class="portal-header-side">
+                    <span class="portal-header-name text-muted small">{{ $user->nama_lengkap }}</span>
+                    @include('layout.partials.theme-toggle', ['class' => 'portal-theme-toggle'])
                 </div>
             </div>
         </div>
@@ -114,29 +115,8 @@
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ asset('file-dropzone.js') }}?v={{ filemtime(public_path('file-dropzone.js')) }}"></script>
     <script>
-        function previewAttendanceProof(input) {
-            if (input.files && input.files[0]) {
-                const file = input.files[0];
-                const label = document.getElementById('attendanceProofLabel');
-                const previewWrapper = document.getElementById('proofPreviewWrapper');
-                const previewImg = document.getElementById('proofPreviewImg');
-
-                if (label) {
-                    label.textContent = file.name;
-                }
-
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    if (previewImg && previewWrapper) {
-                        previewImg.src = e.target.result;
-                        previewWrapper.classList.remove('d-none');
-                    }
-                };
-                reader.readAsDataURL(file);
-            }
-        }
-
         // Foto dari kamera ponsel bisa belasan MB. Sebelum dikirim, foto diperkecil di perangkat peserta (sisi terpanjang
         // 1600px, JPEG) supaya unggahannya cepat di jaringan seluler dan tidak ditolak karena ukuran. Selama diproses
         // tombol kirim dimatikan. Perangkat yang tidak mendukung mengirim foto aslinya.
@@ -153,8 +133,12 @@
                 const chosen = input.files && input.files[0];
                 if (chosen && chosen.size > PROOF_MAX_BYTES) {
                     alert('Ukuran foto melebihi 5MB. Pilih foto lain atau ambil screenshot.');
-                    clearProofInput();
+                    clearProofInput(input);
+                    return;
                 }
+                // Foto bisa sudah diganti versi kecil: samakan baris file di kotak unggah.
+                const zone = input.closest('.file-dropzone');
+                if (zone && window.FileDropzone) window.FileDropzone.refresh(zone, false);
             };
 
             if (file.size <= 300 * 1024 || !/^image\//.test(file.type) || typeof DataTransfer === 'undefined') {
@@ -196,21 +180,20 @@
             image.src = url;
         }
 
-        // Berlaku juga untuk form presensi yang dibuat ulang oleh polling.
+        // Berlaku juga untuk form presensi yang dibuat ulang oleh polling dan untuk kolom foto form presensi kustom.
         document.addEventListener('change', function (event) {
-            if (event.target && event.target.id === 'attendanceProofInput') shrinkAttendanceProof(event.target);
+            const target = event.target;
+            if (target && (target.id === 'attendanceProofInput' || (target.matches && target.matches('[data-shrink-photo]')))) {
+                shrinkAttendanceProof(target);
+            }
         });
 
-        function clearProofInput() {
-            const input = document.getElementById('attendanceProofInput');
-            const label = document.getElementById('attendanceProofLabel');
-            const previewWrapper = document.getElementById('proofPreviewWrapper');
-            const previewImg = document.getElementById('proofPreviewImg');
+        function clearProofInput(target) {
+            const input = target || document.getElementById('attendanceProofInput');
+            const zone = input && input.closest('.file-dropzone');
 
             if (input) input.value = '';
-            if (label) label.textContent = '{{ $proofText['pick'] }}';
-            if (previewImg) previewImg.src = '#';
-            if (previewWrapper) previewWrapper.classList.add('d-none');
+            if (zone && window.FileDropzone) window.FileDropzone.refresh(zone, false);
         }
 
         // ---------------------------------------------------------------
@@ -237,57 +220,44 @@
             // dirender server. Form evaluasi kini bisa sudah terbuka sebelum kuis, jadi dibukanya kuis harus memuat ulang.
             const evaluationBeforeQuiz  = {{ $evaluationFollowsPosttest && ! $evaluation && $training->hasEvaluationForm() ? 'true' : 'false' }};
             let currentRequireProof     = {{ $training->require_attendance_proof ? 'true' : 'false' }};
+            // Form presensi yang disusun pemateri hanya dirender server: saat presensi dibuka, halaman dimuat ulang.
+            const customAttendance      = {{ $training->hasAttendanceForm() ? 'true' : 'false' }};
             const attendanceStatus      = '{{ $participant->attendance_status }}';
             const hasQuizResult         = {{ $participant->quizResult ? 'true' : 'false' }};
 
             // ---- HTML builders (pakai nilai requireProof dari API, bukan Blade) ----
 
             function buildAttendanceOpenHTML(requireProof) {
-                let proofHtml = '';
+                let proofInfoHtml = '';
+                let proofFieldHtml = '';
                 if (requireProof) {
-                    proofHtml = `
+                    proofInfoHtml = `
                         <div class="alert alert-info py-2 px-3 small mb-3">
                             <i class="fas fa-info-circle mr-1"></i> <strong>{{ $proofText['requiredTitle'] }}:</strong>
                             {{ $proofText['required'] }}
-                        </div>
+                        </div>`;
+                    proofFieldHtml = `
                         <div class="form-group mb-3">
                             <label class="small font-weight-bold text-dark mb-1" for="attendanceProofInput">
                                 {{ $proofText['upload'] }} <span class="text-danger">*</span>
                             </label>
-                            <div class="custom-file">
-                                <input type="file" name="attendance_proof" id="attendanceProofInput"
-                                    class="custom-file-input"
-                                    accept="image/png, image/jpeg, image/jpg, image/webp"
-                                    required
-                                    onchange="previewAttendanceProof(this)">
-                                <label class="custom-file-label text-muted text-truncate"
-                                    for="attendanceProofInput" id="attendanceProofLabel">
-                                    {{ $proofText['pick'] }}
-                                </label>
-                            </div>
-                            <small class="form-text text-muted">Format: JPG, PNG, atau WEBP. Maksimal 5MB.</small>
-                            <div id="proofPreviewWrapper" class="mt-2 text-center d-none">
-                                <img id="proofPreviewImg" src="#" alt="Preview Screenshot"
-                                    class="img-fluid rounded border shadow-sm"
-                                    style="max-height: 180px; object-fit: contain;">
-                                <div class="mt-1">
-                                    <button type="button" class="btn btn-link btn-xs text-danger" onclick="clearProofInput()">
-                                        <i class="fas fa-trash-alt mr-1"></i> {{ $proofText['replace'] }}
-                                    </button>
-                                </div>
-                            </div>
+                            <x-file-dropzone name="attendance_proof" id="attendanceProofInput" :extensions="['jpg', 'jpeg', 'png', 'webp']"
+                                accept="image/png, image/jpeg, image/jpg, image/webp" :max-mb="false" compact types="JPG, PNG, atau WEBP"
+                                :title="rtrim($proofText['pick'], '.')" required />
+                            <small class="form-text text-muted">{{ $proofText['hint'] }}</small>
                         </div>`;
                 }
                 return `
                     <p class="text-muted small mb-3">
                         Sesi presensi telah dibuka! Silakan lakukan konfirmasi kehadiran Anda:
                     </p>
-                    ${proofHtml}
+                    ${proofInfoHtml}
                     <form action="/training/portal/${TOKEN}/attendance" method="POST"
                           enctype="multipart/form-data" id="attendanceForm">
                         <input type="hidden" name="_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="status" value="hadir">
-                        <div class="d-flex gap-2">
+                        ${proofFieldHtml}
+                        <div class="d-flex flex-wrap gap-2">
                             <button type="submit" class="btn btn-primary flex-grow-1">
                                 <i class="fas fa-check-circle mr-1"></i> Saya Hadir
                             </button>
@@ -375,17 +345,8 @@
                         }
                     } else {
                         proofFieldWrapper.classList.add('d-none');
-                        if (proofInput) {
-                            proofInput.removeAttribute('required');
-                            proofInput.value = '';
-                        }
-                        // Reset preview
-                        const previewWrapper = document.getElementById('proofPreviewWrapper');
-                        const previewImg     = document.getElementById('proofPreviewImg');
-                        const proofLabel     = document.getElementById('attendanceProofLabel');
-                        if (previewWrapper) previewWrapper.classList.add('d-none');
-                        if (previewImg) previewImg.src = '#';
-                        if (proofLabel) proofLabel.textContent = '{{ $proofText['pick'] }}';
+                        if (proofInput) proofInput.removeAttribute('required');
+                        clearProofInput();
                         if (proofInfoBox) {
                             proofInfoBox.className = 'd-none';
                             proofInfoBox.innerHTML = '';
@@ -395,10 +356,12 @@
             }
 
             function attendanceInProgress() {
-                const proof = document.getElementById('attendanceProofInput');
-                const notes = document.querySelectorAll('#attendanceCard textarea');
-                return (proof && proof.files && proof.files.length > 0)
-                    || Array.prototype.some.call(notes, function (note) { return note.value.trim() !== ''; });
+                const files = document.querySelectorAll('#attendanceCard input[type="file"]');
+                const notes = document.querySelectorAll('#attendanceCard textarea, #attendanceCard select');
+                const picked = document.querySelectorAll('#attendanceCard input[type="radio"]:checked');
+                return Array.prototype.some.call(files, function (file) { return file.files && file.files.length > 0; })
+                    || Array.prototype.some.call(notes, function (note) { return note.value.trim() !== ''; })
+                    || picked.length > 0;
             }
 
             // ---- BATAS WAKTU pretest/posttest: hitung mundur dari sisa detik yang dikirim server ----
@@ -547,7 +510,11 @@
                             // is_quiz_active TIDAK mempengaruhi tampilan absensi
                             const attendanceOpen = data.is_attendance_active;
 
-                            if (attendanceOpen && !currentAttendanceActive) {
+                            if (attendanceOpen && !currentAttendanceActive && customAttendance) {
+                                // Form presensi kustom dirender server: muat ulang untuk menampilkannya.
+                                currentAttendanceActive = true;
+                                reloadSoon();
+                            } else if (attendanceOpen && !currentAttendanceActive) {
                                 // Admin buka absen → tampilkan form
                                 currentAttendanceActive = true;
                                 currentRequireProof     = data.require_attendance_proof;
@@ -571,7 +538,7 @@
                                     }
                                     setAttendanceLocked(data.attendance_opens_at, data.attendance_timed_out);
                                 }
-                            } else if (attendanceOpen && data.require_attendance_proof !== currentRequireProof) {
+                            } else if (attendanceOpen && !customAttendance && data.require_attendance_proof !== currentRequireProof) {
                                 // Admin toggle wajib screenshot saat absen sudah terbuka
                                 // → render ulang form agar field upload muncul/hilang tanpa refresh
                                 currentRequireProof = data.require_attendance_proof;

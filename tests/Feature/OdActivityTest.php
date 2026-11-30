@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
- * Daily, Weekly, Monthly dan Dashboard OD Report.
+ * Daily, Weekly, Monthly OD Report dan bagian OD di Dashboard.
  */
 class OdActivityTest extends TestCase
 {
@@ -128,18 +128,24 @@ class OdActivityTest extends TestCase
             ->assertSee('Drafting IK Retur')->assertDontSee('On Progress</span>', false);
     }
 
-    public function test_leader_daily_text_is_the_team_afternoon_briefing(): void
+    public function test_daily_text_is_the_afternoon_briefing_per_person(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'SEKAR AYUNING');
-        $staff = $this->member(User::OD_STAFF, 'RIZAL HAMDI');
-        $this->activity($leader, '2026-11-11', 'Review SOP', ['saved_at' => null]);
-        $this->activity($staff, '2026-11-11', 'drafting ik retur');
+        $leader = $this->member(User::OD_LEADER, 'Sekar Ayuning');
+        $staff = $this->member(User::OD_STAFF, 'Rizal Hamdi');
+        $this->member(User::OD_STAFF, 'Tanpa Kerja');
+        $this->activity($leader, '2026-11-11', 'Review SOP', ['saved_at' => null, 'result' => 'On Progress', 'kendala' => 'masuk review bu thia']);
+        $this->activity($leader, '2026-11-11', 'Rekap absensi');
+        $this->activity($staff, '2026-11-11', 'Drafting IK Retur');
 
         $this->actingAs($leader)->get(route('od-report.daily.index', ['teks' => 1]))->assertOk()
-            ->assertSee('Afternoon Briefing BusDev')->assertSee('SEKAR')->assertSee('1. REVIEW SOP')->assertSee('1. DRAFTING IK RETUR');
+            ->assertSee("Terlampir\nAfternoon Briefing BusDev\n(Rabu, 11 November 2026)\n\n"
+                ."SEKAR\n1. Review SOP\n   Hasil : On Progress\n   Kendala : masuk review bu thia\n   Solusi : -\n\n"
+                ."2. Rekap absensi\n   Hasil : Done\n   Kendala : -\n   Solusi : -\n\n\n"
+                ."RIZAL\n1. Drafting IK Retur\n   Hasil : Done\n   Kendala : -\n   Solusi : -</pre>", false)
+            ->assertDontSee('TANPA');
 
         $this->actingAs($staff)->get(route('od-report.daily.index', ['teks' => 1]))
-            ->assertSee('DAILY REPORT')->assertSee('drafting ik retur')->assertDontSee('REVIEW SOP');
+            ->assertSee("(Rabu, 11 November 2026)\n\nRIZAL\n1. Drafting IK Retur", false)->assertDontSee('Review SOP');
     }
 
     public function test_dashboard_and_monthly_render_with_data(): void
@@ -152,9 +158,40 @@ class OdActivityTest extends TestCase
             'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE)->id,
         ]);
 
-        $this->actingAs($leader)->get(route('od-report.dashboard'))->assertOk()
-            ->assertSee('Dashboard OD')->assertSee('1 pekerjaan berstatus Hold bulan ini');
+        $this->actingAs($leader)->get(route('dashboard'))->assertOk()
+            ->assertSee('OD Report')->assertSee('1 pekerjaan berstatus Hold bulan ini')->assertSee('Penonton Video Materi');
         $this->actingAs($leader)->get(route('od-report.monthly', ['bulan' => '2026-11']))->assertOk()
             ->assertSee('SOP Penjualan')->assertSee('50%');
+    }
+
+    public function test_od_dashboard_is_part_of_the_main_dashboard(): void
+    {
+        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
+        $this->activity($staff, '2026-11-10', 'Drafting IK');
+
+        $this->actingAs($staff)->get('/od-report')->assertRedirect('/dashboard');
+        $this->actingAs($staff)->get(route('dashboard'))->assertOk()
+            ->assertSee('OD Report')->assertSee('Drafting IK')->assertSee('Laporan hari ini belum diisi')
+            ->assertDontSee('Dashboard OD');
+
+        // Bukan anggota OD: tidak ada bagian OD.
+        $this->actingAs(User::factory()->staff()->create())->get(route('dashboard'))->assertOk()
+            ->assertSee('Penonton Video Materi')->assertDontSee('Isi Daily');
+
+        // ADMIN bisa membuka OD Report, tapi tidak diingatkan mengisi Daily karena bukan anggota tim.
+        $this->actingAs(User::where('username', 'admin')->sole())->get(route('dashboard'))->assertOk()
+            ->assertSee('Isi Daily')->assertDontSee('Laporan hari ini belum diisi');
+    }
+
+    public function test_od_member_without_dashboard_permission_still_gets_the_od_dashboard(): void
+    {
+        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
+        $staff->syncRoles([]);
+        $staff = $staff->fresh();
+
+        $this->assertFalse($staff->can('view-dashboard'));
+        $this->assertSame(route('dashboard'), $staff->homeUrl());
+        $this->actingAs($staff)->get(route('dashboard'))->assertOk()
+            ->assertSee('Isi Daily')->assertDontSee('Penonton Video Materi');
     }
 }

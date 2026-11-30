@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class DocumentCategory extends Model
 {
+    /** Kategori yang tidak menanyakan sistem/alat yang dipakai di Permintaan Dokumen. */
+    public const CODES_WITHOUT_SISTEM = ['SOP'];
+
     /** Kategori cadangan untuk jenis yang tidak dikenal. */
     public const FALLBACK_CODE = 'Dokumen Lainnya';
 
@@ -32,6 +35,9 @@ class DocumentCategory extends Model
 
     /** File contoh yang boleh diunggah: dokumen Office, PDF, atau gambar, maks. 20 MB. */
     public const EXAMPLE_RULES = ['file', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png', 'max:20480'];
+
+    /** Template pengisian (mis. template Jobdesk): Word, Excel, atau PDF, maks. 10 MB. */
+    public const TEMPLATE_RULES = ['file', 'mimes:doc,docx,xls,xlsx,pdf', 'max:10240'];
 
     /** Contoh bawaan aplikasi, dipakai selama kategorinya belum punya file contoh sendiri. */
     private const BUNDLED_EXAMPLES = ['IK' => 'assets/permintaan-dokumen/contoh-ik.pdf'];
@@ -53,6 +59,16 @@ class DocumentCategory extends Model
     public function stages(): HasMany
     {
         return $this->hasMany(DocumentCategoryStage::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /**
+     * Langkah form Dokumen Builder yang sudah diatur; kosong berarti pakai langkah bawaan.
+     *
+     * @return HasMany<DocumentBuilderQuestion, $this>
+     */
+    public function builderQuestions(): HasMany
+    {
+        return $this->hasMany(DocumentBuilderQuestion::class)->orderBy('sort')->orderBy('id');
     }
 
     /** @return BelongsTo<User, $this> */
@@ -126,10 +142,30 @@ class DocumentCategory extends Model
         return OdDocument::withTrashed()->where('jenis', $this->code)->count();
     }
 
+    /**
+     * Sumber yang memakai kategori ini: dokumen Approval Dokumen, pengajuan Permintaan Dokumen, dan draf Dokumen
+     * Builder. Hanya sumber yang terpakai yang ikut muncul, jadi array kosong berarti kategorinya masih boleh dihapus.
+     *
+     * @return array<string, int>
+     */
+    public function usageCounts(): array
+    {
+        return array_filter([
+            'dokumen' => OdDocument::withTrashed()->where('jenis', $this->code)->count(),
+            'permintaan' => $this->documentRequests()->withTrashed()->count(),
+            'draf builder' => DocumentDraft::withTrashed()->where('document_category_id', $this->getKey())->count(),
+        ]);
+    }
+
+    /** Ringkasan pemakaian untuk pesan, mis. "3 dokumen, 1 draf builder". */
+    public function usageSummary(): string
+    {
+        return collect($this->usageCounts())->map(fn (int $count, string $label) => "{$count} {$label}")->implode(', ');
+    }
+
     public function isInUse(): bool
     {
-        return OdDocument::withTrashed()->where('jenis', $this->code)->exists()
-            || $this->documentRequests()->withTrashed()->exists();
+        return $this->usageCounts() !== [];
     }
 
     public function hasUploadedExample(): bool
@@ -169,6 +205,26 @@ class DocumentCategory extends Model
             'jpg', 'jpeg', 'png' => 'image',
             default => 'file',
         };
+    }
+
+    /**
+     * Kategori bertemplate (mis. Jobdesk): pemohon mengunduh template, mengisinya, lalu mengunggahnya kembali. Detail
+     * dokumen cukup judul, keterangan baru/revisi, dan prioritas.
+     */
+    public function hasTemplate(): bool
+    {
+        return filled($this->template_path);
+    }
+
+    /** Permintaan Dokumen kategori ini menanyakan sistem/alat yang dipakai (tidak untuk SOP dan kategori bertemplate). */
+    public function asksSistem(): bool
+    {
+        return ! $this->hasTemplate() && ! self::withoutSistem($this->code);
+    }
+
+    public static function withoutSistem(?string $code): bool
+    {
+        return in_array(strtoupper((string) $code), self::CODES_WITHOUT_SISTEM, true);
     }
 
     public function label(): string

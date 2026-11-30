@@ -3,7 +3,7 @@
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <div>
+                <div class="min-w-0 pr-2">
                     <h5 class="modal-title" id="participantDetailsTitle_{{ $part->id }}">{{ $userName }}</h5>
                     <p class="participant-detail-identity">{{ $userIdKaryawan }} &middot; {{ $userDivisi }}</p>
                     @if(filled($userEmail) && $userEmail !== '-')
@@ -38,6 +38,7 @@
                                     <a href="{{ $part->attendance_proof_url }}" target="_blank" rel="noopener" download><i class="fas fa-download"></i> Unduh</a>
                                 </div>
                             @endif
+                            @include('training.partials.attendance-answers', ['participant' => $part, 'fields' => $training->attendanceFields, 'portal' => false])
                         </div>
                         <span class="participant-detail-pill is-{{ $attendanceTone }}">{{ $attendanceLabel }}</span>
                     </section>

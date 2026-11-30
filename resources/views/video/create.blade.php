@@ -53,28 +53,22 @@
                             <h3 class="card-title">Sumber Video</h3>
                         </div>
                         <div class="card-body">
-                            <div class="btn-group btn-group-toggle w-100 mb-3" data-toggle="buttons">
-                                <label class="btn btn-default active w-50 py-2" id="labelOptionFile" onclick="switchVideoType('file')">
-                                    <input type="radio" name="video_type" id="option_file" value="file" autocomplete="off" checked>
+                            @php $videoType = old('video_type', 'file'); @endphp
+                            <div class="btn-group btn-group-toggle segmented w-100 mb-3" data-toggle="buttons">
+                                <label class="btn btn-sm justify-content-center {{ $videoType === 'file' ? 'active' : '' }}" style="flex: 1;" id="labelOptionFile" onclick="switchVideoType('file')">
+                                    <input type="radio" name="video_type" id="option_file" value="file" autocomplete="off" @checked($videoType === 'file')>
                                     <i class="fas fa-file-upload mr-1"></i> Upload File
                                 </label>
-                                <label class="btn btn-default w-50 py-2" id="labelOptionLink" onclick="switchVideoType('link')">
-                                    <input type="radio" name="video_type" id="option_link" value="link" autocomplete="off">
+                                <label class="btn btn-sm justify-content-center {{ $videoType === 'link' ? 'active' : '' }}" style="flex: 1;" id="labelOptionLink" onclick="switchVideoType('link')">
+                                    <input type="radio" name="video_type" id="option_link" value="link" autocomplete="off" @checked($videoType === 'link')>
                                     <i class="fas fa-link mr-1"></i> Link Video
                                 </label>
                             </div>
 
                             {{-- SECTION 1: UPLOAD FILE LOKAL --}}
-                            <div id="sectionFile">
-                                                                <div class="custom-file">
-                                    <input type="file" name="video_file" id="video_file" class="custom-file-input @error('video_file') is-invalid @enderror"
-                                        accept="video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska" onchange="displaySelectedVideo(this)">
-                                    <label class="custom-file-label" for="video_file" id="video_file_label">Pilih file video...</label>
-                                </div>
-                                <small class="form-text text-muted">MP4, WebM, MOV, atau MKV. Maks. 2 GB.</small>
-                                @error('video_file')
-                                    <span class="d-block text-danger small mt-1">{{ $message }}</span>
-                                @enderror
+                            <div id="sectionFile" style="{{ $videoType === 'link' ? 'display: none;' : '' }}">
+                                <x-file-dropzone name="video_file" id="video_file" :extensions="['mp4', 'webm', 'ogg', 'mov', 'mkv']"
+                                    :max-mb="2048" types="MP4, WebM, OGG, MOV, atau MKV" onchange="displaySelectedVideo(this)" />
 
                                 {{-- Video Preview Container --}}
                                 <div id="videoPreviewContainer" class="mt-3" style="display: none;">
@@ -86,7 +80,7 @@
                             </div>
 
                             {{-- SECTION 2: INPUT LINK EKSTERNAL --}}
-                            <div id="sectionLink" style="display: none;">
+                            <div id="sectionLink" style="{{ $videoType === 'file' ? 'display: none;' : '' }}">
                                                                 <div class="input-group">
                                     <div class="input-group-prepend">
                                         <span class="input-group-text"><i class="fas fa-link"></i></span>
@@ -131,15 +125,9 @@
                                         <img id="thumbnailPreview" src="#" alt="Thumbnail Preview">
                                     </div>
                                 </div>
-                                <div class="custom-file">
-                                    <input type="file" name="thumbnail" id="thumbnail" class="custom-file-input @error('thumbnail') is-invalid @enderror"
-                                        accept="image/png,image/jpeg,image/webp" onchange="displaySelectedThumbnail(this)">
-                                    <label class="custom-file-label" for="thumbnail" id="thumbnail_label">Pilih gambar...</label>
-                                </div>
+                                <x-file-dropzone name="thumbnail" id="thumbnail" :extensions="['jpg', 'jpeg', 'png', 'webp']"
+                                    :max-mb="5" types="JPG, PNG, atau WebP" compact onchange="displaySelectedThumbnail(this)" />
                                 <small class="form-text text-muted">Kosongkan untuk cover otomatis.</small>
-                                @error('thumbnail')
-                                    <span class="d-block text-danger small mt-1">{{ $message }}</span>
-                                @enderror
                             </div>
                         </div>
 
@@ -170,11 +158,16 @@
         </form>
     </div>
 </section>
+@endsection
 
+@section('footer')
 @include('video.partials.thumbnail-capture')
 <script>
 function switchVideoType(type) {
-    if (type === 'file') {
+    var isFile = type === 'file';
+    document.getElementById('labelOptionFile').classList.toggle('active', isFile);
+    document.getElementById('labelOptionLink').classList.toggle('active', !isFile);
+    if (isFile) {
         document.getElementById('sectionFile').style.display = 'block';
         document.getElementById('sectionLink').style.display = 'none';
         document.getElementById('video_file').required = true;
@@ -188,19 +181,22 @@ function switchVideoType(type) {
 }
 
 function displaySelectedVideo(input) {
-    if (input.files && input.files[0]) {
-        var file = input.files[0];
-        document.getElementById('video_file_label').innerText = file.name;
-        
-        var sizeMB = (file.size / (1024 * 1024)).toFixed(2);
-        document.getElementById('videoFileInfo').innerText = 'Nama: ' + file.name + ' | Ukuran: ' + sizeMB + ' MB';
-        
-        var preview = document.getElementById('videoPreview');
-        preview.src = URL.createObjectURL(file);
-        document.getElementById('videoPreviewContainer').style.display = 'block';
-
-        videoThumbnail.fromSelectedFile(file);
+    var preview = document.getElementById('videoPreview');
+    if (preview.src) URL.revokeObjectURL(preview.src);
+    if (!input.files || !input.files[0]) {
+        // File dihapus dari kotak unggah.
+        preview.removeAttribute('src');
+        preview.load();
+        document.getElementById('videoPreviewContainer').style.display = 'none';
+        return;
     }
+    var file = input.files[0];
+    var sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+    document.getElementById('videoFileInfo').innerText = 'Nama: ' + file.name + ' | Ukuran: ' + sizeMB + ' MB';
+    preview.src = URL.createObjectURL(file);
+    document.getElementById('videoPreviewContainer').style.display = 'block';
+
+    videoThumbnail.fromSelectedFile(file);
 }
 
 function previewVideoLink(url) {
@@ -236,16 +232,14 @@ function previewVideoLink(url) {
 }
 
 function displaySelectedThumbnail(input) {
-    if (input.files && input.files[0]) {
-        videoThumbnail.manual = true;
-        var file = input.files[0];
-        document.getElementById('thumbnail_label').innerText = file.name;
-        
-        var preview = document.getElementById('thumbnailPreview');
-        preview.src = URL.createObjectURL(file);
-        document.getElementById('thumbnailPreviewContainer').style.display = 'block';
-        document.getElementById('thumbnailPlaceholder').style.display = 'none';
+    var hasFile = !!(input.files && input.files[0]);
+    // Cover dihapus dari kotak unggah: cover otomatis boleh mengisi lagi.
+    videoThumbnail.manual = hasFile;
+    if (hasFile) {
+        document.getElementById('thumbnailPreview').src = URL.createObjectURL(input.files[0]);
     }
+    document.getElementById('thumbnailPreviewContainer').style.display = hasFile ? 'block' : 'none';
+    document.getElementById('thumbnailPlaceholder').style.display = hasFile ? 'none' : '';
 }
 
 // Upload progress tracking
@@ -282,9 +276,9 @@ document.getElementById('uploadVideoForm').addEventListener('submit', function(e
 // Check if old input selected link
 @if(old('video_type') === 'link')
     document.getElementById('option_link').checked = true;
-    document.getElementById('labelOptionLink').click();
+    switchVideoType('link');
 @else
-    document.getElementById('video_file').required = true;
+    switchVideoType('file');
 @endif
 </script>
 @endsection

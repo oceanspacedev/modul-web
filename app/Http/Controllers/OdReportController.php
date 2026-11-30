@@ -17,57 +17,12 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Dashboard, Weekly dan Monthly OD Report. Semuanya dihitung dari aktivitas Daily yang sudah disimpan dan dokumen
+ * Weekly dan Monthly OD Report (ringkasannya tampil di Dashboard, lihat OdReportService::dashboard()). Semuanya dihitung dari aktivitas Daily yang sudah disimpan dan dokumen
  * di Approval Dokumen; tidak ada data yang diisi terpisah.
  */
 class OdReportController extends Controller
 {
     public function __construct(private OdReportService $reports) {}
-
-    public function dashboard(Request $request): View
-    {
-        $this->reports->autoSavePastDrafts();
-
-        $user = $request->user();
-        $today = CarbonImmutable::today();
-        $week = OdWeek::of($today);
-        $from = $today->subDays(29);
-
-        $activities = OdActivity::query()->visibleTo($user)->reported()
-            ->whereDate('date', '>=', $from->min($week->start->subWeek())->min($today->startOfMonth()))
-            ->get(['id', 'user_id', 'date', 'result']);
-
-        $thisWeek = $activities->filter(fn ($a) => $a->date->betweenIncluded($week->start, $week->end()))->count();
-        $lastWeek = $activities->filter(fn ($a) => $a->date->betweenIncluded($week->start->subWeek(), $week->start->subDay()))->count();
-        $month = $this->reports->stats($activities->filter(fn ($a) => $a->date->isSameMonth($today)));
-
-        $documents = OdDocument::query()->visibleTo($user)->with('status')->get(['id', 'od_document_status_id']);
-        $team = $user->can('manage-od-report') ? OdTeam::members() : collect([$user]);
-        $savedToday = OdActivity::reported()->whereDate('date', $today)->distinct()->pluck('user_id');
-
-        $chart = collect(range(29, 0))->map(fn ($back) => $today->subDays($back))->map(fn (CarbonImmutable $day) => [
-            'label' => $day->format('d/m'),
-            'done' => $activities->filter(fn ($a) => $a->date->isSameDay($day) && $a->result === OdActivity::RESULT_DONE)->count(),
-            'open' => $activities->filter(fn ($a) => $a->date->isSameDay($day) && $a->result !== OdActivity::RESULT_DONE)->count(),
-        ]);
-
-        return view('od-report.dashboard', [
-            'title' => 'Dashboard OD',
-            'active' => 'od-dashboard',
-            'today' => $today,
-            'thisWeek' => $thisWeek,
-            'trend' => $lastWeek ? (int) round(($thisWeek - $lastWeek) / $lastWeek * 100) : ($thisWeek ? 100 : 0),
-            'month' => $month,
-            'openDocs' => $documents->filter(fn ($d) => $d->status->isOpen())->count(),
-            'doneDocs' => $documents->filter(fn ($d) => $d->status->isDone())->count(),
-            'reportedToday' => $team->whereIn('id', $savedToday)->count(),
-            'teamSize' => $team->count(),
-            'attention' => $this->attention($user, $today, $month),
-            'chart' => $chart,
-            'recentActivities' => OdActivity::query()->visibleTo($user)->reported()->with(['user', 'document'])
-                ->latest('date')->latest('id')->limit(8)->get(),
-        ]);
-    }
 
     public function weekly(Request $request): View
     {
@@ -76,16 +31,19 @@ class OdReportController extends Controller
         $weeks = OdWeek::inMonth($month);
         $weekKey = collect($weeks)->contains(fn (OdWeek $w) => $w->key() === $request->query('minggu')) ? $request->query('minggu') : null;
         $range = $weekKey ? [OdWeek::of($weekKey)] : $weeks;
+        $status = in_array($request->query('status'), OdActivity::RESULTS, true) ? $request->query('status') : null;
+        $search = trim((string) $request->query('search')) ?: null;
 
+        // whereDate agar hari terakhir window tidak terbuang (kolom date tersimpan "Y-m-d H:i:s").
         $activities = OdActivity::query()->visibleTo($user)->reported()
-            ->whereBetween('date', [$range[0]->start->toDateString(), end($range)->end()->toDateString()])
+            ->whereDate('date', '>=', $range[0]->start->toDateString())
+            ->whereDate('date', '<=', end($range)->end()->toDateString())
             ->when($memberId, fn (Builder $q) => $q->where('user_id', $memberId))
-            ->when($request->filled('search'), fn (Builder $q) => $q->where('name', 'like', '%'.$request->string('search')->trim().'%'))
+            ->when($search, fn (Builder $q) => $q->where('name', 'like', '%'.$search.'%'))
             ->with(['user', 'document'])
             ->get();
 
-        $rows = $this->reports->weeklyRows($activities)
-            ->when(in_array($request->query('status'), OdActivity::RESULTS, true), fn (Collection $rows) => $rows->where('result', $request->query('status')));
+        $rows = $this->reports->weeklyRows($activities)->when($status, fn (Collection $rows) => $rows->where('result', $status));
 
         return view('od-report.weekly', [
             'title' => 'Weekly Report',
@@ -94,6 +52,8 @@ class OdReportController extends Controller
             'months' => $this->months(),
             'weeks' => $weeks,
             'weekKey' => $weekKey,
+            'status' => $status,
+            'search' => $search,
             'members' => $members,
             'memberId' => $memberId,
             'groups' => $rows->groupBy(fn ($row) => $row->week->key()),
@@ -104,10 +64,12 @@ class OdReportController extends Controller
     {
         $user = $request->user();
         [$month, $members, $memberId] = $this->monthAndMember($request);
-        $start = CarbonImmutable::createFromFormat('Y-m-d', $month.'-01')->startOfDay();
+        // Bulan = window minggu laporan (sama dengan Weekly), bukan 1–akhir bulan kalender.
+        $weeks = OdWeek::inMonth($month);
 
         $activities = OdActivity::query()->visibleTo($user)->reported()
-            ->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])
+            ->whereDate('date', '>=', $weeks[0]->start->toDateString())
+            ->whereDate('date', '<=', end($weeks)->end()->toDateString())
             ->when($memberId, fn (Builder $q) => $q->where('user_id', $memberId))
             ->get(['id', 'result']);
 
@@ -135,14 +97,15 @@ class OdReportController extends Controller
     }
 
     /**
-     * Bulan (Y-m) dari ?bulan, dan anggota yang dipilih Leader dari ?user (Staff selalu dirinya sendiri).
+     * Bulan (Y-m) dari ?bulan — default bulan minggu laporan hari ini — dan anggota yang dipilih Leader dari ?user
+     * (Staff selalu dirinya sendiri).
      *
      * @return array{0: string, 1: \Illuminate\Database\Eloquent\Collection<int, User>|Collection<int, User>, 2: ?int}
      */
     private function monthAndMember(Request $request): array
     {
         $user = $request->user();
-        $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('bulan')) ? $request->query('bulan') : today()->format('Y-m');
+        $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('bulan')) ? $request->query('bulan') : $this->defaultMonth();
 
         if (! $user->can('manage-od-report')) {
             return [$month, collect([$user]), $user->getKey()];
@@ -154,33 +117,17 @@ class OdReportController extends Controller
         return [$month, $members, $memberId];
     }
 
-    /** 12 bulan terakhir untuk pilihan bulan. @return list<string> */
-    private function months(): array
+    /** Bulan minggu laporan hari ini (Rabu-nya), bukan bulan kalender — 28 Nov 2026 sudah masuk Desember. */
+    private function defaultMonth(): string
     {
-        return collect(range(0, 11))->map(fn ($back) => today()->startOfMonth()->subMonths($back)->format('Y-m'))->all();
+        return OdWeek::of(today())->month();
     }
 
-    /**
-     * Hal yang perlu perhatian user (dari aplikasi lama): draft belum disimpan, laporan hari ini kosong, Hold.
-     *
-     * @param  array{hold: int}  $month
-     * @return list<array{0: string, 1: string}>
-     */
-    private function attention(User $user, CarbonImmutable $today, array $month): array
+    /** 12 bulan terakhir untuk pilihan bulan, dihitung dari bulan default. @return list<string> */
+    private function months(): array
     {
-        $mineToday = OdActivity::where('user_id', $user->getKey())->whereDate('date', $today)->get(['saved_at']);
-        $items = [];
+        $default = CarbonImmutable::createFromFormat('Y-m-d', $this->defaultMonth().'-01')->startOfDay();
 
-        if ($drafts = $mineToday->whereNull('saved_at')->count()) {
-            $items[] = ["{$drafts} aktivitas belum disimpan", route('od-report.daily.index')];
-        }
-        if ($mineToday->isEmpty()) {
-            $items[] = ['Laporan hari ini belum diisi', route('od-report.daily.index')];
-        }
-        if ($month['hold']) {
-            $items[] = ["{$month['hold']} pekerjaan berstatus Hold bulan ini", route('od-report.weekly', ['status' => OdActivity::RESULT_HOLD])];
-        }
-
-        return $items;
+        return collect(range(0, 11))->map(fn ($back) => $default->subMonths($back)->format('Y-m'))->all();
     }
 }

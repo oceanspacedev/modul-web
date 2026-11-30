@@ -10,6 +10,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Queue\Events\WorkerStarting;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Paginator::useBootstrapFour();
+
         $this->configureModels();
         $this->configureRateLimiting();
         $this->configureAuthorization();
@@ -95,6 +98,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Form Permintaan Dokumen publik: kirim dan lacak dibatasi per IP.
         RateLimiter::for('document-request', fn (Request $request) => Limit::perMinutes(10, 20)->by('document-request:'.$request->ip()));
+        // API helpdesk: satu klien (server helpdesk), dibatasi per alamat IP.
+        RateLimiter::for('helpdesk-api', fn (Request $request) => Limit::perMinute(120)->by('helpdesk-api:'.$request->ip()));
         RateLimiter::for('document-request-track', fn (Request $request) => Limit::perMinute(60)->by('document-request-track:'.$request->ip()));
 
         // The participant portal polls its status every 5 seconds.
@@ -126,6 +131,8 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
+            $user->loadMissing('roles');
+
             $attributes = request()->attributes;
             if (! $attributes->has('notification-summary')) {
                 $attributes->set('notification-summary', [
@@ -146,7 +153,12 @@ class AppServiceProvider extends ServiceProvider
         // Implicitly grant the "Admin" role (and job level 1) every ability.
         Gate::before(fn (User $user) => $user->isAdministrator() ? true : null);
 
+        // Dashboard memuat bagian pelatihan (view-dashboard) dan/atau bagian OD Report (access-od-report).
+        Gate::define('open-dashboard', fn (User $user) => $user->canAny(['view-dashboard', 'access-od-report']));
+
         // Log Viewer (/log-viewer) exposes stack traces and request data, so administrators only.
         Gate::define('viewLogViewer', fn (User $user) => $user->isAdministrator());
+        Gate::define('manage-ai-settings', fn (User $user) => $user->isAdministrator());
+        Gate::define('manage-helpdesk-settings', fn (User $user) => $user->isAdministrator());
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreDocumentRequestRequest;
+use App\Models\Area;
 use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
@@ -12,6 +13,7 @@ use App\Services\DocumentRequestService;
 use App\Services\OdDocumentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -23,23 +25,28 @@ class DocumentRequestController extends Controller
 {
     public function create(Request $request): View
     {
-        $user = $request->user()?->loadMissing(['divisi', 'roles', 'approval']);
-        $categories = DocumentCategory::active()->ordered()->with('stages')->get();
+        $user = $request->user()?->loadMissing(['divisi', 'roles', 'approval', 'area']);
+        $categories = DocumentCategory::active()->ordered()->get();
 
         return view('document-request.create', [
             'title' => 'Permintaan Dokumen',
             'active' => 'document-request',
             'categories' => $categories,
+            'businessUnits' => Area::orderBy('name')->pluck('name'),
             // ?kategori=JD memilihkan kategori; satu-satunya kategori aktif langsung terpilih.
             'selectedCategory' => $categories->first(fn (DocumentCategory $c) => strcasecmp($c->code, (string) $request->query('kategori')) === 0)?->id
                 ?? ($categories->count() === 1 ? $categories->first()->id : null),
             'prefill' => $user ? $this->prefill($user) : [],
+            // Kunci dibuat saat form ditampilkan supaya pengiriman ganda dari halaman yang sama (klik dua kali,
+            // tombol kembali) benar-benar ditolak DocumentRequestService, bukan hanya dijaga JavaScript.
+            'idempotencyKey' => (string) Str::uuid(),
         ]);
     }
 
     /**
      * Data pemohon untuk user yang login: dari akunnya, dan yang tidak ada di akun (departemen, jabatan, atasan) dari
-     * pengajuan terakhirnya, supaya tidak perlu diisi ulang. Tamu mengisi semuanya sendiri.
+     * pengajuan terakhirnya, supaya tidak perlu diisi ulang. Badan usaha dari area karyawan. Tamu mengisi semuanya
+     * sendiri.
      *
      * @return array<string, string|null>
      */
@@ -56,6 +63,7 @@ class DocumentRequestController extends Controller
             'whatsapp' => $user->no_hp,
             'email' => $user->email,
             'atasan' => $user->approval?->nama_lengkap ?? $last?->atasan,
+            'badan_usaha' => $user->area?->name ?? $last?->badan_usaha,
         ];
     }
 
@@ -74,9 +82,12 @@ class DocumentRequestController extends Controller
     public function track(Request $request): View
     {
         $code = strtoupper(trim((string) $request->query('kode')));
-        $documentRequest = preg_match(DocumentRequest::CODE_PATTERN, $code)
-            ? DocumentRequest::where('code', $code)->with(['category.stages', 'processes.status', 'histories'])->first()
-            : null;
+        $relations = ['category', 'processes.status', 'histories', 'comments.user'];
+        $documentRequest = match (true) {
+            preg_match(DocumentRequest::CODE_PATTERN, $code) === 1 => DocumentRequest::where('code', $code)->with($relations)->first(),
+            preg_match('/^HD-\d{4}-\d{4,10}$/', $code) === 1 => DocumentRequest::where('helpdesk_ticket_number', $code)->with($relations)->first(),
+            default => null,
+        };
 
         return view('document-request.track', [
             'title' => 'Lacak Permintaan Dokumen',
@@ -115,6 +126,16 @@ class DocumentRequestController extends Controller
             'categories' => $categories,
             'cloud' => config('od-report.cloud'),
         ]);
+    }
+
+    /**
+     * Template pengisian kategori bertemplate (mis. Jobdesk) untuk diunduh pemohon.
+     */
+    public function template(DocumentCategory $category, DocumentCategoryService $categories): Response
+    {
+        abort_unless($category->is_active && $category->hasTemplate(), 404);
+
+        return $categories->templateResponse($category);
     }
 
     public function exampleFile(DocumentCategory $category, DocumentCategoryService $categories): Response

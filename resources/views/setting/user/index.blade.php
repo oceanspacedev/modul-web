@@ -30,7 +30,11 @@
                     <a href="{{ route('user.create') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Tambah User</a>
                 </x-slot:actions>
             </x-page-header>
+        </div>
+    </section>
 
+    <section class="content">
+        <div class="container-fluid">
             <x-flash />
 
             <ul class="nav nav-tabs mb-3">
@@ -112,7 +116,7 @@
                     </div>
                 @endunless
 
-                <div class="card-body table-responsive p-0">
+                <div class="card-body table-responsive p-0{{ $users->isEmpty() ? ' table-empty-wrap' : '' }}">
                     <table class="table table-hover text-nowrap mb-0">
                         <thead>
                             <tr>
@@ -168,7 +172,7 @@
                                         @if ($user->last_seen)
                                             <span class="text-sm">{{ $user->last_seen->format('d M Y H:i') }}</span>
                                         @else
-                                            <span class="text-muted text-sm">Inactive</span>
+                                            <span class="text-muted text-sm">Tidak aktif</span>
                                         @endif
                                     </td>
                                     <td class="text-right">
@@ -183,6 +187,13 @@
                                                     </form>
                                                 @endcan
                                             @else
+                                                @if (! $impersonating && auth()->user()->isNot($user) && auth()->user()->can('impersonate', $user))
+                                                    <form action="{{ route('user.impersonate', $user) }}" method="POST" class="d-inline m-0"
+                                                        onsubmit="return confirm(@js('Masuk sebagai '.$user->nama_lengkap.'?'))">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-default btn-xs" title="Masuk sebagai user ini"><i class="fas fa-user-secret"></i></button>
+                                                    </form>
+                                                @endif
                                                 @can('update', $user)
                                                     <a href="{{ route('user.edit', $user) }}" class="btn btn-default btn-xs">Edit</a>
                                                 @endcan
@@ -200,8 +211,10 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="13">
-                                        <x-empty-state icon="fa-users" title="Tidak ada data user" text="Coba ubah filter atau tambahkan user baru." />
+                                    <td colspan="{{ $archived ? 12 : 13 }}" class="text-wrap table-empty-cell">
+                                        <div class="table-empty-sticky">
+                                            <x-empty-state icon="fa-users" title="Tidak ada data user" text="Coba ubah filter atau tambahkan user baru." />
+                                        </div>
                                     </td>
                                 </tr>
                             @endforelse
@@ -286,7 +299,7 @@
                             <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
                         </div>
                         <div class="modal-body">
-                            <input class="form-control" type="file" name="file" accept=".xlsx,.xls,.csv" required>
+                            <x-file-dropzone name="file" id="importUserExcelFile" :extensions="['xlsx', 'xls', 'csv']" :max-mb="10" compact required :error-key="false" />
                             <small class="form-text text-muted">Gunakan kolom dari Download Template. User dicocokkan lewat id_karyawan lalu username; area, divisi, dan posisi baru dibuat otomatis. Password kosong untuk user baru memakai password default.</small>
                         </div>
                         <div class="modal-footer">
@@ -308,7 +321,7 @@
                             <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
                         </div>
                         <div class="modal-body">
-                            <input class="form-control" type="file" name="file" accept=".json,.txt" required>
+                            <x-file-dropzone name="file" id="importUserJsonFile" :extensions="['json', 'txt']" :max-mb="12" compact required :error-key="false" />
                             <small class="form-text text-muted">User yang sudah ada hanya diperbarui email dan No. HP-nya. User baru mengikuti pola karyawan dengan posisi yang sama; bila belum ada, organization menjadi Divisi, title menjadi Posisi, dan jabatannya STAFF. User baru mendapat password acak dan login lewat OTP WhatsApp.</small>
                         </div>
                         <div class="modal-footer">
@@ -323,6 +336,11 @@
 @endsection
 
 @section('footer')
+<style>
+    .table-empty-wrap { container-type: inline-size; }
+    .table-empty-wrap .table tbody td.table-empty-cell { padding: 0 !important; }
+    .table-empty-sticky { position: sticky; left: 0; width: min(100%, 100vw); width: 100cqi; max-width: 100%; }
+</style>
 <script>
     $(function () {
         function selectedIds() {

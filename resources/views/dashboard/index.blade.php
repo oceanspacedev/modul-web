@@ -4,7 +4,7 @@
 @php $fmtScore = fn ($score) => rtrim(rtrim(number_format((float) $score, 1, ',', '.'), '0'), ','); @endphp
 <div class="content-header">
     <div class="container-fluid">
-        <x-page-header title="Dashboard" subtitle="Ringkasan seluruh modul, pelatihan, video, dan grafik analitik sistem.">
+        <x-page-header title="Dashboard" subtitle="Ringkasan sesuai hak akses Anda.">
             <x-slot:actions>
                 <span class="text-muted small">
                     <i class="far fa-calendar-alt mr-1"></i> {{ \Carbon\Carbon::now()->translatedFormat('l, d F Y') }}
@@ -18,10 +18,24 @@
     <div class="container-fluid">
         <x-flash />
 
+        @if ($od)
+            @include('dashboard.partials.od-report')
+        @endif
+
+        @if (! $od && ! $data)
+            <x-empty-state icon="fa-th-large" title="Belum ada ringkasan" text="Hak akses Anda belum mencakup ringkasan di Dashboard." />
+        @endif
+
+        @if ($data)
+        @if ($od)
+            <h2 class="h6 mb-2 mt-2 text-muted">Pelatihan & Konten</h2>
+        @endif
+
         {{-- Ringkasan angka --}}
         <div class="row">
-            <div class="col-xl-2 col-md-4 col-6 mb-3">
-                <a href="/user" class="stat-tile">
+            @if ($show['users'])
+            <div class="col-xl col-md-4 col-6 mb-3">
+                <a href="/user" class="stat-tile h-100">
                     <div class="min-w-0">
                         <p class="stat-tile-label">Total Pengguna</p>
                         <p class="stat-tile-value">{{ $data['totalUser'] }}</p>
@@ -29,9 +43,11 @@
                     </div>
                 </a>
             </div>
+            @endif
 
-            <div class="col-xl-2 col-md-4 col-6 mb-3">
-                <a href="/training" class="stat-tile">
+            @if ($show['trainings'])
+            <div class="col-xl col-md-4 col-6 mb-3">
+                <a href="/training" class="stat-tile h-100">
                     <div class="min-w-0">
                         <p class="stat-tile-label">Jadwal Pelatihan</p>
                         <p class="stat-tile-value">{{ $data['totalTraining'] }}</p>
@@ -39,9 +55,11 @@
                     </div>
                 </a>
             </div>
+            @endif
 
-            <div class="col-xl-2 col-md-4 col-6 mb-3">
-                <a href="/video" class="stat-tile">
+            @if ($show['videos'])
+            <div class="col-xl col-md-4 col-6 mb-3">
+                <a href="/video" class="stat-tile h-100">
                     <div class="min-w-0">
                         <p class="stat-tile-label">Video Materi</p>
                         <p class="stat-tile-value">{{ $data['totalVideo'] }}</p>
@@ -49,9 +67,11 @@
                     </div>
                 </a>
             </div>
+            @endif
 
-            <div class="col-xl-2 col-md-4 col-6 mb-3">
-                <a href="/training" class="stat-tile">
+            @if ($show['trainings'])
+            <div class="col-xl col-md-4 col-6 mb-3">
+                <a href="/training" class="stat-tile h-100">
                     <div class="min-w-0">
                         <p class="stat-tile-label">Peserta Pelatihan</p>
                         <p class="stat-tile-value">{{ $data['totalParticipant'] }}</p>
@@ -59,9 +79,11 @@
                     </div>
                 </a>
             </div>
+            @endif
 
-            <div class="col-xl-2 col-md-4 col-6 mb-3">
-                <a href="/document" class="stat-tile">
+            @if ($show['documents'])
+            <div class="col-xl col-md-4 col-6 mb-3">
+                <a href="/document" class="stat-tile h-100">
                     <div class="min-w-0">
                         <p class="stat-tile-label">Dokumen Modul</p>
                         <p class="stat-tile-value">{{ $data['totalDocument'] }}</p>
@@ -69,9 +91,11 @@
                     </div>
                 </a>
             </div>
+            @endif
 
-            <div class="col-xl-2 col-md-4 col-6 mb-3">
-                <a href="/training" class="stat-tile">
+            @if ($show['trainings'])
+            <div class="col-xl col-md-4 col-6 mb-3">
+                <a href="/training" class="stat-tile h-100">
                     <div class="min-w-0">
                         <p class="stat-tile-label">Hasil Kuis Pelatihan</p>
                         <p class="stat-tile-value">{{ $data['totalQuizResult'] }}</p>
@@ -79,10 +103,12 @@
                     </div>
                 </a>
             </div>
+            @endif
         </div>
 
         {{-- Grafik & analitik --}}
         <div class="row dash-grid">
+            @if ($show['trainings'])
             <div class="col-12">
                 {{-- 1. Grafik Peserta Pelatihan --}}
                 <div class="card dash-card">
@@ -165,8 +191,10 @@
                 </div>
 
             </div>
+            @endif
 
-            <div class="col-lg-4">
+            @if ($show['videos'])
+            <div class="col-xl col-lg-6">
                 {{-- 2. Grafik Popularitas Video Materi --}}
                 <div class="card dash-card is-compact">
                     <div class="card-header">
@@ -233,8 +261,10 @@
                     </div>
                 </div>
             </div>
+            @endif
 
-            <div class="col-lg-4">
+            @if ($show['trainings'])
+            <div class="col-xl col-lg-6">
                 {{-- 3. Grafik Distribusi Nilai & Evaluasi Kuis --}}
                 <div class="card dash-card is-compact">
                     <div class="card-header">
@@ -344,8 +374,10 @@
                     </div>
                 </div>
             </div>
+            @endif
 
-            <div class="col-lg-4">
+            @if ($show['masterData'])
+            <div class="col-xl col-lg-6">
                 {{-- 4. Grafik Komposisi Modul & Master Data --}}
                 <div class="card dash-card is-compact">
                     <div class="card-header">
@@ -407,7 +439,9 @@
                     </div>
                 </div>
             </div>
+            @endif
         </div>
+        @endif
     </div>
 </section>
 @endsection
@@ -417,28 +451,140 @@
 <script src="{{ asset('template') }}/plugins/chart.js/Chart.bundle.min.js"></script>
 <script>
 $(document).ready(function() {
+    // Warna grafik dibaca dari token CSS (resources/css/app.css) saat digambar, supaya ikut tema terang/gelap.
+    function chartPalette() {
+        var styles = getComputedStyle(document.documentElement);
+        var token = function (name, fallback) {
+            return styles.getPropertyValue(name).trim() || fallback;
+        };
+        var dark = (window.ModulTheme ? window.ModulTheme.get() : document.documentElement.getAttribute('data-theme')) === 'dark';
+
+        return {
+            text: token('--gray-500', '#71717a'),
+            grid: token('--gray-100', '#f4f4f5'),
+            zeroLine: token('--gray-200', '#e4e4e7'),
+            surface: token('--surface', '#ffffff'),
+            brand: token('--primary-600', '#00d639'),
+            brandStrong: token('--primary-700', '#00852e'),
+            done: '#16a34a', // hijau "Done": terbaca di kedua tema, tidak ada token dengan nilai ini
+            neutral: token('--gray-400', '#a1a1aa'),
+            // --gray-300 nyaris hilang di kartu gelap (1,6:1); di tema gelap pakai abu-abu yang masih terlihat.
+            neutralSoft: dark ? '#66666f' : token('--gray-300', '#d4d4d8'),
+            dark: dark,
+            // Tooltip = chip berwarna kebalikan halaman (gelap di tema terang, terang di tema gelap).
+            tooltipBg: token('--inverse-surface', '#18181b'),
+            tooltipTitle: dark ? token('--on-inverse', '#18181b') : token('--white', '#ffffff'),
+            tooltipBody: token('--gray-300', '#d4d4d8'),
+        };
+    }
+
+    // "#rrggbb" / "#rgb" → "rgba(r,g,b,a)" untuk isian transparan di bawah garis.
+    function withAlpha(color, alpha) {
+        var hex = String(color).replace('#', '');
+        if (hex.length === 3) hex = hex.replace(/(.)/g, '$1$1');
+        if (!/^[0-9a-f]{6}$/i.test(hex)) return color;
+        var n = parseInt(hex, 16);
+        return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
+    }
+
+    function paintTooltip(tooltips, c) {
+        tooltips.backgroundColor = c.tooltipBg;
+        tooltips.titleFontColor = c.tooltipTitle;
+        tooltips.bodyFontColor = c.tooltipBody;
+    }
+
+    function paintValueAxis(axis, c) {
+        axis.gridLines.color = c.grid;
+        axis.gridLines.zeroLineColor = c.zeroLine;
+        axis.ticks.fontColor = c.text;
+    }
+
+    // Setiap grafik didaftarkan bersama fungsi pewarnanya; dipakai saat dibuat dan saat tema berganti.
+    var themedCharts = [];
+    function createChart(canvas, config, paint) {
+        paint(config.data, config.options, chartPalette());
+        var chart = new Chart(canvas.getContext('2d'), config);
+        themedCharts.push({ chart: chart, paint: paint });
+        return chart;
+    }
+
     // Global Chart.js styling
     Chart.defaults.global.defaultFontFamily = "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
-    Chart.defaults.global.defaultFontColor = '#71717a';
+    Chart.defaults.global.defaultFontColor = chartPalette().text;
 
+    document.addEventListener('themechange', function () {
+        var c = chartPalette();
+        Chart.defaults.global.defaultFontColor = c.text;
+        themedCharts.forEach(function (entry) {
+            entry.paint(entry.chart.data, entry.chart.options, c);
+            entry.chart.update();
+        });
+    });
+
+    @if ($od)
     // -------------------------------------------------------------
-    // 1. Chart Peserta Pelatihan (Bar Chart - primary pink)
+    // OD Report: aktivitas 30 hari terakhir (Done vs Proses)
+    // -------------------------------------------------------------
+    var odChart = @json($od['chart']);
+    createChart(document.getElementById('chartOdActivities'), {
+        type: 'line',
+        data: {
+            labels: odChart.map(function (d) { return d.label; }),
+            datasets: [
+                { label: 'Done', data: odChart.map(function (d) { return d.done; }), pointRadius: 2, lineTension: .3 },
+                { label: 'Proses', data: odChart.map(function (d) { return d.open; }), pointRadius: 2, lineTension: .3 },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            legend: { position: 'bottom', labels: {} },
+            tooltips: {},
+            scales: {
+                xAxes: [{ gridLines: { display: false }, ticks: { maxTicksLimit: 10 } }],
+                yAxes: [{ gridLines: {}, ticks: { beginAtZero: true, precision: 0 } }],
+            },
+        },
+    }, function (data, options, c) {
+        data.datasets[0].borderColor = c.done;
+        data.datasets[0].backgroundColor = withAlpha(c.done, .08);
+        data.datasets[1].borderColor = c.brandStrong;
+        data.datasets[1].backgroundColor = withAlpha(c.brandStrong, .06);
+        options.legend.labels.fontColor = c.text;
+        options.scales.xAxes[0].ticks.fontColor = c.text;
+        options.scales.yAxes[0].gridLines.color = c.grid;
+        options.scales.yAxes[0].ticks.fontColor = c.text;
+        // Garis nol dan tooltip bawaan Chart.js berwarna hitam: di tema gelap ikuti palet seperti grafik lain.
+        if (c.dark) {
+            options.scales.yAxes[0].gridLines.zeroLineColor = c.zeroLine;
+            paintTooltip(options.tooltips, c);
+        } else {
+            options.scales.yAxes[0].gridLines.zeroLineColor = 'rgba(0,0,0,0.25)';
+            options.tooltips.backgroundColor = 'rgba(0,0,0,0.8)';
+            options.tooltips.titleFontColor = '#fff';
+            options.tooltips.bodyFontColor = '#fff';
+        }
+    });
+    @endif
+
+    @if ($data)
+    @if ($show['trainings'])
+    // -------------------------------------------------------------
+    // 1. Chart Peserta Pelatihan (Bar Chart - primary green)
     // -------------------------------------------------------------
     var ctxPelatihan = document.getElementById('chartPelatihan');
     if (ctxPelatihan) {
         var labelsPelatihan = {!! json_encode($data['chartTrainingLabels']) !!};
         var dataPelatihan = {!! json_encode($data['chartTrainingParticipants']) !!};
 
-        window.chartPelatihan = new Chart(ctxPelatihan.getContext('2d'), {
+        window.chartPelatihan = createChart(ctxPelatihan, {
             type: 'bar',
             data: {
                 labels: labelsPelatihan,
                 datasets: [{
                     label: 'Jumlah Peserta',
                     data: dataPelatihan,
-                    backgroundColor: '#ff4da6',
                     borderWidth: 0,
-                    hoverBackgroundColor: '#e6007a',
                     maxBarThickness: 40,
                     borderRadius: 6
                 }]
@@ -448,9 +594,6 @@ $(document).ready(function() {
                 maintainAspectRatio: false,
                 legend: { display: false },
                 tooltips: {
-                    backgroundColor: '#18181b',
-                    titleFontColor: '#ffffff',
-                    bodyFontColor: '#d4d4d8',
                     cornerRadius: 8,
                     xPadding: 12,
                     yPadding: 10,
@@ -463,40 +606,46 @@ $(document).ready(function() {
                 scales: {
                     xAxes: [{
                         gridLines: { display: false, drawBorder: false },
-                        ticks: { fontColor: '#71717a', fontSize: 11 }
+                        ticks: { fontSize: 11 }
                     }],
                     yAxes: [{
-                        gridLines: { color: '#f4f4f5', zeroLineColor: '#e4e4e7', drawBorder: false },
+                        gridLines: { drawBorder: false },
                         ticks: {
                             beginAtZero: true,
                             precision: 0,
-                            fontColor: '#71717a',
                             fontSize: 11
                         }
                     }]
                 }
             }
+        }, function (data, options, c) {
+            data.datasets[0].backgroundColor = c.brand;
+            data.datasets[0].hoverBackgroundColor = c.brandStrong;
+            paintTooltip(options.tooltips, c);
+            options.scales.xAxes[0].ticks.fontColor = c.text;
+            paintValueAxis(options.scales.yAxes[0], c);
         });
     }
 
+    @endif
+
+    @if ($show['videos'])
     // -------------------------------------------------------------
-    // 3. Chart Popularitas Video (Horizontal Bar - primary pink)
+    // 3. Chart Popularitas Video (Horizontal Bar - primary green)
     // -------------------------------------------------------------
     var ctxVideo = document.getElementById('chartVideoViews');
     if (ctxVideo) {
         var labelsVideo = {!! json_encode($data['chartVideoLabels']) !!};
         var dataVideo = {!! json_encode($data['chartVideoViews']) !!};
 
-        window.chartVideo = new Chart(ctxVideo.getContext('2d'), {
+        window.chartVideo = createChart(ctxVideo, {
             type: 'horizontalBar',
             data: {
                 labels: labelsVideo,
                 datasets: [{
                     label: 'Total Views',
                     data: dataVideo,
-                    backgroundColor: '#ff4da6',
                     borderWidth: 0,
-                    hoverBackgroundColor: '#e6007a',
                     maxBarThickness: 24,
                     borderRadius: 6
                 }]
@@ -506,9 +655,6 @@ $(document).ready(function() {
                 maintainAspectRatio: false,
                 legend: { display: false },
                 tooltips: {
-                    backgroundColor: '#18181b',
-                    titleFontColor: '#ffffff',
-                    bodyFontColor: '#d4d4d8',
                     cornerRadius: 8,
                     xPadding: 12,
                     yPadding: 10,
@@ -520,44 +666,46 @@ $(document).ready(function() {
                 },
                 scales: {
                     xAxes: [{
-                        gridLines: { color: '#f4f4f5', zeroLineColor: '#e4e4e7', drawBorder: false },
+                        gridLines: { drawBorder: false },
                         ticks: {
                             beginAtZero: true,
                             precision: 0,
-                            fontColor: '#71717a',
                             fontSize: 11
                         }
                     }],
                     yAxes: [{
                         gridLines: { display: false, drawBorder: false },
-                        ticks: { fontColor: '#71717a', fontSize: 10 }
+                        ticks: { fontSize: 10 }
                     }]
                 }
             }
+        }, function (data, options, c) {
+            data.datasets[0].backgroundColor = c.brand;
+            data.datasets[0].hoverBackgroundColor = c.brandStrong;
+            paintTooltip(options.tooltips, c);
+            paintValueAxis(options.scales.xAxes[0], c);
+            options.scales.yAxes[0].ticks.fontColor = c.text;
         });
     }
 
+    @endif
+
+    @if ($show['masterData'])
     // -------------------------------------------------------------
-    // 4. Chart Komposisi Konten Sistem (Doughnut - blue + zinc grays)
+    // 4. Chart Komposisi Konten Sistem (Doughnut - primary green + zinc grays)
     // -------------------------------------------------------------
     var ctxContent = document.getElementById('chartContentComposition');
     if (ctxContent) {
         var labelsContent = {!! json_encode($data['chartContentLabels']) !!};
         var dataContent = {!! json_encode($data['chartContentValues']) !!};
 
-        window.chartContent = new Chart(ctxContent.getContext('2d'), {
+        window.chartContent = createChart(ctxContent, {
             type: 'doughnut',
             data: {
                 labels: labelsContent,
                 datasets: [{
                     data: dataContent,
-                    backgroundColor: [
-                        '#ff4da6', // video - primary
-                        '#a1a1aa', // dokumen - zinc 400
-                        '#d4d4d8'  // pelatihan - zinc 300
-                    ],
-                    borderWidth: 2,
-                    borderColor: '#ffffff'
+                    borderWidth: 2
                 }]
             },
             options: {
@@ -568,9 +716,6 @@ $(document).ready(function() {
                     display: false
                 },
                 tooltips: {
-                    backgroundColor: '#18181b',
-                    titleFontColor: '#ffffff',
-                    bodyFontColor: '#d4d4d8',
                     cornerRadius: 8,
                     xPadding: 12,
                     yPadding: 10,
@@ -583,8 +728,20 @@ $(document).ready(function() {
                     }
                 }
             }
+        }, function (data, options, c) {
+            // Urutan warna sama dengan .dash-legend-dot.is-1/2/3 di app.css
+            data.datasets[0].backgroundColor = [
+                c.brand,       // video - primary
+                c.neutral,     // dokumen - gray 400
+                c.neutralSoft  // pelatihan - gray 300
+            ];
+            // Celah antar irisan = warna kartu
+            data.datasets[0].borderColor = c.surface;
+            paintTooltip(options.tooltips, c);
         });
     }
+
+    @endif
 
     // Resize charts on tab change to prevent rendering distortion
     $('a[data-toggle="pill"]').on('shown.bs.tab', function(e) {
@@ -592,6 +749,7 @@ $(document).ready(function() {
         if (window.chartVideo) window.chartVideo.resize();
         if (window.chartContent) window.chartContent.resize();
     });
+    @endif
 });
 </script>
 @endsection

@@ -1,14 +1,19 @@
 <?php
 
+use App\Http\Controllers\AiSettingController;
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DivisiController;
+use App\Http\Controllers\DocumentBuilderController;
+use App\Http\Controllers\DocumentBuilderStepController;
 use App\Http\Controllers\DocumentCategoryController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DocumentRequestRecipientController;
 use App\Http\Controllers\DokumenTypeController;
+use App\Http\Controllers\HelpdeskSettingController;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\LearningModuleController;
 use App\Http\Controllers\LearningModulePortalController;
 use App\Http\Controllers\LearningModuleQuestionController;
@@ -60,6 +65,7 @@ Route::controller(DocumentRequestController::class)->prefix('permintaan-dokumen'
     Route::post('/', 'store')->middleware('throttle:document-request')->name('store');
     Route::get('lacak', 'track')->middleware('throttle:document-request-track')->name('track');
     Route::get('contoh/{category?}', 'example')->whereNumber('category')->name('example');
+    Route::get('template/{category}', 'template')->whereNumber('category')->middleware('throttle:document-request-track')->name('template');
     Route::get('contoh/{category}/file', 'exampleFile')->whereNumber('category')->middleware('throttle:document-request-track')->name('example-file');
     // Link file rilis yang dikirim ke pemohon lewat WhatsApp; hanya link bertanda tangan dari aplikasi yang bisa dibuka.
     Route::get('file/{document}', 'file')->whereNumber('document')->middleware(['signed', 'throttle:document-request-track'])->name('file');
@@ -101,6 +107,7 @@ Route::prefix('training/portal/{token}')
 Route::middleware('auth')->group(function () {
     // # COMMON (EVERY SIGNED-IN USER)
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::delete('impersonate', [ImpersonationController::class, 'destroy'])->name('impersonate.leave');
     Route::view('panduan', 'panduan.index', ['active' => 'panduan', 'title' => 'Panduan Penggunaan'])->name('panduan');
     Route::get('my-trainings', [TrainingPortalController::class, 'myTrainings'])->name('training.my-trainings');
     Route::get('permintaan-saya', [DocumentRequestController::class, 'mine'])->name('document-request.mine');
@@ -125,8 +132,9 @@ Route::middleware('auth')->group(function () {
 
     // # OD REPORT (tim Organization Development; Staff melihat datanya sendiri, Leader seluruh tim)
     Route::prefix('od-report')->name('od-report.')->middleware('can:access-od-report')->group(function () {
+        // Dashboard OD sudah digabung ke Dashboard; alamat lamanya diarahkan ke sana.
+        Route::redirect('/', '/dashboard');
         Route::controller(OdReportController::class)->group(function () {
-            Route::get('/', 'dashboard')->name('dashboard');
             Route::get('weekly', 'weekly')->name('weekly');
             Route::get('monthly', 'monthly')->name('monthly');
         });
@@ -158,6 +166,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('{documentRequest}', 'show')->whereNumber('documentRequest')->name('show');
             Route::put('{documentRequest}', 'update')->whereNumber('documentRequest')->name('update');
+            Route::post('{documentRequest}/komentar', 'comment')->whereNumber('documentRequest')->name('comment');
+            Route::get('{documentRequest}/lampiran/{attachment}', 'attachment')->whereNumber(['documentRequest', 'attachment'])->name('attachment');
             Route::delete('{documentRequest}', 'destroy')->whereNumber('documentRequest')->name('destroy');
         });
 
@@ -166,7 +176,28 @@ Route::middleware('auth')->group(function () {
             Route::post('status', 'storeStatus')->name('statuses.store');
             Route::put('status/{status}', 'updateStatus')->whereNumber('status')->name('statuses.update');
             Route::delete('status/{status}', 'destroyStatus')->whereNumber('status')->name('statuses.destroy');
+            Route::put('google-sheets', 'updateSheet')->name('sheet.update');
+            Route::get('apps-script', 'appsScript')->name('apps-script');
+            Route::post('sinkron-sheet', 'syncSheet')->name('sheet-sync');
+            Route::put('import-sheet/{type}', 'importSheet')->whereIn('type', ['weekly', 'approval'])->name('sheet-import');
         });
+    });
+
+    // # DOKUMEN BUILDER (tim OD menyusun SOP, IK, JD, SE, MEMO, ... lewat form bertahap dibantu AI)
+    Route::controller(DocumentBuilderController::class)->prefix('dokumen-builder')->name('document-builder.')->middleware('can:access-od-report')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('buat', 'create')->name('create');
+        Route::get('buat/{category}', 'form')->whereNumber('category')->name('form');
+        Route::post('buat/{category}', 'store')->whereNumber('category')->name('store');
+        Route::get('{draft}', 'show')->whereNumber('draft')->name('show');
+        Route::get('{draft}/edit', 'edit')->whereNumber('draft')->name('edit');
+        Route::put('{draft}', 'update')->whereNumber('draft')->name('update');
+        Route::get('{draft}/susun-ulang', 'answers')->whereNumber('draft')->name('answers');
+        Route::post('{draft}/susun-ulang', 'recompose')->whereNumber('draft')->name('recompose');
+        Route::get('{draft}/proses', 'progress')->whereNumber('draft')->name('progress');
+        Route::get('{draft}/ai-status', 'aiStatus')->whereNumber('draft')->name('ai-status');
+        Route::get('{draft}/word', 'word')->whereNumber('draft')->name('word');
+        Route::delete('{draft}', 'destroy')->whereNumber('draft')->name('destroy');
     });
 
     // # KATEGORI DOKUMEN (master jenis dokumen OD dan tahapannya; dikelola OD Leader)
@@ -176,12 +207,15 @@ Route::middleware('auth')->group(function () {
         Route::get('{category}/edit', 'edit')->whereNumber('category')->name('edit');
         Route::put('{category}', 'update')->whereNumber('category')->name('update');
         Route::delete('{category}', 'destroy')->whereNumber('category')->name('destroy');
+        Route::get('{category}/langkah-builder', [DocumentBuilderStepController::class, 'edit'])->whereNumber('category')->name('builder-steps.edit');
+        Route::put('{category}/langkah-builder', [DocumentBuilderStepController::class, 'update'])->whereNumber('category')->name('builder-steps.update');
+        Route::delete('{category}/langkah-builder', [DocumentBuilderStepController::class, 'reset'])->whereNumber('category')->name('builder-steps.reset');
         Route::post('penerima', [DocumentRequestRecipientController::class, 'store'])->name('recipients.store');
         Route::delete('penerima/{recipient}', [DocumentRequestRecipientController::class, 'destroy'])->whereNumber('recipient')->name('recipients.destroy');
     });
 
     // # DASHBOARD
-    Route::get('dashboard', [DashboardController::class, 'index'])->middleware('can:view-dashboard')->name('dashboard');
+    Route::get('dashboard', [DashboardController::class, 'index'])->middleware('can:open-dashboard')->name('dashboard');
 
     // # VIDEO MANAGEMENT (authorized by VideoPolicy)
     Route::get('video-manage/{video}/source', [VideoController::class, 'source'])->name('video.source');
@@ -218,8 +252,24 @@ Route::middleware('auth')->group(function () {
         Route::post('sync-dnd/process', [UserSyncController::class, 'process'])->name('dnd.process');
         Route::get('{user}/edit', 'edit')->withTrashed()->name('edit');
         Route::patch('{user}/restore', 'restore')->withTrashed()->name('restore');
+        Route::post('{user}/impersonate', [ImpersonationController::class, 'store'])->withTrashed()->name('impersonate');
     });
     Route::resource('user', UserController::class)->except(['show', 'edit']);
+
+    // # AI SETTINGS (admin)
+    Route::controller(AiSettingController::class)->prefix('pengaturan-ai')->name('ai-settings.')->middleware('can:manage-ai-settings')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('/', 'update')->name('update');
+        Route::post('{provider}/models', 'models')->whereIn('provider', ['gemini', 'openai', 'anthropic'])->name('models');
+        Route::post('{provider}/chat', 'chat')->whereIn('provider', ['gemini', 'openai', 'anthropic'])->middleware('throttle:20,1')->name('chat');
+    });
+
+    // # HELPDESK SETTINGS (admin): kode koneksi integrasi helpdesk
+    Route::controller(HelpdeskSettingController::class)->prefix('pengaturan-helpdesk')->name('helpdesk-settings.')->middleware('can:manage-helpdesk-settings')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('kode', 'issue')->name('issue');
+        Route::delete('/', 'disconnect')->name('disconnect');
+    });
 
     // # ROLES & PERMISSIONS
     Route::middleware('can:manage-roles')->group(function () {
@@ -305,16 +355,19 @@ Route::middleware('auth')->group(function () {
                 });
             });
 
-            // # TRAINING EVALUATION FORM QUESTIONS
-            Route::controller(TrainingEvaluationQuestionController::class)->prefix('evaluation')->name('evaluation.')->group(function () {
-                Route::get('/', 'index')->name('index');
-                Route::post('/', 'store')->name('store');
-                Route::post('defaults', 'addDefaults')->name('defaults');
-                Route::post('copy', 'copyFrom')->name('copy');
-                Route::put('{evaluationQuestion}', 'update')->name('update');
-                Route::post('{evaluationQuestion}/move', 'move')->name('move');
-                Route::delete('{evaluationQuestion}', 'destroy')->name('destroy');
-            });
+            // # TRAINING FORM BUILDER: pertanyaan form evaluasi dan kolom form presensi (penyusun yang sama)
+            foreach (['evaluation' => 'evaluation', 'attendance-form' => 'attendance'] as $prefix => $form) {
+                Route::controller(TrainingEvaluationQuestionController::class)->prefix($prefix)->name($prefix.'.')
+                    ->group(function () use ($form) {
+                        Route::get('/', 'index')->name('index')->defaults('form', $form);
+                        Route::post('/', 'store')->name('store')->defaults('form', $form);
+                        Route::post('defaults', 'addDefaults')->name('defaults')->defaults('form', $form);
+                        Route::post('copy', 'copyFrom')->name('copy')->defaults('form', $form);
+                        Route::put('{formQuestion}', 'update')->whereNumber('formQuestion')->name('update')->defaults('form', $form);
+                        Route::post('{formQuestion}/move', 'move')->whereNumber('formQuestion')->name('move')->defaults('form', $form);
+                        Route::delete('{formQuestion}', 'destroy')->whereNumber('formQuestion')->name('destroy')->defaults('form', $form);
+                    });
+            }
 
             // # TRAINING QUIZ QUESTIONS
             Route::controller(TrainingQuestionController::class)->prefix('questions')->name('questions.')->group(function () {

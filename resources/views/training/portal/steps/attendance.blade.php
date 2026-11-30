@@ -5,7 +5,7 @@
 <!-- KONFIRMASI KEHADIRAN (tidak tampil bila pelatihan tanpa presensi) -->
 @if($training->has_attendance)
 <div class="content-card" id="attendanceCard">
-    <div class="content-card-header">
+    <div class="content-card-header flex-wrap">
         <span><span class="badge badge-primary mr-1">Langkah {{ $stepNumber['attendance'] }}</span> Presensi Kehadiran</span>
         <div class="d-flex align-items-center gap-2">
             @if($participant->attendance_status === 'hadir')
@@ -47,6 +47,8 @@
                     </div>
                 </div>
             @endif
+
+            @include('training.partials.attendance-answers', ['participant' => $participant, 'fields' => $training->attendanceFields, 'portal' => true])
         </div>
     @elseif($participant->attendance_status === 'tidak_hadir')
         <div class="alert alert-danger mb-0" id="attendanceBody">
@@ -55,7 +57,7 @@
                 <strong>Konfirmasi Tidak Hadir Telah Dicatat</strong>
             </div>
             @if($participant->attendance_notes)
-                <div class="small mt-1">Keterangan: {{ $participant->attendance_notes }}</div>
+                <div class="small mt-1 text-break">Keterangan: {{ $participant->attendance_notes }}</div>
             @endif
         </div>
     @else
@@ -84,6 +86,47 @@
                 Sesi presensi telah dibuka! Silakan lakukan konfirmasi kehadiran Anda untuk pelatihan ini:
             </p>
 
+            @if($training->hasAttendanceForm())
+                {{-- Form presensi yang disusun pemateri: kolomnya diisi saat menekan "Saya Hadir". --}}
+                <form action="/training/portal/{{ $participant->token }}/attendance" method="POST" enctype="multipart/form-data" id="attendanceForm" data-custom-form>
+                    @csrf
+                    <input type="hidden" name="status" value="hadir">
+
+                    @foreach($training->attendanceFields as $attendanceField)
+                        @php
+                            $old = old('answers.'.$attendanceField->id);
+                            $old = is_scalar($old) ? (string) $old : '';
+                        @endphp
+                        <fieldset class="form-group mb-3">
+                            <legend class="small font-weight-bold text-dark mb-1 text-break">
+                                @if(filled($attendanceField->section))
+                                    <span class="d-block text-muted font-weight-normal">{{ $attendanceField->section }}</span>
+                                @endif
+                                {{ $attendanceField->question }}
+                                @if($attendanceField->is_required)
+                                    <span class="text-danger">*</span>
+                                @else
+                                    <span class="text-muted font-weight-normal">(opsional)</span>
+                                @endif
+                            </legend>
+                            @include('training.portal.partials.form-answer', ['question' => $attendanceField, 'field' => 'answers['.$attendanceField->id.']', 'old' => $old])
+                            @unless($attendanceField->isPhoto())
+                                @error('answers.'.$attendanceField->id)<small class="text-danger d-block mt-1">{{ $message }}</small>@enderror
+                            @endunless
+                        </fieldset>
+                    @endforeach
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="fas fa-check-circle mr-1"></i> Saya Hadir
+                        </button>
+
+                        <button type="button" class="btn btn-default px-4" data-toggle="collapse" data-target="#notAttendBox">
+                            Tidak Hadir
+                        </button>
+                    </div>
+                </form>
+            @else
             @if($training->require_attendance_proof)
                 <div class="alert alert-info py-2 px-3 small mb-3" id="proofInfoBox">
                     <i class="fas fa-info-circle mr-1"></i> <strong>{{ $proofText['requiredTitle'] }}:</strong> {{ $proofText['required'] }}
@@ -101,26 +144,15 @@
                         <label class="small font-weight-bold text-dark mb-1" for="attendanceProofInput">
                             {{ $proofText['upload'] }} <span class="text-danger">*</span>
                         </label>
-                        <div class="custom-file">
-                            <input type="file" name="attendance_proof" id="attendanceProofInput" class="custom-file-input" accept="image/png, image/jpeg, image/jpg, image/webp" {{ $training->require_attendance_proof ? 'required' : '' }} onchange="previewAttendanceProof(this)">
-                            <label class="custom-file-label text-muted text-truncate" for="attendanceProofInput" id="attendanceProofLabel">
-                                {{ $proofText['pick'] }}
-                            </label>
-                        </div>
-                        <small class="form-text text-muted">Format: JPG, PNG, atau WEBP. Maksimal 5MB. {{ $proofText['hint'] }}</small>
-
-                        <div id="proofPreviewWrapper" class="mt-2 text-center d-none">
-                            <img id="proofPreviewImg" src="#" alt="Preview Screenshot" class="img-fluid rounded border shadow-sm" style="max-height: 180px; object-fit: contain;">
-                            <div class="mt-1">
-                                <button type="button" class="btn btn-link btn-xs text-danger" onclick="clearProofInput()">
-                                    <i class="fas fa-trash-alt mr-1"></i> {{ $proofText['replace'] }}
-                                </button>
-                            </div>
-                        </div>
+                        {{-- Tanpa batas ukuran di browser: foto besar diperkecil dulu di perangkat (shrinkAttendanceProof). --}}
+                        <x-file-dropzone name="attendance_proof" id="attendanceProofInput" :extensions="['jpg', 'jpeg', 'png', 'webp']"
+                            accept="image/png, image/jpeg, image/jpg, image/webp" :max-mb="false" compact types="JPG, PNG, atau WEBP"
+                            :title="rtrim($proofText['pick'], '.')" :required="(bool) $training->require_attendance_proof" />
+                        <small class="form-text text-muted">{{ $proofText['hint'] }}</small>
                     </div>
                 </div>
 
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2">
                     <button type="submit" class="btn btn-primary flex-grow-1">
                         <i class="fas fa-check-circle mr-1"></i> Saya Hadir
                     </button>
@@ -130,6 +162,7 @@
                     </button>
                 </div>
             </form>
+            @endif
 
             <div class="collapse mt-3" id="notAttendBox">
                 <form action="/training/portal/{{ $participant->token }}/attendance" method="POST" class="p-3 border rounded bg-light">

@@ -24,6 +24,7 @@ use App\Models\TrainingQuizResult;
 use App\Models\TrainingWaLog;
 use App\Models\User;
 use App\Services\WhatsAppService;
+use App\Support\Ai\AiSettings;
 use App\Support\QuizRules;
 use App\Support\TrainingEvaluationForm;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,7 +36,6 @@ use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -209,7 +209,7 @@ class TrainingController extends Controller
     public function show(Request $request, Training $training): View
     {
         $canImportDocumentQuestions = $training->hasQuiz() && $request->user()->checkPermissionTo('manage-documents');
-        $relations = ['trainer', 'questions', 'evaluationQuestions', 'documents.versions', 'documents.dokumentype'];
+        $relations = ['trainer', 'questions', 'evaluationQuestions', 'attendanceFields', 'documents.versions', 'documents.dokumentype'];
         if ($canImportDocumentQuestions) {
             $relations['documents.quizModule'] = fn ($query) => $query->withCount('questions');
         }
@@ -267,7 +267,7 @@ class TrainingController extends Controller
             'showMeetingActivity' => $showMeetingActivity,
             'hasMeetingCameraData' => $hasMeetingCameraData,
             'canMonitorCamera' => $training->hasLiveMeetingMonitoring(),
-            'canScanCameraWithAi' => filled(config('services.gemini.api_key')),
+            'canScanCameraWithAi' => AiSettings::isConfigured(),
             'hasAdministratorAccess' => $request->user()->isAdministrator(),
             'cameraStatusLabels' => collect(CameraStatus::cases())->mapWithKeys(fn (CameraStatus $status) => [$status->value => $status->label()])->all(),
             'allDocuments' => $allDocuments,
@@ -920,16 +920,12 @@ class TrainingController extends Controller
     public function resetParticipantAttendance(Training $training, TrainingParticipant $participant): RedirectResponse
     {
 
-        // Delete proof image file from disk if exists
-        if ($participant->attendance_proof && Storage::exists($participant->attendance_proof)) {
-            Storage::delete($participant->attendance_proof);
-        }
-
+        // Foto bukti dan isian form presensi ikut dihapus.
         $participant->update([
             'attendance_status' => 'pending',
             'attended_at' => null,
             'attendance_notes' => null,
-            'attendance_proof' => null,
+            ...$participant->clearAttendanceFiles(),
         ]);
 
         return back()->with('success', "Status presensi untuk {$participant->user->nama_lengkap} berhasil diubah menjadi BELUM ABSEN.");
@@ -952,11 +948,8 @@ class TrainingController extends Controller
         ];
 
         if ($validated['attendance_status'] === 'pending') {
-            if ($participant->attendance_proof && Storage::exists($participant->attendance_proof)) {
-                Storage::delete($participant->attendance_proof);
-            }
+            $data = [...$data, ...$participant->clearAttendanceFiles()];
             $data['attended_at'] = null;
-            $data['attendance_proof'] = null;
         } elseif ($validated['attendance_status'] === 'hadir' && ! $participant->attended_at) {
             $data['attended_at'] = now();
         } elseif ($validated['attendance_status'] === 'tidak_hadir') {
@@ -1066,8 +1059,8 @@ class TrainingController extends Controller
             'images.*' => 'required|string', // base64 strings compressed client-side
         ]);
 
-        if (empty(config('services.gemini.api_key'))) {
-            return response()->json(['success' => false, 'message' => 'GEMINI_API_KEY belum dikonfigurasi di file .env!'], 422);
+        if (! AiSettings::isConfigured()) {
+            return response()->json(['success' => false, 'message' => AiSettings::notConfiguredMessage()], 422);
         }
 
         $token = AiTask::newToken();

@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -45,6 +46,7 @@ class DocumentRequestTest extends TestCase
             'jabatan' => 'Leader',
             'whatsapp' => '0812-3456-7890',
             'email' => 'Budi@Example.com',
+            'badan_usaha' => 'TEST AREA',
             'proses' => [
                 ['judul' => 'Penerimaan barang', 'tujuan' => 'Supaya penerimaan barang seragam di semua gudang.', 'prioritas' => 'High'],
                 ['judul' => 'Retur barang', 'tujuan' => 'Alur retur sering berbeda antar cabang.', 'prioritas' => 'Urgent', 'sistem' => 'Accurate'],
@@ -73,8 +75,9 @@ class DocumentRequestTest extends TestCase
 
         $documents = OdDocument::orderBy('sort')->get();
         $this->assertSame(['Penerimaan barang', 'Retur barang'], $documents->pluck('title')->all());
-        $this->assertTrue($documents->every(fn ($d) => $d->jenis === 'IK' && $d->stage === 'Diajukan' && $d->pic_user_id === $staff->id));
+        $this->assertTrue($documents->every(fn ($d) => $d->jenis === 'IK' && $d->stage === 'Pengajuan diterima' && $d->pic_user_id === $staff->id));
         $this->assertSame('Urgent', $request->load('processes')->topPriority());
+        $this->assertSame([null, 'Accurate'], $documents->pluck('sistem')->all());
 
         // Pemohon dikabari lewat WhatsApp dengan link lacak.
         Http::assertSent(fn ($r) => str_contains($r->body(), $request->code));
@@ -94,6 +97,84 @@ class DocumentRequestTest extends TestCase
         ]))->assertSessionHasErrors(['whatsapp', 'obs_tanggal_1', 'proses.0.judul', 'proses.0.tujuan', 'proses.0.prioritas']);
 
         $this->post(route('document-request.store'), $this->payload(['website' => 'http://spam.test']))->assertSessionHas('success');
+        $this->assertSame(0, DocumentRequest::count());
+    }
+
+    public function test_sop_requests_do_not_ask_for_the_system_or_tool(): void
+    {
+        $sop = DocumentCategory::where('code', 'SOP')->firstOrFail();
+        $ik = DocumentCategory::where('code', 'IK')->firstOrFail();
+        $this->assertFalse($sop->asksSistem());
+        $this->assertTrue($ik->asksSistem());
+
+        // Form web: kartu dokumen untuk SOP tidak menampilkan isian sistem/alat, kategori lain tetap.
+        $hiddenSistem = '/data-sistem\s+hidden disabled/';
+        $sopForm = $this->get(route('document-request.create', ['kategori' => 'SOP']))->assertOk()->assertSee('data-asks-sistem="0"', false);
+        $this->assertMatchesRegularExpression($hiddenSistem, $sopForm->getContent());
+        $ikForm = $this->get(route('document-request.create', ['kategori' => 'IK']))->assertOk()->assertSee('data-asks-sistem="1"', false);
+        $this->assertDoesNotMatchRegularExpression($hiddenSistem, $ikForm->getContent());
+
+        // Kiriman SOP yang masih membawa sistem/alat diabaikan, bukan ditolak.
+        $this->post(route('document-request.store'), $this->payload(['kategori' => $sop->id]))->assertSessionHasNoErrors();
+        $this->assertSame([null, null], OdDocument::orderBy('sort')->pluck('sistem')->all());
+
+        // Data SOP lama yang terlanjur berisi sistem/alat tidak ditampilkan lagi.
+        $document = OdDocument::orderBy('sort')->get()->last();
+        $document->update(['sistem' => 'Accurate lama']);
+        $this->assertNull($document->fresh()->shownSistem());
+        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $this->actingAs($leader)->get(route('od-report.requests.show', $document->documentRequest))->assertOk()->assertDontSee('Accurate lama');
+    }
+
+    public function test_the_observation_schedule_is_only_validated_when_the_category_needs_it(): void
+    {
+        $sop = DocumentCategory::where('code', 'SOP')->value('id');
+
+        // Kategori tanpa observasi menyembunyikan langkah jadwal: tanggal lama yang tertinggal di form tidak boleh
+        // membuat pengajuan ditolak pada langkah yang tidak terlihat.
+        $this->post(route('document-request.store'), $this->payload([
+            'kategori' => $sop, 'obs_tanggal_1' => '2026-11-17', 'obs_tanggal_2' => '2026-11-17', 'obs_catatan' => 'Pagi',
+        ]))->assertSessionHasNoErrors();
+
+        $request = DocumentRequest::sole();
+        $this->assertSame($sop, $request->document_category_id);
+        $this->assertNull($request->obs_tanggal_1);
+        $this->assertNull($request->obs_catatan);
+
+        // Kategori dengan observasi (IK) tetap menuntut jadwal yang benar.
+        $this->post(route('document-request.store'), $this->payload(['idempotency_key' => 'kunci-lalu', 'obs_tanggal_1' => '2026-11-17']))
+            ->assertSessionHasErrors('obs_tanggal_1');
+        $this->post(route('document-request.store'), $this->payload(['idempotency_key' => 'kunci-kosong', 'obs_tanggal_1' => null]))
+            ->assertSessionHasErrors('obs_tanggal_1');
+        $this->assertSame(1, DocumentRequest::count());
+
+        $this->post(route('document-request.store'), $this->payload(['idempotency_key' => 'kunci-ik', 'obs_tanggal_2' => '2026-11-21']))
+            ->assertSessionHasNoErrors();
+        $ik = DocumentRequest::latest('id')->firstOrFail();
+        $this->assertSame('2026-11-20', $ik->obs_tanggal_1->toDateString());
+        $this->assertSame('2026-11-21', $ik->obs_tanggal_2->toDateString());
+    }
+
+    public function test_every_client_checked_field_has_a_visible_message_box_in_the_wizard(): void
+    {
+        $html = $this->get(route('document-request.create'))->assertOk()->getContent();
+
+        // Aturan browser (required, type=email, minlength tujuan, radio prioritas wajib, min tanggal) berjalan tanpa
+        // balasan server, jadi kotaknya harus ada sejak halaman pertama dimuat dan diisi oleh JavaScript wizard.
+        foreach (['nama', 'divisi', 'departemen', 'jabatan', 'whatsapp', 'email', 'kategori', 'proses[0][judul]',
+            'proses[0][tujuan]', 'proses[0][prioritas]', 'obs_tanggal_1', 'obs_tanggal_2'] as $field) {
+            $this->assertStringContainsString('data-feedback="'.$field.'"', $html);
+        }
+
+        // Kesalahan dari server masuk ke kotak yang sama dan langsung terlihat, termasuk pada grup radio.
+        $failed = $this->followingRedirects()->post(route('document-request.store'), $this->payload([
+            'idempotency_key' => 'kunci-pesan',
+            'email' => 'bukan-email',
+            'proses' => [['judul' => 'Penerimaan barang', 'tujuan' => 'Penerimaan barang tercatat rapi.', 'prioritas' => '']],
+        ]))->getContent();
+
+        $this->assertMatchesRegularExpression('/<div class="invalid-feedback d-block" data-feedback="email">.+<\/div>/', $failed);
+        $this->assertMatchesRegularExpression('/<div class="invalid-feedback d-block" data-feedback="proses\[0\]\[prioritas\]">.+<\/div>/', $failed);
         $this->assertSame(0, DocumentRequest::count());
     }
 
@@ -131,6 +212,36 @@ class DocumentRequestTest extends TestCase
         $this->assertMatchesRegularExpression('/<option value="(Staff|Coordinator)" selected>/', $this->actingAs($user)->get(route('document-request.create'))->getContent());
     }
 
+    public function test_the_wizard_falls_back_to_one_long_form_and_dedupes_on_a_server_made_key(): void
+    {
+        $html = $this->get(route('document-request.create'))->assertOk()->getContent();
+
+        // Kunci idempotensi dibuat saat form ditampilkan, jadi kiriman ganda dari halaman yang sama benar-benar
+        // ditolak service walaupun JavaScript tidak dipakai.
+        $this->assertSame(1, preg_match('/name="idempotency_key" id="idempotencyKey" value="([^"]+)"/', $html, $matched));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $matched[1]);
+
+        $this->post(route('document-request.store'), $this->payload(['idempotency_key' => $matched[1]]));
+        $this->post(route('document-request.store'), $this->payload(['idempotency_key' => $matched[1]]));
+        $this->assertSame(1, DocumentRequest::count());
+
+        // Konvensi aplikasi: form ditandai .setup-wizard dan JavaScript menambahkan .is-enhanced.
+        $this->assertStringContainsString('id="requestForm" class="card setup-wizard"', $html);
+        $this->assertStringContainsString("form.classList.add('is-enhanced')", $html);
+
+        // Tanpa JavaScript seluruh langkah tampil sekaligus dan tombol Lanjut/Kembali disembunyikan CSS.
+        $css = (string) file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('.setup-wizard:not(.is-enhanced) #prevStep', $css);
+        $this->assertStringContainsString('.setup-wizard:not(.is-enhanced) #nextStep', $css);
+
+        // Tombol kirim berada di footer, bukan di dalam salah satu langkah, jadi selalu terlihat tanpa JavaScript.
+        $this->assertStringContainsString('id="submitRequest"', Str::of($html)->afterLast('card-footer')->before('</form>')->toString());
+
+        // Tanggal observasi tidak dibuat wajib di markup: server yang tahu kategorinya butuh observasi atau tidak.
+        $this->assertSame(1, preg_match('/<input type="date"[^>]*name="obs_tanggal_1"[^>]*>/', $html, $observation));
+        $this->assertStringNotContainsString('required', $observation[0]);
+    }
+
     public function test_tracking_shows_progress_but_never_internal_notes(): void
     {
         $this->post(route('document-request.store'), $this->payload());
@@ -138,7 +249,7 @@ class DocumentRequestTest extends TestCase
         $request->update(['catatan_admin' => 'CATATAN RAHASIA TIM']);
 
         $this->get(route('document-request.track', ['kode' => strtolower($request->code)]))->assertOk()
-            ->assertSee('Penerimaan barang')->assertSee('Diajukan')->assertSee('0812')
+            ->assertSee('Penerimaan barang')->assertSee('Pengajuan diterima')->assertSee('0812')
             ->assertDontSee('CATATAN RAHASIA TIM')->assertDontSee('081234567890')->assertDontSee('budi@example.com');
 
         $this->get(route('document-request.track', ['kode' => 'IK-20261118-ZZZZ']))->assertOk()->assertSee('tidak ditemukan');
@@ -157,28 +268,25 @@ class DocumentRequestTest extends TestCase
         $this->actingAs($leader)->put(route('od-report.requests.update', $request), [
             'updated_at' => $request->fresh()->updated_at->toIso8601String(),
             'proses' => [
-                $first->id => ['stage' => 'Release', 'prioritas' => 'High', 'pic_user_id' => $leader->id, 'file' => UploadedFile::fake()->create('ik-penerimaan.pdf', 100, 'application/pdf')],
-                $second->id => ['stage' => 'Drafting', 'prioritas' => 'Medium'],
+                $first->id => ['stage' => 'Selesai', 'prioritas' => 'High', 'pic_user_id' => $leader->id, 'file' => UploadedFile::fake()->create('ik-penerimaan.pdf', 100, 'application/pdf')],
+                $second->id => ['stage' => 'On Progress', 'prioritas' => 'Medium'],
             ],
             'jadwal_observasi' => '2026-11-20',
-            'catatan_publik' => 'Mohon siapkan SOP lama.',
             'catatan_admin' => 'Internal saja',
         ])->assertRedirect(route('od-report.requests.show', $request))->assertSessionHas('success');
 
         $first->refresh();
-        $this->assertSame('Release', $first->stage);
+        $this->assertSame('Selesai', $first->stage);
         $this->assertTrue($first->status->isDone());
         $this->assertSame('2026-11-18', $first->received_at->toDateString());
         $this->assertSame($leader->id, $first->pic_user_id);
         $this->assertSame('Medium', $second->fresh()->prioritas);
 
         $request->refresh()->load('processes.status');
-        $this->assertSame('Drafting', $request->stage());
+        $this->assertSame('On Progress', $request->stage());
         $this->assertSame('2026-11-20', $request->jadwal_observasi->toDateString());
         $this->assertSame(1, $request->releasedCount());
-        $notes = $request->histories()->pluck('note')->filter()->implode(' | ');
-        $this->assertStringContainsString('Mohon siapkan SOP lama.', $notes);
-        $this->assertStringContainsString('Jadwal observasi', $notes);
+        $this->assertStringContainsString('Jadwal observasi', $request->histories()->pluck('note')->filter()->implode(' | '));
 
         // Satu pesan WhatsApp merangkum semua perubahan, lalu file dokumen yang dirilis dikirim sebagai dokumen
         // (selain pesan saat pengajuan dibuat).
@@ -189,12 +297,12 @@ class DocumentRequestTest extends TestCase
         $this->actingAs($leader)->patch(route('od-report.documents.status', $second), ['od_document_status_id' => $cancel->id]);
         $this->get(route('document-request.track', ['kode' => $request->code]))->assertSee('Dibatalkan');
 
-        // Status selesai di Approval Dokumen = tahap Release.
+        // Status selesai di Approval Dokumen = status Selesai.
         $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
         $this->actingAs($leader)->patch(route('od-report.documents.status', $second), [
             'od_document_status_id' => $done->id, 'file' => UploadedFile::fake()->create('ik-retur.pdf', 100, 'application/pdf'),
         ]);
-        $this->assertSame('Release', $second->fresh()->stage);
+        $this->assertSame('Selesai', $second->fresh()->stage);
         $this->assertTrue($request->fresh()->load('processes.status')->isFinished());
 
         // Dokumen dari permintaan tidak bisa dihapus dari Approval Dokumen.
@@ -221,5 +329,33 @@ class DocumentRequestTest extends TestCase
 
         $this->actingAs($staff)->delete(route('od-report.requests.destroy', $request))->assertRedirect();
         $this->assertNotSoftDeleted($request);
+    }
+
+    public function test_document_request_pages_match_video_gallery_container_width_for_guests_and_signed_in_users(): void
+    {
+        $urls = [
+            route('document-request.create'),
+            route('document-request.track'),
+            route('document-request.example'),
+        ];
+
+        foreach ($urls as $url) {
+            $guestHtml = $this->get($url)->assertOk()->getContent();
+            $this->assertStringNotContainsString('max-width: 860px', $guestHtml);
+            $this->assertMatchesRegularExpression('/<section class="content-header">\s*<div class="\s*container\s*">/', $guestHtml);
+            $this->assertMatchesRegularExpression('/<section class="content">\s*<div class="\s*container\s*">/', $guestHtml);
+        }
+
+        $user = User::factory()->staff()->create();
+
+        foreach ($urls as $url) {
+            $authHtml = $this->actingAs($user)->get($url)->assertOk()->getContent();
+            $this->assertStringNotContainsString('max-width: 860px', $authHtml);
+            $this->assertMatchesRegularExpression('/<section class="content-header">\s*<div class="\s*container-fluid\s*">/', $authHtml);
+            $this->assertMatchesRegularExpression('/<section class="content">\s*<div class="\s*container-fluid\s*">/', $authHtml);
+        }
+
+        $css = (string) file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('.setup-wizard:not(#requestForm)', $css);
     }
 }

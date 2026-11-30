@@ -1,16 +1,19 @@
 @auth
 <aside class="main-sidebar sidebar-light-primary">
-    <a href="/dashboard" class="brand-link">
+    <a href="{{ auth()->user()->homeUrl() }}" class="brand-link">
         <img src="{{ asset('images/logo.svg') }}" alt="" class="brand-logo">
         <span class="brand-text">Modul</span>
     </a>
+    <button type="button" class="sidebar-close d-lg-none" data-widget="pushmenu" data-auto-collapse-size="0" aria-label="Tutup menu">
+        <i class="fas fa-times" aria-hidden="true"></i>
+    </button>
 
     <div class="sidebar">
         <nav>
             <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="false">
                 <li class="nav-header">Menu</li>
 
-                @can('view-dashboard')
+                @can('open-dashboard')
                 <li class="nav-item">
                     <a href="/dashboard" class="nav-link {{ ($active ?? '') === 'dashboard' ? 'active' : '' }}">
                         <i class="nav-icon fas fa-th-large"></i>
@@ -87,7 +90,7 @@
                 @endcanany
 
                 @canany(['manage-learning-modules', 'view-learning-modules'])
-                <li class="nav-item {{ (request()->is('learning-module*') || request()->is('modul-saya*')) ? 'menu-open' : '' }}">
+                <li class="nav-item {{ (($active ?? '') === 'learning-module' || request()->is('learning-module*') || request()->is('modul-saya*')) ? 'menu-open' : '' }}">
                     <a href="#" class="nav-link">
                         <i class="nav-icon fas fa-graduation-cap"></i>
                         <p>
@@ -149,6 +152,12 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a href="{{ route('document-builder.index') }}" class="nav-link {{ ($active ?? '') === 'document-builder' ? 'active' : '' }}">
+                        <i class="nav-icon fas fa-magic"></i>
+                        <p>Dokumen Builder</p>
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a href="{{ route('od-report.documents.index') }}" class="nav-link {{ ($active ?? '') === 'od-documents' ? 'active' : '' }}">
                         <i class="nav-icon fas fa-file-signature"></i>
                         <p>Approval Dokumen</p>
@@ -159,7 +168,6 @@
                 @can('access-od-report')
                 <li class="nav-header">Report</li>
                 @foreach ([
-                    ['od-report.dashboard', 'od-dashboard', 'fas fa-chart-pie', 'Dashboard OD'],
                     ['od-report.daily.index', 'od-daily', 'fas fa-edit', 'Daily Report'],
                     ['od-report.weekly', 'od-weekly', 'fas fa-calendar-week', 'Weekly Report'],
                     ['od-report.monthly', 'od-monthly', 'fas fa-calendar-alt', 'Monthly Report'],
@@ -175,7 +183,7 @@
                 <li class="nav-item">
                     <a href="{{ route('od-report.settings.index') }}" class="nav-link {{ ($active ?? '') === 'od-settings' ? 'active' : '' }}">
                         <i class="nav-icon fas fa-cog"></i>
-                        <p>Pengaturan OD</p>
+                        <p>Pengaturan</p>
                     </a>
                 </li>
                 @endcan
@@ -241,8 +249,26 @@
                 @endcan
                 @endcanany
 
-                @canany(['viewHorizon', 'viewLogViewer'])
+                @canany(['viewHorizon', 'viewLogViewer', 'manage-ai-settings', 'manage-helpdesk-settings'])
                 <li class="nav-header">Sistem</li>
+
+                @can('manage-ai-settings')
+                <li class="nav-item">
+                    <a href="{{ route('ai-settings.index') }}" class="nav-link {{ ($active ?? '') === 'ai-settings' ? 'active' : '' }}">
+                        <i class="nav-icon fas fa-robot"></i>
+                        <p>Pengaturan AI</p>
+                    </a>
+                </li>
+                @endcan
+
+                @can('manage-helpdesk-settings')
+                <li class="nav-item">
+                    <a href="{{ route('helpdesk-settings.index') }}" class="nav-link {{ ($active ?? '') === 'helpdesk-settings' ? 'active' : '' }}">
+                        <i class="nav-icon fas fa-plug"></i>
+                        <p>Pengaturan Helpdesk</p>
+                    </a>
+                </li>
+                @endcan
 
                 @can('viewHorizon')
                 <li class="nav-item">

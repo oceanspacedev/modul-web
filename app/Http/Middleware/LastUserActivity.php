@@ -21,7 +21,10 @@ class LastUserActivity
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $user = Auth::user();
+        $impersonate = app('impersonate');
+
+        // Saat impersonate yang beraksi adalah adminnya, jadi aktivitas dicatat untuk akun asal, bukan karyawannya.
+        $user = $impersonate->isImpersonating() ? User::find($impersonate->getImpersonatorId()) : Auth::user();
 
         if ($user instanceof User
             && ($user->last_seen === null || $user->last_seen->lte(now()->subSeconds(self::WRITE_EVERY_SECONDS)))) {
