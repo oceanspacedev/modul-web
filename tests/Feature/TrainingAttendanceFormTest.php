@@ -143,6 +143,16 @@ class TrainingAttendanceFormTest extends TestCase
             ->assertSee('value="Complete Selular Toko 21"', false);
         $this->assertSame(21, substr_count($page->getContent(), 'name="answers['.$field->id.']"'));
 
+        // Jawaban yang ditolak tidak ditampilkan sebagai "Dipilih" saat form dirender ulang.
+        $rejected = $this->from($this->portal())->followingRedirects()
+            ->post($this->portal('/attendance'), ['status' => 'hadir', 'answers' => [$field->id => 'Toko Palsu']])->getContent();
+        $this->assertStringNotContainsString('Toko Palsu', $rejected);
+        $this->assertMatchesRegularExpression('/data-choice-search-selected\s+hidden/', $rejected);
+        $this->assertNotSame('hadir', $this->participant->fresh()->attendance_status);
+
+        // Form yang dibangun ulang saat presensi dibuka live juga punya kotak info foto yang bisa disembunyikan.
+        $this->assertStringContainsString('id="proofInfoBox"', $page->getContent());
+
         $this->post($this->portal('/attendance'), ['status' => 'hadir', 'answers' => [$field->id => $stores[20]]])->assertSessionHasNoErrors();
         $this->assertSame([(string) $field->id => $stores[20]], $this->participant->fresh()->attendance_answers);
     }

@@ -35,8 +35,10 @@
             @endforeach
             <p class="choice-search-empty text-muted small mb-0" data-choice-search-empty hidden>Tidak ada pilihan yang cocok.</p>
         </div>
-        <p class="choice-search-selected small mb-0" data-choice-search-selected @if(! filled($old)) hidden @endif>
-            Dipilih: <strong data-choice-search-value>{{ $old }}</strong>
+        {{-- "Dipilih" hanya untuk nilai lama yang memang salah satu pilihan (nilai yang ditolak tidak ikut tampil). --}}
+        @php $oldIsOption = filled($old) && in_array($old, array_map('strval', $question->options), true); @endphp
+        <p class="choice-search-selected small mb-0" data-choice-search-selected @unless($oldIsOption) hidden @endunless>
+            Dipilih: <strong data-choice-search-value>{{ $oldIsOption ? $old : '' }}</strong>
         </p>
     </div>
     @once
