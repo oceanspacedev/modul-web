@@ -62,6 +62,7 @@
                                     @endforelse
                                 </td>
                                 <td class="text-right text-nowrap">
+                                    <a href="{{ route('document-category.request-form.edit', $category) }}" class="btn btn-default btn-xs" title="Atur kolom yang diisi pemohon"><i class="fas fa-list-alt"></i> Form</a>
                                     <a href="{{ route('document-category.edit', $category) }}" class="btn btn-default btn-xs">Ubah</a>
                                     <form action="{{ route('document-category.destroy', $category) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus kategori '.$category->code.'?'))">
                                         @csrf

@@ -8,11 +8,12 @@ use App\Models\DocumentRequest;
 use App\Models\DocumentRequestComment;
 use App\Models\DocumentRequestHistory;
 use App\Models\OdDocument;
-use App\Models\OdDocumentAttachment;
 use App\Models\OdDocumentStatus;
 use App\Models\User;
 use App\Notifications\DocumentRequestSubmitted;
 use App\Notifications\DocumentRequestUpdated;
+use App\Support\DocumentRequestForm;
+use App\Support\WhatsAppNumber;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Illuminate\Support\Str;
 
 /**
  * Membuat dan memproses Permintaan Dokumen. Setiap item menjadi OdDocument dengan jenis dan PIC bawaan dari Kategori
- * Dokumen yang dipilih pemohon, berstatus awal Pengajuan diterima, beserta lampiran atau template terisinya.
+ * Dokumen yang dipilih pemohon, berstatus awal Pengajuan diterima, beserta isian dan file dari Form Pengajuan kategori.
  */
 class DocumentRequestService
 {
@@ -40,15 +41,19 @@ class DocumentRequestService
         try {
             $category = DocumentCategory::findOrFail($data['kategori']);
             $firstStage = OdDocument::STAGE_RECEIVED;
-            $template = $category->hasTemplate();
 
-            $request = DB::transaction(function () use ($data, $user, $key, $category, $firstStage, $template) {
+            $request = DB::transaction(function () use ($data, $user, $key, $category, $firstStage) {
                 $observation = $category->needs_observation
                     ? collect($data)->only(['obs_tanggal_1', 'obs_tanggal_2', 'obs_catatan'])->all()
                     : ['obs_tanggal_1' => null, 'obs_tanggal_2' => null, 'obs_catatan' => null];
 
+                // Jabatan dan atasan tidak lagi ditanyakan di form: diambil dari data karyawan (approval line) yang cocok.
+                $employee = $this->employee($user, $data);
+
                 $request = DocumentRequest::create([
-                    ...collect($data)->only(['nama', 'divisi', 'departemen', 'jabatan', 'atasan', 'whatsapp', 'email', 'badan_usaha'])->all(),
+                    ...collect($data)->only(['nama', 'divisi', 'departemen', 'whatsapp', 'email', 'badan_usaha'])->all(),
+                    'jabatan' => self::jabatanOf($employee),
+                    'atasan' => $employee?->approval?->nama_lengkap,
                     ...$observation,
                     'code' => DocumentRequest::generateCode($category->ticketPrefix()),
                     'document_category_id' => $category->getKey(),
@@ -71,17 +76,15 @@ class DocumentRequestService
                         'pic_user_id' => $pic?->getKey(),
                         'submitted_at' => today(),
                         'month' => today()->format('Y-m'),
-                        'tujuan' => $template ? null : $process['tujuan'],
-                        'jenis_pengajuan' => $template ? $process['jenis_pengajuan'] : null,
+                        // Uraian, sistem/alat, keterangan, dan kolom tambahan sesuai Form Pengajuan kategori.
+                        ...DocumentRequestForm::columns($category, $process),
                         'prioritas' => $process['prioritas'],
-                        'sistem' => $category->asksSistem() ? ($process['sistem'] ?? null) : null,
                         'stage' => $firstStage,
                         'sort' => $index + 1,
                     ]);
 
-                    $files = $template ? array_filter([$process['template'] ?? null]) : ($process['lampiran'] ?? []);
-                    foreach ($files as $file) {
-                        $this->documents->addAttachment($document, $file, $template ? OdDocumentAttachment::KIND_TEMPLATE : OdDocumentAttachment::KIND_LAMPIRAN);
+                    foreach (DocumentRequestForm::files($category, $process) as ['field' => $field, 'file' => $file]) {
+                        $this->documents->addAttachment($document, $file, $field->attachmentKind(), $field->key, $field->label);
                     }
                 }
 
@@ -189,6 +192,53 @@ class DocumentRequestService
         SendHelpdeskWebhook::forRequest($request);
 
         return $comment;
+    }
+
+    /**
+     * Karyawan pemohon: akun yang mengirim (login web atau NIK dari helpdesk), atau karyawan dengan email atau nomor
+     * WhatsApp yang sama.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function employee(?User $user, array $data): ?User
+    {
+        if ($user) {
+            return $user->loadMissing(['roles', 'approval']);
+        }
+
+        $email = mb_strtolower(trim((string) ($data['email'] ?? '')));
+        $phone = WhatsAppNumber::normalize((string) ($data['whatsapp'] ?? ''));
+        $phones = $phone === '' ? [] : array_values(array_unique([$phone, '+'.$phone, '0'.substr($phone, 2), (string) ($data['whatsapp'] ?? '')]));
+
+        if ($email === '' && $phones === []) {
+            return null;
+        }
+
+        if ($email !== '' && ($byEmail = User::query()->with(['roles', 'approval'])->whereRaw('lower(email) = ?', [$email])->orderBy('id')->first())) {
+            return $byEmail;
+        }
+
+        // Nomor yang sama dipakai lebih dari satu karyawan: jangan menebak.
+        $byPhone = $phones === [] ? collect() : User::query()->with(['roles', 'approval'])->whereIn('no_hp', $phones)->orderBy('id')->limit(2)->get();
+
+        return $byPhone->count() === 1 ? $byPhone->first() : null;
+    }
+
+    /**
+     * Jabatan karyawan dalam istilah form Permintaan Dokumen (DocumentRequest::JABATAN), mis. role "TEAM LEADER" menjadi
+     * "Leader"; nama role apa adanya bila tidak ada padanannya.
+     */
+    private static function jabatanOf(?User $employee): ?string
+    {
+        $role = trim((string) $employee?->jabatan?->name);
+        if ($role === '') {
+            return null;
+        }
+
+        $match = collect(DocumentRequest::JABATAN)->first(fn (string $jabatan) => strcasecmp($jabatan, $role) === 0)
+            ?? collect(DocumentRequest::JABATAN)->first(fn (string $jabatan) => preg_match('/\\b'.preg_quote($jabatan, '/').'\\b/i', $role) === 1);
+
+        return mb_substr($match ?? $role, 0, 30);
     }
 
     private function history(DocumentRequest $request, User $by, string $status, string $note, ?OdDocument $process = null): void
