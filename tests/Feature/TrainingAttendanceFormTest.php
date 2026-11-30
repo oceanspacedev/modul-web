@@ -186,7 +186,7 @@ class TrainingAttendanceFormTest extends TestCase
         // Isiannya tampil lagi di portal peserta dan di detail pelatihan.
         $this->get($this->portal())->assertSee('Toko Maju')->assertSee('Siang');
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertSee('Toko Maju')->assertSee('Lihat foto')->assertSee('Kelola Kolom');
+            ->assertSee('Toko Maju')->assertSee('Lihat foto')->assertSee('Kelola kolom (3)');
     }
 
     public function test_not_attending_with_custom_form_only_needs_a_reason(): void

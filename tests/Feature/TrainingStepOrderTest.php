@@ -130,7 +130,7 @@ class TrainingStepOrderTest extends TestCase
 
         $this->saveOrder(['attendance', 'session', 'posttest', 'evaluation', 'pretest'])->assertSessionHas('success');
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertSeeInOrder([$headings[1], 'Bukti Foto', $headings[3], $headings[2], $headings[0], 'class="text-sm font-weight-bold">Urutan Langkah Peserta'], false);
+            ->assertSeeInOrder([$headings[1], 'Form Presensi', $headings[3], $headings[2], $headings[0], 'class="text-sm font-weight-bold">Urutan Langkah Peserta'], false);
     }
 
     public function test_order_must_list_every_step_exactly_once(): void
