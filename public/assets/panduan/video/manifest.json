@@ -1,0 +1,489 @@
+{
+  "masuk": {
+    "id": "masuk",
+    "title": "Masuk dan mengenal menu",
+    "duration": 34,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka alamat aplikasi, isi Username dan Kata sandi"
+      },
+      {
+        "t": 4.7,
+        "label": "Klik Masuk"
+      },
+      {
+        "t": 10.1,
+        "label": "Menu ada di kiri; yang tampil mengikuti hak akses jabatan Anda"
+      },
+      {
+        "t": 14.9,
+        "label": "Klik Pelatihan untuk membuka submenunya"
+      },
+      {
+        "t": 17.7,
+        "label": "Ikon lonceng: hasil import, export, dan proses lain masuk ke sini"
+      },
+      {
+        "t": 22,
+        "label": "Ganti tampilan terang atau gelap"
+      },
+      {
+        "t": 26.8,
+        "label": "Menu nama Anda: Panduan Penggunaan dan tombol Keluar"
+      }
+    ]
+  },
+  "master-data": {
+    "id": "master-data",
+    "title": "Mengisi master data",
+    "duration": 51,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka Pengaturan, Master Data, lalu Area"
+      },
+      {
+        "t": 5.3,
+        "label": "Klik Tambah Area, isi namanya, lalu Simpan"
+      },
+      {
+        "t": 14.5,
+        "label": "Cari data lewat kotak pencarian; hasilnya muncul sendiri"
+      },
+      {
+        "t": 19.6,
+        "label": "Klik Edit untuk mengubah nama"
+      },
+      {
+        "t": 30.1,
+        "label": "Divisi: pilih Area dan Kepala Divisi juga"
+      }
+    ]
+  },
+  "user": {
+    "id": "user",
+    "title": "Menambah dan mengelola user",
+    "duration": 57,
+    "chapters": [
+      {
+        "t": 0.1,
+        "label": "Buka Pengaturan, User, lalu klik Tambah User"
+      },
+      {
+        "t": 4.4,
+        "label": "Isi data karyawan; kolom bertanda * wajib diisi"
+      },
+      {
+        "t": 24.6,
+        "label": "Isi Username dan Password untuk login, lalu Simpan"
+      },
+      {
+        "t": 33.6,
+        "label": "Saring per Divisi atau cari nama, ID, dan No. HP"
+      },
+      {
+        "t": 40.6,
+        "label": "Arsipkan user yang sudah keluar; datanya tetap tersimpan"
+      },
+      {
+        "t": 47.4,
+        "label": "Tab Arsip: klik Aktifkan untuk mengembalikan"
+      }
+    ]
+  },
+  "jabatan": {
+    "id": "jabatan",
+    "title": "Jabatan dan hak akses",
+    "duration": 33,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Jabatan menentukan menu yang bisa dibuka. Klik Tambah Jabatan"
+      },
+      {
+        "t": 7.6,
+        "label": "Centang fitur yang boleh dibuka jabatan ini"
+      },
+      {
+        "t": 12.7,
+        "label": "Klik Simpan"
+      },
+      {
+        "t": 18.2,
+        "label": "Tab Penetapan Jabatan Pengguna: ganti jabatan per orang"
+      }
+    ]
+  },
+  "pelatihan-buat": {
+    "id": "pelatihan-buat",
+    "title": "Membuat pelatihan",
+    "duration": 44,
+    "chapters": [
+      {
+        "t": 0.1,
+        "label": "Buka Pelatihan, Jadwal Pelatihan, lalu klik Tambah Pelatihan"
+      },
+      {
+        "t": 4.3,
+        "label": "Info pelatihan: isi judul, pemateri, tanggal, dan jam"
+      },
+      {
+        "t": 13.3,
+        "label": "Pilih platform. Kosongkan (Tatap muka) bila pelatihan offline"
+      },
+      {
+        "t": 20.3,
+        "label": "Langkah peserta: nyalakan pretest, presensi, evaluasi, posttest sesuai kebutuhan"
+      },
+      {
+        "t": 25.9,
+        "label": "Peserta & materi: saring per divisi lalu Pilih semua, atau cari nama"
+      },
+      {
+        "t": 37.3,
+        "label": "Simpan. Undangan WhatsApp terkirim ke peserta, lalu lanjut membuat soal"
+      }
+    ]
+  },
+  "soal": {
+    "id": "soal",
+    "title": "Membuat soal kuis",
+    "duration": 40,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka detail pelatihan, lalu klik Soal Kuis"
+      },
+      {
+        "t": 6.7,
+        "label": "Tambah Manual: tulis pertanyaan, isi pilihan, pilih kunci jawaban"
+      },
+      {
+        "t": 20.7,
+        "label": "Klik Simpan Soal"
+      },
+      {
+        "t": 25.8,
+        "label": "Banyak soal sekaligus: Import, lalu Import Teks Cepat"
+      },
+      {
+        "t": 30,
+        "label": "Tempel soal sesuai format; klik Isi Contoh untuk melihat formatnya"
+      }
+    ]
+  },
+  "sesi": {
+    "id": "sesi",
+    "title": "Menjalankan sesi pelatihan",
+    "duration": 56,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka detail pelatihan yang sedang berjalan"
+      },
+      {
+        "t": 4.1,
+        "label": "Buka tab Kontrol sesi untuk membuka tiap langkah peserta"
+      },
+      {
+        "t": 6.9,
+        "label": "Buka Presensi: pilih dibuka sekarang dan kapan ditutup"
+      },
+      {
+        "t": 16,
+        "label": "Buka Pretest sebelum materi dimulai"
+      },
+      {
+        "t": 24.7,
+        "label": "Butuh waktu lebih? Klik +5 menit atau Atur waktu"
+      },
+      {
+        "t": 29.8,
+        "label": "Setelah materi: Buka Evaluasi lalu Buka Kuis (posttest)"
+      },
+      {
+        "t": 44.7,
+        "label": "Tab Peserta: pantau kehadiran dan nilai, cari nama peserta"
+      },
+      {
+        "t": 51.2,
+        "label": "Kelola peserta: tambah peserta atau kirim ulang undangan WhatsApp"
+      }
+    ]
+  },
+  "portal-peserta": {
+    "id": "portal-peserta",
+    "title": "Portal peserta pelatihan",
+    "duration": 61,
+    "chapters": [
+      {
+        "t": 0.1,
+        "label": "Buka link pribadi dari WhatsApp. Langkah tampil berurutan"
+      },
+      {
+        "t": 2.4,
+        "label": "Pretest: ketuk Mulai Pretest"
+      },
+      {
+        "t": 6.2,
+        "label": "Pilih jawaban tiap soal, lalu Kirim Jawaban"
+      },
+      {
+        "t": 19.2,
+        "label": "Presensi: ketuk Saya Hadir"
+      },
+      {
+        "t": 24.4,
+        "label": "Form evaluasi: isi penilaian, lalu Kirim"
+      },
+      {
+        "t": 39.6,
+        "label": "Posttest: kerjakan setelah materi selesai"
+      },
+      {
+        "t": 57.9,
+        "label": "Nilai tampil setelah mengirim; essay dinilai pemateri"
+      }
+    ]
+  },
+  "setelah-sesi": {
+    "id": "setelah-sesi",
+    "title": "Setelah sesi: nilai, status, dan rekap",
+    "duration": 55,
+    "chapters": [
+      {
+        "t": 3,
+        "label": "Nilai essay: Aksi pada peserta, lalu Lembar Jawaban"
+      },
+      {
+        "t": 11.9,
+        "label": "Isi Nilai Essay lalu Simpan Nilai"
+      },
+      {
+        "t": 19.8,
+        "label": "Tab Evaluasi: lihat hasil form evaluasi peserta"
+      },
+      {
+        "t": 24.9,
+        "label": "Selesai sesi: ubah status menjadi Selesai"
+      },
+      {
+        "t": 32.5,
+        "label": "Opsi pelatihan, Ekspor rekap. File dikirim ke menu Notifikasi"
+      },
+      {
+        "t": 45.5,
+        "label": "Rekap Nilai: gabungan nilai banyak pelatihan dan modul dalam satu Excel"
+      }
+    ]
+  },
+  "video-materi": {
+    "id": "video-materi",
+    "title": "Menambah video materi",
+    "duration": 47,
+    "chapters": [
+      {
+        "t": 0.1,
+        "label": "Buka Video Materi, lalu klik Tambah Video"
+      },
+      {
+        "t": 7.3,
+        "label": "Upload file video, atau pilih Link Video (YouTube, Google Drive, Vimeo)"
+      },
+      {
+        "t": 12.3,
+        "label": "Cover boleh dikosongkan; dibuat otomatis"
+      },
+      {
+        "t": 15.1,
+        "label": "Mau ada kuis? Nyalakan Pretest dan/atau Posttest"
+      },
+      {
+        "t": 19.4,
+        "label": "Klik Simpan, lalu tambahkan soalnya"
+      },
+      {
+        "t": 41.8,
+        "label": "Kuis aktif setelah ada soal. Video tampil di galeri"
+      }
+    ]
+  },
+  "dokumen": {
+    "id": "dokumen",
+    "title": "Menambah dokumen",
+    "duration": 46,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka Dokumen, lalu klik Tambah Dokumen"
+      },
+      {
+        "t": 4.1,
+        "label": "Pilih file PDF, lalu tipe, jabatan, dan divisi yang boleh membuka"
+      },
+      {
+        "t": 16.2,
+        "label": "Opsional: nyalakan Posttest agar pembaca mengerjakan kuis"
+      },
+      {
+        "t": 38.6,
+        "label": "Kelola lewat Aksi: edit untuk versi baru, riwayat versi, nonaktifkan"
+      }
+    ]
+  },
+  "modul": {
+    "id": "modul",
+    "title": "Membuat modul belajar",
+    "duration": 49,
+    "chapters": [
+      {
+        "t": 0.1,
+        "label": "Buka Modul Belajar, Kelola Modul, lalu Tambah Modul"
+      },
+      {
+        "t": 9.9,
+        "label": "Cari video atau dokumen lalu tambahkan; urutan daftar = urutan belajar"
+      },
+      {
+        "t": 18.2,
+        "label": "Pilih sasaran divisi/jabatan; kosongkan untuk semua"
+      },
+      {
+        "t": 23,
+        "label": "Klik Simpan & Lanjut, lalu buat soalnya"
+      },
+      {
+        "t": 43.6,
+        "label": "Klik Publikasikan Modul agar muncul di Modul Saya peserta"
+      }
+    ]
+  },
+  "modul-saya": {
+    "id": "modul-saya",
+    "title": "Mengerjakan modul belajar (peserta)",
+    "duration": 58,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka Modul Belajar, Modul Saya, lalu pilih modul"
+      },
+      {
+        "t": 3.9,
+        "label": "Kerjakan pretest dulu"
+      },
+      {
+        "t": 15.9,
+        "label": "Pelajari materi berurutan: tonton video sampai selesai"
+      },
+      {
+        "t": 31.7,
+        "label": "Buka dokumen materi; dokumen terbuka di tab baru"
+      },
+      {
+        "t": 41.8,
+        "label": "Semua materi selesai: kerjakan posttest"
+      },
+      {
+        "t": 54.6,
+        "label": "Nilai dan status lulus tampil setelah mengirim"
+      }
+    ]
+  },
+  "permintaan": {
+    "id": "permintaan",
+    "title": "Mengajukan permintaan dokumen",
+    "duration": 28,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Buka Permintaan Dokumen, lalu ajukan permintaan baru"
+      },
+      {
+        "t": 4.2,
+        "label": "Identitas terisi dari akun Anda; lengkapi Departemen"
+      },
+      {
+        "t": 10.5,
+        "label": "Pilih kategori dokumen, lalu isi detailnya"
+      },
+      {
+        "t": 19.9,
+        "label": "Klik Kirim pengajuan. Simpan kodenya untuk melacak status"
+      }
+    ]
+  },
+  "permintaan-masuk": {
+    "id": "permintaan-masuk",
+    "title": "Memproses permintaan masuk dan approval dokumen",
+    "duration": 30,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Permintaan Masuk: semua pengajuan masuk ke sini. Klik kodenya"
+      },
+      {
+        "t": 4.3,
+        "label": "Tentukan PIC dan prioritas tiap dokumen, lalu klik Proses"
+      },
+      {
+        "t": 13.4,
+        "label": "Tulis komentar untuk pemohon bila perlu"
+      },
+      {
+        "t": 21.4,
+        "label": "Approval Dokumen: pantau dan ubah status tiap dokumen"
+      }
+    ]
+  },
+  "builder": {
+    "id": "builder",
+    "title": "Menyusun dokumen dengan Dokumen Builder",
+    "duration": 37,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Dokumen Builder: klik Buat Dokumen, lalu pilih jenisnya"
+      },
+      {
+        "t": 6.5,
+        "label": "Jawab pertanyaan singkat tentang dokumennya"
+      },
+      {
+        "t": 16.9,
+        "label": "Klik Susun dengan AI, atau Isi Manual bila AI belum aktif"
+      },
+      {
+        "t": 22,
+        "label": "Isi atau rapikan tiap bagian di editor, lalu Simpan & Pratinjau"
+      },
+      {
+        "t": 33.4,
+        "label": "Unduh Word atau Cetak / PDF dari halaman pratinjau"
+      }
+    ]
+  },
+  "daily-report": {
+    "id": "daily-report",
+    "title": "Mengisi Daily Report",
+    "duration": 31,
+    "chapters": [
+      {
+        "t": 0,
+        "label": "Daily Report: tulis aktivitas, pilih hasilnya, lalu Tambah"
+      },
+      {
+        "t": 15.7,
+        "label": "Selesai hari ini? Klik Simpan Laporan"
+      },
+      {
+        "t": 20.7,
+        "label": "Buat Teks Laporan untuk dibagikan ke grup"
+      },
+      {
+        "t": 25.6,
+        "label": "Weekly dan Monthly Report terisi otomatis dari laporan harian"
+      }
+    ]
+  }
+}
