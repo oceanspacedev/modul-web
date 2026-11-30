@@ -125,6 +125,10 @@ class DocumentRequestRules
      */
     public static function uploadLimitBytes(): int
     {
+        if (filled($configured = config('od-report.request_upload_limit_mb'))) {
+            return max(1, (int) $configured) * 1048576;
+        }
+
         $post = self::iniBytes((string) ini_get('post_max_size'));
 
         return $post > 0 ? max(1048576, $post - 1048576) : 100 * 1048576;
