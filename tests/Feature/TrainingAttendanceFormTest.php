@@ -133,6 +133,30 @@ class TrainingAttendanceFormTest extends TestCase
         $this->assertSame(0, $this->training->evaluationQuestions()->count());
     }
 
+    public function test_long_choice_list_is_searchable_in_attendance_form(): void
+    {
+        $stores = array_map(fn (int $number) => 'Complete Selular Toko '.$number, range(1, 21));
+        $field = $this->training->attendanceFields()->create(['type' => 'choice', 'question' => 'Asal toko', 'options' => $stores, 'is_required' => true, 'position' => 1]);
+
+        $page = $this->get($this->portal())->assertOk()
+            ->assertSee('Ketik untuk mencari...')
+            ->assertSee('value="Complete Selular Toko 21"', false);
+        $this->assertSame(21, substr_count($page->getContent(), 'name="answers['.$field->id.']"'));
+
+        // Jawaban yang ditolak tidak ditampilkan sebagai "Dipilih" saat form dirender ulang.
+        $rejected = $this->from($this->portal())->followingRedirects()
+            ->post($this->portal('/attendance'), ['status' => 'hadir', 'answers' => [$field->id => 'Toko Palsu']])->getContent();
+        $this->assertStringNotContainsString('Toko Palsu', $rejected);
+        $this->assertMatchesRegularExpression('/data-choice-search-selected\s+hidden/', $rejected);
+        $this->assertNotSame('hadir', $this->participant->fresh()->attendance_status);
+
+        // Form yang dibangun ulang saat presensi dibuka live juga punya kotak info foto yang bisa disembunyikan.
+        $this->assertStringContainsString('id="proofInfoBox"', $page->getContent());
+
+        $this->post($this->portal('/attendance'), ['status' => 'hadir', 'answers' => [$field->id => $stores[20]]])->assertSessionHasNoErrors();
+        $this->assertSame([(string) $field->id => $stores[20]], $this->participant->fresh()->attendance_answers);
+    }
+
     public function test_participant_fills_custom_attendance_form(): void
     {
         $fields = $this->addFields();
@@ -172,7 +196,7 @@ class TrainingAttendanceFormTest extends TestCase
         // Isiannya tampil lagi di portal peserta dan di detail pelatihan.
         $this->get($this->portal())->assertSee('Toko Maju')->assertSee('Siang');
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertSee('Toko Maju')->assertSee('Lihat foto')->assertSee('Kelola Kolom');
+            ->assertSee('Toko Maju')->assertSee('Lihat foto')->assertSee('Kelola kolom (3)');
     }
 
     public function test_not_attending_with_custom_form_only_needs_a_reason(): void

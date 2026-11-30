@@ -805,10 +805,13 @@ class TrainingEvaluationTest extends TestCase
         $this->actingAs($this->admin)->get(route('training.evaluation.index', $this->training))->assertOk()
             ->assertSee('Complete Selular Cabang Nomor 10 · +110 pilihan lain');
 
-        // Peserta memilih lewat dropdown, bukan 120 tombol radio.
+        // Peserta memilih dari daftar bergulir yang bisa dicari; skrip penyaringnya dimuat sekali saja.
         $this->training->update(['is_quiz_active' => true, 'is_evaluation_active' => true]);
-        $form = $this->get(self::PORTAL.'/evaluation')->assertOk()->assertSee('<option value="Complete Selular Cabang Nomor 120"', false);
-        $this->assertSame(9 * 5, substr_count($form->getContent(), 'type="radio"'));
+        $form = $this->get(self::PORTAL.'/evaluation')->assertOk()
+            ->assertSee('data-choice-search-input', false)
+            ->assertSee('value="Complete Selular Cabang Nomor 120"', false);
+        $this->assertSame(9 * 5 + 120, substr_count($form->getContent(), 'type="radio"'));
+        $this->assertSame(1, substr_count($form->getContent(), 'Saring pilihan sesuai kata yang diketik'));
 
         $answers = $this->answers();
         $answers['answers'][$choice->id] = $stores[119];

@@ -164,6 +164,7 @@
             </form>
             @endif
 
+            {{-- Saat "Tidak Hadir" dibuka, isian kehadiran (foto, kolom form) disembunyikan: cukup menulis alasan. --}}
             <div class="collapse mt-3" id="notAttendBox">
                 <form action="/training/portal/{{ $participant->token }}/attendance" method="POST" class="p-3 border rounded bg-light">
                     @csrf
@@ -172,9 +173,14 @@
                         <label class="small font-weight-bold mb-1">Alasan Tidak Hadir:</label>
                         <textarea name="notes" class="form-control" rows="2" placeholder="Tuliskan keterangan..." required></textarea>
                     </div>
-                    <button type="submit" class="btn btn-danger btn-sm px-3">
-                        Simpan Keterangan
-                    </button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-danger btn-sm px-3">
+                            Simpan Keterangan
+                        </button>
+                        <button type="button" class="btn btn-default btn-sm px-3" data-toggle="collapse" data-target="#notAttendBox">
+                            Kembali
+                        </button>
+                    </div>
                 </form>
             </div>
             </div>
