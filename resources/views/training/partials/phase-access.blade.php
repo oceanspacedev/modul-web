@@ -64,7 +64,7 @@
     @if($phaseActive || $phaseOpensAt)
     <div class="d-flex flex-wrap justify-content-end gap-1 w-100" data-phase-open-controls>
         @if($extraControl)
-            <form action="{{ $extraControl['url'] }}" method="POST" class="m-0" @isset($extraControl['confirm']) onsubmit="return confirm(@js($extraControl['confirm']))" @endisset>
+            <form action="{{ $extraControl['url'] }}" method="POST" class="m-0" @isset($extraControl['confirm']) data-confirm="{{ $extraControl['confirm'] }}" @endisset>
                 @csrf
                 <button type="submit" class="btn btn-default btn-xs text-nowrap {{ $extraControl['class'] ?? '' }}">{{ $extraControl['label'] }}</button>
             </form>
@@ -105,7 +105,7 @@
     {{-- Fase tertutup (atau waktunya habis): buka atau jadwalkan lewat dialog waktu. --}}
     <div class="{{ $phaseActive || $phaseOpensAt ? 'd-none' : 'd-flex' }} flex-wrap justify-content-end gap-1 flex-shrink-0" data-phase-closed-controls>
         @if($extraControl)
-            <form action="{{ $extraControl['url'] }}" method="POST" class="m-0" @isset($extraControl['confirm']) onsubmit="return confirm(@js($extraControl['confirm']))" @endisset>
+            <form action="{{ $extraControl['url'] }}" method="POST" class="m-0" @isset($extraControl['confirm']) data-confirm="{{ $extraControl['confirm'] }}" @endisset>
                 @csrf
                 <button type="submit" class="btn btn-default btn-xs text-nowrap {{ $extraControl['class'] ?? '' }}">{{ $extraControl['label'] }}</button>
             </form>

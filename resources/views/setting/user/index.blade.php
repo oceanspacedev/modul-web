@@ -117,24 +117,20 @@
                 @endunless
 
                 <div class="card-body table-responsive p-0{{ $users->isEmpty() ? ' table-empty-wrap' : '' }}">
-                    <table class="table table-hover text-nowrap mb-0">
+                    <table class="table table-hover mb-0">
                         <thead>
                             <tr>
                                 @unless ($archived)
                                     <th style="width: 30px;"><input type="checkbox" id="checkAll"></th>
                                 @endunless
+                                {{-- Data yang berkaitan digabung per kolom (baris kedua kecil) supaya tabel muat di layar laptop. --}}
                                 <th>Nama Lengkap</th>
-                                <th>ID Karyawan</th>
-                                <th>No. HP</th>
-                                <th>Email</th>
-                                <th>Area</th>
-                                <th>Divisi</th>
-                                <th>Posisi</th>
-                                <th>Jabatan</th>
+                                <th>Kontak</th>
+                                <th>Divisi / Area</th>
+                                <th>Jabatan / Posisi</th>
                                 <th>Approval Line</th>
-                                <th>Akses Data</th>
-                                <th>Last Seen</th>
-                                <th style="width: 100px;" class="text-right">Aksi</th>
+                                <th>Terakhir Aktif</th>
+                                <th style="width: 100px;" class="text-right col-sticky-end">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -145,42 +141,45 @@
                                     @endunless
                                     <td>
                                         <strong>{{ $user->nama_lengkap }}</strong>
-                                        <span class="d-block text-muted small">{{ $user->username }}</span>
+                                        <span class="d-block text-muted small">{{ $user->username }}@if ($user->employee_id) · {{ $user->employee_id }}@endif</span>
                                     </td>
-                                    <td>{{ $user->employee_id ?? '-' }}</td>
-                                    <td>{{ $user->no_hp ?? '-' }}</td>
-                                    <td>{{ $user->email ?? '-' }}</td>
-                                    <td>{{ $user->area->name ?? '-' }}</td>
-                                    <td>{{ $user->divisi->name ?? '-' }}</td>
-                                    <td>{{ $user->position->name ?? '-' }}</td>
+                                    <td>
+                                        {{ $user->no_hp ?? '-' }}
+                                        @if ($user->email)
+                                            <span class="d-block text-muted small">{{ $user->email }}</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        {{ $user->divisi->name ?? '-' }}
+                                        <span class="d-block text-muted small">{{ $user->area->name ?? '-' }}</span>
+                                    </td>
                                     <td>
                                         @if ($user->jabatan)
                                             <span class="badge {{ $user->jabatan->name === 'ADMIN' ? 'badge-danger' : 'badge-primary' }}">{{ $user->jabatan->name }}</span>
                                         @else
-                                            <span class="badge badge-secondary">-</span>
+                                            <span class="text-muted">-</span>
+                                        @endif
+                                        @if ($user->position)
+                                            <span class="d-block text-muted small">{{ $user->position->name }}</span>
+                                        @endif
+                                        @if ($user->isAdmin())
+                                            <span class="d-block text-muted small">Akses: {{ $user->data_access === 'selected' ? 'Badan Usaha Tertentu' : 'Semua Badan Usaha' }}</span>
                                         @endif
                                     </td>
                                     <td>{{ $user->approval->nama_lengkap ?? '-' }}</td>
-                                    <td>
-                                        @if ($user->isAdmin())
-                                            {{ $user->data_access === 'selected' ? 'Badan Usaha Tertentu' : 'Semua Badan Usaha' }}
-                                        @else
-                                            <span class="text-muted">-</span>
-                                        @endif
-                                    </td>
-                                    <td>
+                                    <td class="text-nowrap">
                                         @if ($user->last_seen)
                                             <span class="text-sm">{{ $user->last_seen->format('d M Y H:i') }}</span>
                                         @else
                                             <span class="text-muted text-sm">Tidak aktif</span>
                                         @endif
                                     </td>
-                                    <td class="text-right">
+                                    <td class="text-right text-nowrap col-sticky-end">
                                         <div class="d-inline-flex align-items-center gap-1">
                                             @if ($user->trashed())
                                                 @can('restore', $user)
                                                     <form action="{{ route('user.restore', $user) }}" method="POST" class="d-inline m-0"
-                                                        onsubmit="return confirm(@js('Mengaktifkan kembali user '.$user->nama_lengkap.'?'))">
+                                                        data-confirm="{{ 'Mengaktifkan kembali user '.$user->nama_lengkap.'?' }}">
                                                         @csrf
                                                         @method('PATCH')
                                                         <button type="submit" class="btn btn-default btn-xs">Aktifkan</button>
@@ -189,7 +188,7 @@
                                             @else
                                                 @if (! $impersonating && auth()->user()->isNot($user) && auth()->user()->can('impersonate', $user))
                                                     <form action="{{ route('user.impersonate', $user) }}" method="POST" class="d-inline m-0"
-                                                        onsubmit="return confirm(@js('Masuk sebagai '.$user->nama_lengkap.'?'))">
+                                                        data-confirm="{{ 'Masuk sebagai '.$user->nama_lengkap.'?' }}">
                                                         @csrf
                                                         <button type="submit" class="btn btn-default btn-xs" title="Masuk sebagai user ini"><i class="fas fa-user-secret"></i></button>
                                                     </form>
@@ -199,7 +198,7 @@
                                                 @endcan
                                                 @if (auth()->user()->isNot($user) && auth()->user()->can('delete', $user))
                                                     <form action="{{ route('user.destroy', $user) }}" method="POST" class="d-inline m-0"
-                                                        onsubmit="return confirm(@js('Arsipkan user '.$user->nama_lengkap.'?'))">
+                                                        data-confirm="{{ 'Arsipkan user '.$user->nama_lengkap.'?' }}">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button type="submit" class="btn btn-default btn-xs text-danger">Arsipkan</button>
@@ -211,7 +210,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ $archived ? 12 : 13 }}" class="text-wrap table-empty-cell">
+                                    <td colspan="{{ $archived ? 7 : 8 }}" class="text-wrap table-empty-cell">
                                         <div class="table-empty-sticky">
                                             <x-empty-state icon="fa-users" title="Tidak ada data user" text="Coba ubah filter atau tambahkan user baru." />
                                         </div>
@@ -221,10 +220,7 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <span class="text-muted small">Total {{ $users->total() }} user</span>
-                    {{ $users->links('pagination::bootstrap-4') }}
-                </div>
+                <x-list-footer :items="$users" noun="user" />
             </div>
         </div>
     </section>

@@ -68,7 +68,7 @@
 
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <form action="{{ route('helpdesk-settings.issue') }}" method="POST" class="m-0"
-                                @if ($connected) onsubmit="return confirm('Buat kode baru? Kode lama tetap berlaku {{ \App\Support\HelpdeskConnection::GRACE_HOURS }} jam atau sampai kode baru ditempel di helpdesk.')" @endif>
+                                @if ($connected) data-confirm="Buat kode baru? Kode lama tetap berlaku {{ \App\Support\HelpdeskConnection::GRACE_HOURS }} jam atau sampai kode baru ditempel di helpdesk." @endif>
                                 @csrf
                                 <button type="submit" class="btn btn-primary">
                                     <i class="fas fa-key mr-1"></i>{{ $connected ? 'Buat kode koneksi baru' : 'Buat kode koneksi' }}
@@ -77,7 +77,7 @@
 
                             @if ($tokenSource === 'app')
                                 <form action="{{ route('helpdesk-settings.disconnect') }}" method="POST" class="m-0"
-                                    onsubmit="return confirm('Putuskan koneksi helpdesk? Pengajuan baru dari helpdesk akan ditolak sampai kode baru dipakai.')">
+                                    data-confirm="Putuskan koneksi helpdesk? Pengajuan baru dari helpdesk akan ditolak sampai kode baru dipakai.">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-outline-danger">

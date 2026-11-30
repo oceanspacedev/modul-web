@@ -112,9 +112,7 @@
                     </tbody>
                 </table>
             </div>
-            @if ($requests->hasPages())
-                <div class="card-footer d-flex justify-content-end">{{ $requests->links('pagination::bootstrap-4') }}</div>
-            @endif
+            <x-list-footer :items="$requests" noun="permintaan" />
         </div>
     </div>
 </section>

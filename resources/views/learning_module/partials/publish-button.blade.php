@@ -2,7 +2,7 @@
 @unless($module->isOwned())
     @if($module->is_published)
         <form action="{{ route('learning-module.publish', $module) }}" method="POST" class="m-0"
-            onsubmit="return confirm('Tarik publikasi? Modul tidak lagi tampil untuk peserta, tapi nilai yang sudah ada tetap tersimpan.')">
+            data-confirm="Tarik publikasi? Modul tidak lagi tampil untuk peserta, tapi nilai yang sudah ada tetap tersimpan.">
             @csrf
             <button type="submit" class="btn btn-default"><i class="fas fa-eye-slash"></i> Tarik Publikasi</button>
         </form>

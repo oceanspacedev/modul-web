@@ -5,9 +5,7 @@
     <div class="container-fluid">
         <x-page-header title="Tambah Video" subtitle="Upload file atau tempel link video." :breadcrumbs="['Video Materi' => route('video.index'), 'Tambah' => null]">
             <x-slot:actions>
-                <a href="{{ route('video.index') }}" class="btn btn-default">
-                    <i class="fas fa-arrow-left"></i> Kembali ke Galeri
-                </a>
+                <a href="{{ route('video.index') }}" class="btn btn-default"><i class="fas fa-arrow-left"></i> Kembali</a>
             </x-slot:actions>
         </x-page-header>
     </div>
@@ -147,7 +145,7 @@
                                 </div>
 
                                 <button type="submit" id="submitBtn" class="btn btn-primary btn-block">
-                                    <i class="fas fa-save"></i> Simpan Video
+                                    Simpan
                                 </button>
                                 <a href="{{ route('video.index') }}" class="btn btn-default btn-block">Batal</a>
                             </div>

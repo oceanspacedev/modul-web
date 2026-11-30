@@ -30,7 +30,7 @@
                 @endif
                 <a href="{{ route('document-request.track', ['kode' => $r->code]) }}" class="btn btn-default" target="_blank"><i class="fas fa-eye"></i> Tampilan pemohon</a>
                 @if ($isLeader)
-                    <form action="{{ route('od-report.requests.destroy', $r) }}" method="POST" class="m-0" onsubmit="return confirm('Hapus pengajuan {{ $r->code }} beserta prosesnya?')">
+                    <form action="{{ route('od-report.requests.destroy', $r) }}" method="POST" class="m-0" data-confirm="Hapus pengajuan {{ $r->code }} beserta prosesnya?">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-default text-danger"><i class="fas fa-trash"></i> Hapus</button>

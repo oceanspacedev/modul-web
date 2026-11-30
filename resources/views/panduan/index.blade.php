@@ -193,7 +193,7 @@
                     <p>Jabatan menentukan menu yang bisa dibuka. ADMIN punya semua akses; jabatan lain bawaannya hanya bisa melihat (dashboard, video, pelatihan &amp; modul saya, dokumen).</p>
                     <figure class="pg-shot"><img src="/assets/panduan/roles-create.gif" alt="Animasi: membuat jabatan baru" loading="lazy"><figcaption>Membuat jabatan baru dan memilih izinnya.</figcaption></figure>
                     <ul>
-                        <li><b>Jabatan baru:</b> klik <b>Tambah Jabatan</b>, isi nama, centang izin, <b>Simpan Jabatan Baru</b>.</li>
+                        <li><b>Jabatan baru:</b> klik <b>Tambah Jabatan</b>, isi nama, centang izin, <b>Simpan</b>.</li>
                         <li><b>Ubah izin:</b> klik <b>Atur Hak Akses</b> pada jabatan, ubah centang, simpan.</li>
                         <li><b>Ganti jabatan user:</b> tab <b>Penetapan Jabatan Pengguna</b>, pilih jabatan di baris user, klik <b>Simpan</b>.</li>
                         <li><b>Mencari user:</b> tab itu menampilkan 25 user per halaman. Pilih jabatan di filter (termasuk <b>Trainer</b> dan <b>Belum ada jabatan</b>), atau ketik nama, username, ID, No. HP, atau divisi lalu tekan <b>Enter</b>. Pindah halaman lewat nomor halaman di bawah tabel.</li>
@@ -314,14 +314,14 @@
                     <ol>
                         <li>Klik <b>Tambah Video</b>, isi <b>Judul</b>.</li>
                         <li>Pilih <b>Upload File</b> (maks. 2 GB) atau <b>Link Video</b> (YouTube, Google Drive publik, Vimeo).</li>
-                        <li>Klik <b>Simpan Video</b>. Jangan tutup halaman selama upload.</li>
+                        <li>Klik <b>Simpan</b>. Jangan tutup halaman selama upload.</li>
                     </ol>
                     <div class="pg-note">Link Google Drive harus diatur ke <b>"Siapa saja yang memiliki link"</b>. Cover boleh dikosongkan, akan dibuat otomatis.</div>
                     <h3 id="video-kuis">Video dengan pretest &amp; posttest</h3>
                     <figure class="pg-shot"><img src="/assets/panduan/video-kuis-buat.gif" alt="Animasi: membuat video dengan pretest dan posttest" loading="lazy"><figcaption>Menyalakan pretest dan posttest saat menambah video.</figcaption></figure>
                     <ol>
                         <li>Di form video, di kotak <b>Aturan Kuis</b> nyalakan <b>Pretest</b> dan/atau <b>Posttest</b>. Tiap kuis punya pilihan <b>Boleh dikerjakan</b> (1 kali sampai tanpa batas) dan <b>Setelah selesai, peserta melihat</b> (nilai saja, atau nilai dan jawaban). Atur juga KKM dan Mode Kuis.</li>
-                        <li>Klik <b>Simpan Video</b>, lalu tambahkan soal di halaman yang terbuka.</li>
+                        <li>Klik <b>Simpan</b>, lalu tambahkan soal di halaman yang terbuka.</li>
                     </ol>
                     <figure class="pg-shot"><img src="/assets/panduan/kuis-tambah-soal.gif" alt="Animasi: menambah soal sampai kuis aktif" loading="lazy"><figcaption>Setelah soal pertama disimpan, status menjadi <b>Kuis aktif</b>.</figcaption></figure>
                     <p>Peserta wajib login, mengerjakan pretest sebelum menonton, dan posttest setelah video selesai.</p>

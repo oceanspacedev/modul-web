@@ -85,7 +85,7 @@
                 <table class="table table-hover mb-0">
                     <thead>
                         <tr>
-                            <th class="text-center" style="width: 50px;">No</th>
+                            <th style="width: 60px;" class="text-center">No</th>
                             <th>Peserta</th>
                             <th class="text-center">Materi</th>
                             <th class="text-center">Pretest</th>

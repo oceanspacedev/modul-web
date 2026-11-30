@@ -75,7 +75,7 @@
                     <table class="table table-head-fixed text-nowrap">
                         <thead>
                             <tr>
-                                <th style="width: 60px;">No</th>
+                                <th style="width: 60px;" class="text-center">No</th>
                                 <th>Nama Dokumen</th>
                                 <th>Divisi</th>
                                 <th>Jabatan</th>
@@ -88,7 +88,7 @@
                         <tbody>
                             @forelse ($documents as $document)
                                 <tr>
-                                    <td class="text-muted">{{ $loop->iteration }}</td>
+                                    <td class="text-center text-muted">{{ $loop->iteration }}</td>
                                     @php
                                         $quiz = $document->activeQuiz();
                                         $quizSettings = $document->quizModule && ($document->quizModule->has_pretest || $document->quizModule->has_posttest) ? $document->quizModule : null;
@@ -138,7 +138,7 @@
                                                 </a>
                                             @endif
                                             @if ($trashed)
-                                                <form action="{{ route('document.restore', $document) }}" method="POST" class="m-0" onsubmit="return confirm(@js('Pulihkan dokumen '.$document->name.'? Dokumen kembali ke daftar beserta kuis pretest/posttest-nya.'))">
+                                                <form action="{{ route('document.restore', $document) }}" method="POST" class="m-0" data-confirm="{{ 'Pulihkan dokumen '.$document->name.'? Dokumen kembali ke daftar beserta kuis pretest/posttest-nya.' }}">
                                                     @csrf
                                                     @method('PATCH')
                                                     <button type="submit" class="btn btn-default btn-xs" title="Kembalikan dokumen ke daftar">
@@ -168,13 +168,13 @@
                                                             @endif
                                                             <div class="dropdown-divider"></div>
                                                             @if ($document->is_active)
-                                                                <form action="{{ route('document.deactivate', $document) }}" method="POST" class="m-0" onsubmit="return confirm(@js('Apakah anda yakin menonaktifkan dokumen '.$document->name.'?'))">
+                                                                <form action="{{ route('document.deactivate', $document) }}" method="POST" class="m-0" data-confirm="{{ 'Apakah anda yakin menonaktifkan dokumen '.$document->name.'?' }}">
                                                                     @csrf
                                                                     @method('PATCH')
                                                                     <button type="submit" class="dropdown-item">Nonaktifkan Dokumen</button>
                                                                 </form>
                                                             @else
-                                                                <form action="{{ route('document.activate', $document) }}" method="POST" class="m-0" onsubmit="return confirm(@js('Mengaktifkan kembali dokumen '.$document->name.'?'))">
+                                                                <form action="{{ route('document.activate', $document) }}" method="POST" class="m-0" data-confirm="{{ 'Mengaktifkan kembali dokumen '.$document->name.'?' }}">
                                                                     @csrf
                                                                     @method('PATCH')
                                                                     <button type="submit" class="dropdown-item">Aktifkan Dokumen</button>
@@ -182,7 +182,7 @@
                                                             @endif
                                                         @endcan
                                                         @can('delete', $document)
-                                                            <form action="{{ route('document.destroy', $document) }}" method="POST" class="m-0" onsubmit="return confirm(@js('Hapus dokumen '.$document->name.'? Dokumen akan hilang dari daftar beserta kuis pretest/posttest-nya.'))">
+                                                            <form action="{{ route('document.destroy', $document) }}" method="POST" class="m-0" data-confirm="{{ 'Hapus dokumen '.$document->name.'? Dokumen akan hilang dari daftar beserta kuis pretest/posttest-nya.' }}">
                                                                 @csrf
                                                                 @method('DELETE')
                                                                 <button type="submit" class="dropdown-item text-danger">Hapus Dokumen</button>
@@ -208,6 +208,7 @@
                         </tbody>
                     </table>
                 </div>
+                <x-list-footer :items="$documents" :noun="$trashed ? 'dokumen terhapus' : 'dokumen'" />
             </div>
         </div>
     </section>

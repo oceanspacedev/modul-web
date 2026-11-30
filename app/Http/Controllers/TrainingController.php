@@ -95,7 +95,7 @@ class TrainingController extends Controller
         $documents = Document::with('dokumentype')->orderBy('name')->get();
 
         return view('training.create', [
-            'title' => 'Buat Jadwal Pelatihan',
+            'title' => 'Tambah Pelatihan',
             'active' => 'training',
             'users' => $this->pickerUsers(),
             'divisis' => $divisis,

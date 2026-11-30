@@ -13,7 +13,7 @@
 
     <section class="content">
         <div class="container-fluid">
-            <x-flash />
+            <x-flash :with-errors="false" />
 
             <div class="row">
                 <div class="col-lg-6">
@@ -23,9 +23,12 @@
                             @method('PUT')
                             <div class="card-body">
                                 <div class="form-group mb-0">
-                                    <label for="name">Nama Tipe Dokumen</label>
-                                    <input type="text" class="form-control" id="name" name="name"
-                                        value="{{ $dokumentype->name }}" required>
+                                    <label for="name">Nama Tipe Dokumen <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control @error('name') is-invalid @enderror" id="name" name="name"
+                                        value="{{ old('name', $dokumentype->name) }}" maxlength="255" required>
+                                    @error('name')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
                             </div>
                             <div class="card-footer d-flex justify-content-end flex-wrap gap-2">

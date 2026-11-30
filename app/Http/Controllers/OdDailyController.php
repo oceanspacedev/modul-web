@@ -75,7 +75,7 @@ class OdDailyController extends Controller
         $activity->load('user');
 
         return view('od-report.daily.edit', [
-            'title' => 'Ubah Aktivitas',
+            'title' => 'Edit Aktivitas',
             'active' => 'od-daily',
             'activity' => $activity,
             'documents' => $this->documentOptions($request->user(), $activity->od_document_id),

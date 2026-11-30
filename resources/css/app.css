@@ -3469,6 +3469,18 @@ select.form-control-sm + .select2-container--default .select2-selection--single 
     background-color: var(--gray-50) !important;
 }
 
+/* Kolom aksi tetap terlihat di ujung kanan saat tabel lebar digeser ke samping. */
+.table .col-sticky-end {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    border-left: 1px solid var(--ring);
+}
+
+.table thead .col-sticky-end {
+    z-index: 2;
+}
+
 .table tbody td strong,
 .table tbody td .font-weight-bold {
     font-weight: 500 !important;

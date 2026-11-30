@@ -53,7 +53,7 @@ class DocumentCategoryController extends Controller
         $category->load('stages');
 
         return view('document-category.edit', [
-            'title' => 'Ubah Kategori Dokumen',
+            'title' => 'Edit Kategori Dokumen',
             'active' => 'document-category',
             'category' => $category,
             'inUse' => $category->isInUse(),

@@ -54,7 +54,7 @@
                                     Ambil Soal
                                 </a>
                             @endif
-                            <form action="{{ route('training.detach-document', [$training, $doc]) }}" method="POST" class="m-0" onsubmit="return confirm(@js('Lepas dokumen '.$doc->name.' dari pelatihan ini?'))">
+                            <form action="{{ route('training.detach-document', [$training, $doc]) }}" method="POST" class="m-0" data-confirm="{{ 'Lepas dokumen '.$doc->name.' dari pelatihan ini?' }}">
                                 @csrf
                                 <button type="submit" class="btn btn-sm btn-default text-danger" aria-label="Lepas {{ $doc->name }}">Lepas</button>
                             </form>

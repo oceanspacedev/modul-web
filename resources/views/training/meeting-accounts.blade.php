@@ -109,7 +109,7 @@
                                 @if($account->trainings_exists)
                                     <p class="mt-3 mb-0 text-muted small">Akun masih dipakai pada pelatihan.</p>
                                 @else
-                                    <form method="POST" action="{{ route('training.meeting-accounts.destroy', $account) }}" class="mt-3" onsubmit="return confirm('Hapus akun ini?')">
+                                    <form method="POST" action="{{ route('training.meeting-accounts.destroy', $account) }}" class="mt-3" data-confirm="Hapus akun ini?">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-outline-danger btn-sm">Hapus akun</button>
