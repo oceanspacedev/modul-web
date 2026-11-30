@@ -277,12 +277,27 @@
                                 <textarea name="notes" class="form-control" rows="2"
                                           placeholder="Tuliskan keterangan..." required></textarea>
                             </div>
-                            <button type="submit" class="btn btn-danger btn-sm px-3">
-                                Simpan Keterangan
-                            </button>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" class="btn btn-danger btn-sm px-3">
+                                    Simpan Keterangan
+                                </button>
+                                <button type="button" class="btn btn-default btn-sm px-3"
+                                        data-toggle="collapse" data-target="#notAttendBox">
+                                    Kembali
+                                </button>
+                            </div>
                         </form>
                     </div>`;
             }
+
+            // "Tidak Hadir": sembunyikan isian kehadiran (foto bukti, kolom form presensi) selama kotak alasan terbuka,
+            // supaya peserta yang tidak hadir tidak merasa harus mengisinya. "Kembali" menampilkannya lagi.
+            $(document).on('show.bs.collapse', '#notAttendBox', function () {
+                $('#attendanceForm, #proofInfoBox').addClass('attendance-hidden');
+            });
+            $(document).on('hidden.bs.collapse', '#notAttendBox', function () {
+                $('#attendanceForm, #proofInfoBox').removeClass('attendance-hidden');
+            });
 
             // Teks presensi yang terkunci: belum dibuka, terjadwal, atau waktunya habis (diisi setAttendanceLocked()).
             const ATTENDANCE_LOCKED = @json($attendanceLockedText);

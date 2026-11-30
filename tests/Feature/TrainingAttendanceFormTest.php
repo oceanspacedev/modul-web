@@ -133,6 +133,20 @@ class TrainingAttendanceFormTest extends TestCase
         $this->assertSame(0, $this->training->evaluationQuestions()->count());
     }
 
+    public function test_long_choice_list_is_searchable_in_attendance_form(): void
+    {
+        $stores = array_map(fn (int $number) => 'Complete Selular Toko '.$number, range(1, 21));
+        $field = $this->training->attendanceFields()->create(['type' => 'choice', 'question' => 'Asal toko', 'options' => $stores, 'is_required' => true, 'position' => 1]);
+
+        $page = $this->get($this->portal())->assertOk()
+            ->assertSee('Ketik untuk mencari...')
+            ->assertSee('value="Complete Selular Toko 21"', false);
+        $this->assertSame(21, substr_count($page->getContent(), 'name="answers['.$field->id.']"'));
+
+        $this->post($this->portal('/attendance'), ['status' => 'hadir', 'answers' => [$field->id => $stores[20]]])->assertSessionHasNoErrors();
+        $this->assertSame([(string) $field->id => $stores[20]], $this->participant->fresh()->attendance_answers);
+    }
+
     public function test_participant_fills_custom_attendance_form(): void
     {
         $fields = $this->addFields();

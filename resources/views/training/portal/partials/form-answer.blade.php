@@ -20,13 +20,72 @@
         </div>
     @endif
 @elseif($question->type === \App\Models\TrainingEvaluationQuestion::TYPE_CHOICE && $question->hasLongOptionList())
-    {{-- Daftar panjang (mis. nama toko) dipilih lewat dropdown supaya form tidak memanjang. --}}
-    <select name="{{ $field }}" class="form-control" aria-label="{{ $question->question }}" @required($question->is_required)>
-        <option value="">Pilih jawaban...</option>
-        @foreach($question->options as $option)
-            <option value="{{ $option }}" @selected($old === (string) $option)>{{ $option }}</option>
-        @endforeach
-    </select>
+    {{-- Daftar panjang (mis. nama toko): pilihan biasa dalam kotak bergulir yang bisa dicari, supaya form tidak memanjang
+         dan peserta cepat menemukan pilihannya. Tanpa JavaScript tetap bisa dipilih dengan menggulir. --}}
+    <div class="choice-search" data-choice-search>
+        <input type="search" class="form-control choice-search-input" placeholder="Ketik untuk mencari..."
+            aria-label="Cari pilihan: {{ $question->question }}" autocomplete="off" data-choice-search-input>
+        <div class="choice-search-list" role="radiogroup" aria-label="{{ $question->question }}">
+            @foreach($question->options as $option)
+                <label class="option-label" data-choice-search-option>
+                    <input type="radio" name="{{ $field }}" value="{{ $option }}" @required($question->is_required)
+                        @checked($old === (string) $option)>
+                    <div class="min-w-0 text-break">{{ $option }}</div>
+                </label>
+            @endforeach
+            <p class="choice-search-empty text-muted small mb-0" data-choice-search-empty hidden>Tidak ada pilihan yang cocok.</p>
+        </div>
+        <p class="choice-search-selected small mb-0" data-choice-search-selected @if(! filled($old)) hidden @endif>
+            Dipilih: <strong data-choice-search-value>{{ $old }}</strong>
+        </p>
+    </div>
+    @once
+        <script>
+            // Saring pilihan sesuai kata yang diketik (semua kata harus ada, tanpa peduli huruf besar/kecil).
+            (function () {
+                function normalize(text) {
+                    return (text || '').toLocaleLowerCase('id').replace(/\s+/g, ' ').trim();
+                }
+
+                function filter(box, query) {
+                    var words = normalize(query).split(' ').filter(Boolean);
+                    var shown = 0;
+                    box.querySelectorAll('[data-choice-search-option]').forEach(function (option) {
+                        var text = normalize(option.textContent);
+                        var match = words.every(function (word) { return text.indexOf(word) !== -1; });
+                        option.hidden = !match;
+                        if (match) shown++;
+                    });
+                    box.querySelector('[data-choice-search-empty]').hidden = shown > 0;
+                }
+
+                document.addEventListener('input', function (event) {
+                    if (!event.target.matches('[data-choice-search-input]')) return;
+                    filter(event.target.closest('[data-choice-search]'), event.target.value);
+                });
+
+                // Enter di kotak cari jangan mengirim form.
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' && event.target.matches('[data-choice-search-input]')) event.preventDefault();
+                });
+
+                document.addEventListener('change', function (event) {
+                    var box = event.target.closest('[data-choice-search]');
+                    if (!box || event.target.type !== 'radio') return;
+                    box.querySelector('[data-choice-search-value]').textContent = event.target.value;
+                    box.querySelector('[data-choice-search-selected]').hidden = false;
+                });
+
+                // Pilihan wajib yang belum diisi: kosongkan pencarian supaya browser bisa menunjuk ke daftarnya.
+                document.addEventListener('invalid', function (event) {
+                    var box = event.target.closest && event.target.closest('[data-choice-search]');
+                    if (!box) return;
+                    var input = box.querySelector('[data-choice-search-input]');
+                    if (input.value) { input.value = ''; filter(box, ''); }
+                }, true);
+            })();
+        </script>
+    @endonce
 @elseif($question->type === \App\Models\TrainingEvaluationQuestion::TYPE_CHOICE)
     @foreach($question->options ?? [] as $option)
         <label class="option-label">
