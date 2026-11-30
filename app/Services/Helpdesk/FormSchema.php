@@ -139,8 +139,8 @@ class FormSchema
             ]),
             DocumentRequestField::TYPE_DATE => self::field($field->key, 'date', $field->label, $field->required, $extra),
             DocumentRequestField::TYPE_FILE => self::field($field->key, $field->multipleFiles() ? 'files' : 'file', $field->label, $field->required, [
+                // Helpdesk sudah menulis format, ukuran, dan jumlah file dari rules; keterangan cukup isian OD Leader.
                 ...$extra,
-                'help' => trim(($field->help ? $field->help.' ' : '').$field->fileTypesLabel().', maks. '.$field->maxMb().' MB per file.'),
                 'rules' => array_filter([
                     'accept' => $field->fileExtensions(),
                     'max_kb' => $field->maxMb() * 1024,
