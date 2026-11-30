@@ -211,7 +211,8 @@ class DocumentRequestTest extends TestCase
         $this->actingAs($user)->post(route('document-request.store'), $this->payload(['nama' => 'SITI KARYAWAN', 'departemen' => 'Finance', 'jabatan' => 'Coordinator']));
         $request = DocumentRequest::where('user_id', $user->id)->sole();
         $this->assertSame('PAK ATASAN', $request->atasan);
-        $this->assertSame($user->jabatan?->name, $request->jabatan);
+        // Role karyawan (STAFF) memakai istilah form Permintaan Dokumen.
+        $this->assertSame('Staff', $request->jabatan);
 
         $this->actingAs($user)->get(route('document-request.create'))->assertOk()
             ->assertSee('<option value="Finance" selected>', false);

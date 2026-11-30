@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\DocumentCategory;
+use App\Models\DocumentDraft;
 use App\Models\DocumentRequest;
 use App\Models\DocumentRequestField;
 use App\Models\OdDocument;
 use App\Models\OdDocumentAttachment;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Helpdesk\FormSchema;
 use App\Support\DocumentRequestForm;
+use App\Support\DocumentRequestRules;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -227,18 +230,144 @@ class DocumentRequestFormTest extends TestCase
     public function test_job_title_and_supervisor_come_from_the_matching_employee(): void
     {
         $boss = User::factory()->staff()->create(['nama_lengkap' => 'PAK ATASAN']);
-        $employee = User::factory()->staff()->create(['email' => 'budi@mediaselular.com', 'approval_id' => $boss->id]);
+        User::factory()->staff()->create(['email' => 'budi@mediaselular.com', 'approval_id' => $boss->id]);
 
         $ik = $this->category('IK');
         $this->post(route('document-request.store'), $this->payload($ik, ['tujuan' => 'Supaya penerimaan barang seragam.']))->assertSessionHasNoErrors();
 
         $request = DocumentRequest::sole();
         $this->assertSame('PAK ATASAN', $request->atasan);
-        $this->assertSame($employee->jabatan?->name, $request->jabatan);
+        // Role karyawan diterjemahkan ke istilah form (STAFF menjadi Staff).
+        $this->assertSame('Staff', $request->jabatan);
 
         // Pemohon yang tidak dikenali: kosong, tanpa error.
         $this->post(route('document-request.store'), $this->payload($ik, ['tujuan' => 'Supaya penerimaan barang seragam.'], [
             'email' => 'tamu@lain.com', 'whatsapp' => '089999999999',
+        ]))->assertSessionHasNoErrors();
+        $this->assertNull(DocumentRequest::latest('id')->first()->atasan);
+    }
+
+    public function test_reserved_and_unknown_keys_are_rejected_and_core_rules_always_win(): void
+    {
+        $sop = $this->category('SOP');
+        $update = fn (array $fields) => $this->actingAs($this->leader)->put(route('document-category.request-form.update', $sop), ['fields' => $fields]);
+
+        foreach (['judul', 'prioritas', 'bebas', 'f_SHORT', 'kategori'] as $key) {
+            $update([['key' => $key, 'type' => 'text', 'label' => 'Coba '.$key]])->assertSessionHasErrors('fields.0.key');
+        }
+        $this->assertSame(0, $sop->requestFields()->count());
+
+        // Data lama yang terlanjur memakai kunci inti diabaikan; judul dan prioritas tetap divalidasi aturan tetap.
+        $sop->requestFields()->create(['key' => 'prioritas', 'type' => 'text', 'label' => 'Prioritas palsu', 'sort' => 1]);
+        $sop->requestFields()->create(['key' => 'tujuan', 'type' => 'textarea', 'label' => 'Uraian', 'required' => true, 'sort' => 2]);
+        $sop->refresh();
+        $this->assertSame(['tujuan'], DocumentRequestForm::fields($sop)->pluck('key')->all());
+        $this->post(route('document-request.store'), $this->payload($sop, ['tujuan' => 'Uraian cukup panjang.', 'prioritas' => 'Sangat penting']))
+            ->assertSessionHasErrors('proses.0.prioritas');
+    }
+
+    public function test_copy_from_a_default_form_and_from_itself(): void
+    {
+        $se = $this->category('SE');
+        $ik = $this->category('IK');
+
+        // Sumber masih memakai kolom bawaan (belum pernah diatur).
+        $this->actingAs($this->leader)->post(route('document-category.request-form.copy', $se), ['source' => $ik->id])->assertSessionHas('success');
+        $this->assertSame(['tujuan', 'sistem', 'lampiran'], $se->requestFields()->pluck('key')->all());
+        $this->assertFalse((bool) $se->requestFields()->where('key', 'lampiran')->value('show_template'));
+
+        // Menyalin dari dirinya sendiri ditolak, form tidak berubah.
+        $this->actingAs($this->leader)->post(route('document-category.request-form.copy', $se), ['source' => $se->id])->assertSessionHasErrors('source');
+        $this->assertSame(3, $se->requestFields()->count());
+
+        // Template: tanpa file dan tanpa hapus ditolak dengan pesan, bukan error.
+        $this->actingAs($this->leader)->post(route('document-category.request-form.template', $se), ['remove' => '0'])->assertSessionHasErrors('template');
+    }
+
+    public function test_choice_values_are_compared_exactly_and_long_options_are_rejected(): void
+    {
+        $sop = $this->category('SOP');
+        $update = fn (array $fields) => $this->actingAs($this->leader)->put(route('document-category.request-form.update', $sop), ['fields' => $fields]);
+
+        $update([['key' => '', 'type' => 'choice', 'label' => 'Lokasi', 'options' => "Gudang\n".str_repeat('x', 201)]])->assertSessionHasErrors('fields');
+        $update([['key' => 'jenis_pengajuan', 'type' => 'choice', 'label' => 'Keterangan', 'options' => "Baru\n".str_repeat('y', 51)]])->assertSessionHasErrors('fields');
+
+        $update([
+            ['key' => 'tujuan', 'type' => 'textarea', 'label' => 'Uraian', 'required' => '1', 'min_length' => 10],
+            ['key' => '', 'type' => 'choice', 'label' => 'PIC Lokasi', 'required' => '1', 'options' => "Folder C:\\\nGudang"],
+            ['key' => '', 'type' => 'date', 'label' => 'Tanggal Mulai'],
+            ['key' => 'jenis_pengajuan', 'type' => 'choice', 'label' => 'Keterangan', 'options' => "Baru\nRevisi besar-besaran sekali"],
+        ])->assertSessionHasNoErrors();
+        [$lokasi, $tanggal] = $sop->requestFields()->whereNotIn('key', ['tujuan', 'jenis_pengajuan'])->orderBy('sort')->pluck('key')->all();
+
+        // Pilihan berakhiran backslash tetap bisa dipilih; pesan memakai label apa adanya dan tanggal yang rapi.
+        $this->post(route('document-request.store'), $this->payload($sop, ['tujuan' => 'Uraian cukup panjang.', $lokasi => 'Pasar', $tanggal => '31-12-2026']))
+            ->assertSessionHasErrors(['proses.0.'.$lokasi => 'Pilihan PIC Lokasi tidak tersedia.', 'proses.0.'.$tanggal => 'Tanggal Mulai harus berupa tanggal yang valid.']);
+        $this->post(route('document-request.store'), $this->payload($sop, [
+            'tujuan' => 'Uraian cukup panjang.', $lokasi => 'Folder C:\\', 'jenis_pengajuan' => 'Revisi besar-besaran sekali',
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame('Revisi besar-besaran sekali', OdDocument::sole()->jenis_pengajuan);
+    }
+
+    public function test_answers_keep_the_form_order_and_files_keep_their_label(): void
+    {
+        $sop = $this->customizeSop();
+        [$pic, $lokasi, $foto] = $sop->requestFields->slice(1, 3)->pluck('key')->all();
+
+        $this->post(route('document-request.store'), $this->payload($sop, [
+            'tujuan' => 'Uraian cukup panjang.', $pic => 'Andi', $lokasi => 'Toko', $foto => [UploadedFile::fake()->image('a.jpg')],
+        ]))->assertSessionHasNoErrors();
+        $document = OdDocument::sole();
+
+        // Disimpan sebagai daftar berurutan (urutan objek JSON diacak MySQL).
+        $this->assertSame([$pic, $lokasi], array_column($document->answers, 'key'));
+        $this->assertSame('Foto proses', $document->attachments()->sole()->field_label);
+
+        // Setelah kolomnya dihapus, file tetap berlabel di Permintaan Masuk dan isian ikut ke konteks AI.
+        $this->actingAs($this->leader)->delete(route('document-category.request-form.reset', $sop));
+        $this->actingAs($this->leader)->get(route('od-report.requests.show', $document->documentRequest))->assertOk()->assertSee('Foto proses');
+        $draft = new DocumentDraft;
+        $draft->setRelation('odDocument', $document->load('documentRequest'));
+        $this->assertSame("PIC yang diobservasi: Andi\nLokasi: Toko", $draft->requestContext()['Isian lain dari pemohon']);
+    }
+
+    public function test_total_upload_size_and_count_per_request_are_limited(): void
+    {
+        $ik = $this->category('IK');
+        $limitMb = DocumentRequestRules::uploadLimitMb();
+        $perFile = 20 * 1024;
+        $count = intdiv($limitMb * 1024, $perFile) + 1;
+        $processes = collect(range(0, intdiv($count - 1, 5)))->map(fn (int $i) => [
+            'judul' => 'Dokumen '.$i, 'prioritas' => 'High', 'tujuan' => 'Uraian cukup panjang.',
+            'lampiran' => array_map(fn ($n) => UploadedFile::fake()->create("f{$i}-{$n}.pdf", $perFile, 'application/pdf'), range(1, min(5, $count - $i * 5))),
+        ])->all();
+
+        $this->post(route('document-request.store'), [...$this->payload($ik, []), 'proses' => $processes])
+            ->assertSessionHasErrors(['proses' => 'Total file dalam satu pengajuan maksimal '.$limitMb.' MB. Kurangi atau perkecil lampiran.']);
+        $this->assertSame(0, DocumentRequest::count());
+
+        // Kiriman di atas batas server kembali ke form dengan pesan, bukan halaman error.
+        $this->withServerVariables(['CONTENT_LENGTH' => (string) (200 * 1048576)])->post(route('document-request.store'), [])
+            ->assertRedirect(route('document-request.create', ['unggahan' => 'terlalu-besar']));
+        $this->withServerVariables([])->get(route('document-request.create', ['unggahan' => 'terlalu-besar']))->assertSee('total file terlalu besar');
+    }
+
+    public function test_job_title_uses_form_terms_and_a_shared_phone_is_not_guessed(): void
+    {
+        $role = Role::firstOrCreate(['name' => 'TEAM LEADER', 'guard_name' => 'web']);
+        $leader = User::factory()->staff()->create(['email' => 'lead@mediaselular.com']);
+        $leader->syncRoles([$role]);
+
+        $ik = $this->category('IK');
+        $this->post(route('document-request.store'), $this->payload($ik, ['tujuan' => 'Uraian cukup panjang.'], ['email' => 'LEAD@mediaselular.com']))->assertSessionHasNoErrors();
+        $this->assertSame('Leader', DocumentRequest::sole()->jabatan);
+
+        // Dua karyawan dengan nomor yang sama: tidak ada yang dipilih.
+        $boss = User::factory()->staff()->create(['nama_lengkap' => 'PAK ATASAN']);
+        User::factory()->staff()->create(['no_hp' => '081277778888', 'approval_id' => $boss->id]);
+        User::factory()->staff()->create(['no_hp' => '6281277778888']);
+        $this->post(route('document-request.store'), $this->payload($ik, ['tujuan' => 'Uraian cukup panjang.'], [
+            'email' => 'tamu@lain.com', 'whatsapp' => '081277778888',
         ]))->assertSessionHasNoErrors();
         $this->assertNull(DocumentRequest::latest('id')->first()->atasan);
     }

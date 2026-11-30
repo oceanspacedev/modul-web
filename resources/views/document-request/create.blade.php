@@ -23,6 +23,13 @@
 <section class="content">
     <div class="@auth container-fluid @else container @endauth">
         <x-flash />
+        @if (request('unggahan') === 'terlalu-besar')
+            {{-- Kiriman melebihi batas server sehingga tidak sampai ke validasi; isian tidak bisa dipulihkan. --}}
+            <div class="alert alert-danger" role="alert">
+                Pengajuan belum terkirim karena total file terlalu besar (maks. {{ App\Support\DocumentRequestRules::uploadLimitMb() }} MB per pengajuan).
+                Kurangi atau perkecil lampiran, lalu isi dan kirim lagi.
+            </div>
+        @endif
 
         <form action="{{ route('document-request.store') }}" method="POST" id="requestForm" class="card setup-wizard" enctype="multipart/form-data" novalidate>
             @csrf
@@ -177,7 +184,7 @@
                             <span class="request-section-icon"><i class="fas fa-file-signature"></i></span>
                             <div>
                                 <h3 class="section-title">Detail dokumen</h3>
-                                <p class="request-section-hint">Satu kartu untuk setiap dokumen.</p>
+                                <p class="request-section-hint">Satu kartu untuk setiap dokumen. Total semua file maks. {{ App\Support\DocumentRequestRules::uploadLimitMb() }} MB dan {{ App\Support\DocumentRequestRules::maxUploadFiles() }} file per pengajuan.</p>
                             </div>
                         </div>
                         <div id="processList">
@@ -186,6 +193,7 @@
                             @endforeach
                         </div>
                         @error('proses')<div class="alert alert-danger">{{ $message }}</div>@enderror
+                        <div class="alert alert-danger" id="uploadTotalError" role="alert" hidden></div>
                         <button type="button" class="btn btn-default btn-block request-add" id="addProcess"><i class="fas fa-plus"></i> Tambah dokumen (maks. {{ App\Models\DocumentRequest::MAX_PROCESSES }})</button>
                     </div>
                 </div>
@@ -345,7 +353,9 @@
             field.classList.toggle('is-invalid', !ok);
             // Input file asli tersembunyi di dalam kotak unggah; tandai kotaknya supaya bingkainya merah.
             field.closest('.file-dropzone')?.classList.toggle('is-invalid', !ok);
-            const box = form.querySelector('[data-feedback="'+field.name+'"]');
+            // Kotak pesan dicari dari wadah field itu sendiri: nama field yang sama ada di kartu kategori lain (tersembunyi).
+            const scope = field.closest('.form-group') || field.closest('[data-category-fields]') || field.closest('[data-process]') || form;
+            const box = scope.querySelector('[data-feedback="'+field.name+'"]') || form.querySelector('[data-feedback="'+field.name+'"]');
             if (!box) { return; }
             box.textContent = ok ? '' : clientMessage(field);
             box.classList.toggle('d-block', !ok);
@@ -415,8 +425,30 @@
             note.focus();
         }));
 
+        // Total file satu pengajuan: kiriman di atas batas server tidak pernah sampai ke validasi (isian hilang),
+        // jadi dicek di sini sebelum dikirim.
+        const uploadLimit = {{ App\Support\DocumentRequestRules::uploadLimitBytes() }};
+        const uploadMaxFiles = {{ App\Support\DocumentRequestRules::maxUploadFiles() }};
+        const uploadError = document.getElementById('uploadTotalError');
+        function uploadsOk() {
+            const files = [...form.querySelectorAll('input[type="file"]')].filter(input => !input.disabled && !input.closest('fieldset:disabled')).flatMap(input => [...input.files]);
+            const total = files.reduce((sum, file) => sum + file.size, 0);
+            let message = '';
+            if (files.length > uploadMaxFiles) { message = 'Maksimal ' + uploadMaxFiles + ' file dalam satu pengajuan (sekarang ' + files.length + '). Kurangi lampiran atau kirim pengajuan terpisah.'; }
+            else if (total > uploadLimit) { message = 'Total file dalam satu pengajuan maksimal ' + Math.floor(uploadLimit / 1048576) + ' MB (sekarang ' + (total / 1048576).toFixed(1) + ' MB). Kurangi atau perkecil lampiran.'; }
+            uploadError.textContent = message;
+            uploadError.hidden = !message;
+            return !message;
+        }
+
         form.addEventListener('submit', event => {
             if (!valid(current)) { event.preventDefault(); return; }
+            if (!uploadsOk()) {
+                event.preventDefault();
+                show(steps.indexOf(uploadError.closest('[data-step]')), false);
+                uploadError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
             document.getElementById('submitRequest').disabled = true;
         });
 

@@ -57,11 +57,18 @@ return Application::configure(basePath: dirname(__DIR__))
         // Kiriman peserta yang melebihi batas ukuran server (foto presensi terlalu besar): kembali ke portal dengan
         // pesan, bukan halaman error 413. Terjadi sebelum sesi dimulai, jadi pesannya dibawa lewat alamat.
         $exceptions->render(function (PostTooLargeException $e, Request $request) {
-            if (! $request->is('training/portal/*') || $request->expectsJson()) {
+            if ($request->expectsJson()) {
                 return null;
             }
+            if ($request->is('training/portal/*')) {
+                return redirect('/training/portal/'.$request->segment(3).'?unggahan=terlalu-besar');
+            }
+            // Form Permintaan Dokumen: total lampiran melebihi batas server.
+            if ($request->routeIs('document-request.store') || $request->is('permintaan-dokumen')) {
+                return redirect()->route('document-request.create', ['unggahan' => 'terlalu-besar']);
+            }
 
-            return redirect('/training/portal/'.$request->segment(3).'?unggahan=terlalu-besar');
+            return null;
         });
 
         // Policy / "can" failures in the browser: go back with a readable message instead of a bare 403 page.

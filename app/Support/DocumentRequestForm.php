@@ -29,7 +29,10 @@ class DocumentRequestForm
     {
         $category->loadMissing('requestFields');
 
-        return $category->requestFields->isNotEmpty() ? $category->requestFields->values() : self::defaults($category);
+        $fields = $category->requestFields->isNotEmpty() ? $category->requestFields : self::defaults($category);
+
+        // Kunci inti (judul, prioritas) tidak pernah menjadi kolom, termasuk dari data lama.
+        return $fields->reject(fn (DocumentRequestField $field) => in_array($field->key, DocumentRequestField::RESERVED_KEYS, true))->values();
     }
 
     public static function isCustomized(DocumentCategory $category): bool
@@ -85,7 +88,13 @@ class DocumentRequestForm
 
             switch ($field->type) {
                 case DocumentRequestField::TYPE_CHOICE:
-                    $rules[$key] = [$presence, 'string', Rule::in((array) $field->options)];
+                    // Dicek apa adanya (Rule::in mengubah pilihan jadi teks sehingga tanda \ di pilihan bisa merusaknya).
+                    $options = array_map('strval', (array) $field->options);
+                    $rules[$key] = [$presence, 'string', function (string $attribute, mixed $value, \Closure $fail) use ($options) {
+                        if (! in_array($value, $options, true)) {
+                            $fail('Pilihan :attribute tidak tersedia.');
+                        }
+                    }];
                     break;
                 case DocumentRequestField::TYPE_DATE:
                     $rules[$key] = [$presence, 'date_format:Y-m-d'];
@@ -113,8 +122,8 @@ class DocumentRequestForm
     public static function attributes(DocumentCategory $category): array
     {
         return self::fields($category)->flatMap(fn (DocumentRequestField $field) => [
-            'proses.*.'.$field->key => mb_strtolower($field->label),
-            'proses.*.'.$field->key.'.*' => mb_strtolower($field->label),
+            'proses.*.'.$field->key => $field->label,
+            'proses.*.'.$field->key.'.*' => $field->label,
         ])->all();
     }
 
@@ -123,13 +132,20 @@ class DocumentRequestForm
      */
     public static function messages(DocumentCategory $category): array
     {
-        return self::fields($category)->filter(fn (DocumentRequestField $field) => $field->isFile())->flatMap(function (DocumentRequestField $field) {
+        return self::fields($category)->flatMap(function (DocumentRequestField $field) {
             $key = 'proses.*.'.$field->key;
+            if ($field->type === DocumentRequestField::TYPE_DATE) {
+                return [$key.'.date_format' => "{$field->label} harus berupa tanggal yang valid."];
+            }
+            if (! $field->isFile()) {
+                return [];
+            }
             $each = $field->multipleFiles() ? $key.'.*' : $key;
 
             return [
                 $each.'.extensions' => "{$field->label} harus berupa {$field->fileTypesLabel()}.",
                 $each.'.max' => "Ukuran {$field->label} maksimal {$field->maxMb()} MB per file.",
+                $each.'.uploaded' => "{$field->label} gagal diunggah. Pastikan ukurannya maksimal {$field->maxMb()} MB.",
                 ...($field->multipleFiles() ? [$key.'.max' => "{$field->label} maksimal {$field->maxFiles()} file per dokumen."] : []),
             ];
         })->all();
@@ -137,7 +153,8 @@ class DocumentRequestForm
 
     /**
      * Isian satu dokumen yang tersimpan di od_documents: kolom bawaan (tujuan, sistem, jenis_pengajuan) dan answers
-     * untuk kolom tambahan (beserta labelnya, supaya tetap terbaca bila kolomnya kelak dihapus).
+     * untuk kolom tambahan. answers berupa daftar berurutan [{key, label, value}] (bukan objek berkunci, yang urutannya
+     * diacak MySQL), lengkap dengan label supaya tetap terbaca bila kolomnya kelak dihapus.
      *
      * @param  array<string, mixed>  $process
      * @return array<string, mixed>
@@ -157,7 +174,7 @@ class DocumentRequestForm
             if (in_array($field->key, DocumentRequestField::COLUMN_KEYS, true)) {
                 $columns[$field->key] = filled($value) ? $value : null;
             } elseif (filled($value)) {
-                $answers[$field->key] = ['label' => $field->label, 'value' => $value];
+                $answers[] = ['key' => $field->key, 'label' => $field->label, 'value' => $value];
             }
         }
 

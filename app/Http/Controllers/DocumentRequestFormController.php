@@ -39,7 +39,13 @@ class DocumentRequestFormController extends Controller
     {
         $validated = $request->validate([
             'fields' => 'required|array|min:1|max:'.DocumentRequestField::MAX_FIELDS,
-            'fields.*.key' => ['nullable', 'string', 'max:40', 'regex:/^[a-z0-9_]+$/'],
+            // Kunci hanya kolom inti, kunci yang sudah ada di kategori ini, atau buatan aplikasi (f_xxxxxxxx); judul dan
+            // prioritas tidak boleh ditimpa.
+            'fields.*.key' => ['nullable', 'string', 'max:40', function (string $attribute, mixed $value, \Closure $fail) use ($category) {
+                if (filled($value) && ! DocumentRequestField::isAllowedKey((string) $value, $category)) {
+                    $fail('Kolom tidak dikenal. Muat ulang halaman lalu coba lagi.');
+                }
+            }],
             'fields.*.type' => ['required', Rule::in(array_keys(DocumentRequestField::TYPES))],
             'fields.*.label' => 'required|string|max:100',
             'fields.*.help' => 'nullable|string|max:300',
@@ -119,15 +125,22 @@ class DocumentRequestFormController extends Controller
     /** Salin kolom dari kategori lain (menimpa pengaturan kategori ini). */
     public function copy(Request $request, DocumentCategory $category): RedirectResponse
     {
-        $source = DocumentCategory::findOrFail($request->validate(['source' => ['required', 'integer', Rule::exists('document_categories', 'id')]])['source']);
+        $source = DocumentCategory::findOrFail($request->validate([
+            'source' => ['required', 'integer', Rule::exists('document_categories', 'id'), Rule::notIn([$category->getKey()])],
+        ], ['source.not_in' => 'Pilih kategori lain sebagai sumber.'], ['source' => 'kategori sumber'])['source']);
 
-        DB::transaction(function () use ($category, $source) {
+        // Ambil kolom sumber lebih dulu (bisa kolom bawaan yang belum tersimpan), baru ganti kolom kategori ini.
+        $fields = DocumentRequestForm::fields($source)->values();
+
+        DB::transaction(function () use ($category, $fields) {
             $category->requestFields()->delete();
-            foreach (DocumentRequestForm::fields($source) as $field) {
-                $category->requestFields()->create($field->only([
-                    'key', 'type', 'label', 'help', 'placeholder', 'required', 'options', 'min_length', 'max_length',
-                    'extensions', 'max_mb', 'max_files', 'show_template', 'sort',
-                ]));
+            foreach ($fields as $index => $field) {
+                $category->requestFields()->create([
+                    ...$field->only(['key', 'type', 'label', 'help', 'placeholder', 'options', 'min_length', 'max_length', 'extensions', 'max_mb', 'max_files']),
+                    'required' => (bool) $field->required,
+                    'show_template' => (bool) $field->show_template,
+                    'sort' => $index + 1,
+                ]);
             }
         });
 
@@ -138,11 +151,11 @@ class DocumentRequestFormController extends Controller
     public function template(Request $request, DocumentCategory $category, DocumentCategoryService $categories): RedirectResponse
     {
         $data = $request->validate([
-            'template' => ['nullable', 'required_without:remove', ...DocumentCategory::TEMPLATE_RULES],
+            'template' => [Rule::requiredIf(! $request->boolean('remove')), 'nullable', ...DocumentCategory::TEMPLATE_RULES],
             'remove' => ['nullable', 'boolean'],
         ], [], ['template' => 'file template']);
 
-        $categories->replaceTemplate($category, $request->boolean('remove') ? null : $data['template']);
+        $categories->replaceTemplate($category, $request->boolean('remove') ? null : ($data['template'] ?? null));
 
         return back()->with('success', $request->boolean('remove') ? 'File template dihapus.' : 'File template disimpan.');
     }
@@ -164,6 +177,11 @@ class DocumentRequestFormController extends Controller
         $label = '"'.trim((string) $row['label']).'"';
 
         if ($type === DocumentRequestField::TYPE_CHOICE) {
+            $maxOption = DocumentRequestField::optionLimit((string) ($row['key'] ?? ''));
+            $tooLong = collect(preg_split('/\r\n|\r|\n/', (string) ($row['options'] ?? '')))->first(fn ($option) => mb_strlen(trim((string) $option)) > $maxOption);
+            if ($tooLong !== null) {
+                throw ValidationException::withMessages(['fields' => "Kolom {$label}: setiap pilihan maksimal {$maxOption} karakter."]);
+            }
             $options = self::options($row['options'] ?? '');
             if (count($options) < 2) {
                 throw ValidationException::withMessages(['fields' => "Kolom {$label}: tulis minimal 2 pilihan, satu per baris."]);
@@ -193,7 +211,7 @@ class DocumentRequestFormController extends Controller
     private static function options(string $text): array
     {
         return collect(preg_split('/\r\n|\r|\n/', $text))
-            ->map(fn ($option) => mb_substr(trim((string) $option), 0, 200))
+            ->map(fn ($option) => trim((string) $option))
             ->filter(fn ($option) => $option !== '')
             ->unique()->values()->all();
     }

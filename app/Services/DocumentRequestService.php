@@ -52,7 +52,7 @@ class DocumentRequestService
 
                 $request = DocumentRequest::create([
                     ...collect($data)->only(['nama', 'divisi', 'departemen', 'whatsapp', 'email', 'badan_usaha'])->all(),
-                    'jabatan' => $employee ? (mb_substr((string) $employee->jabatan?->name, 0, 30) ?: null) : null,
+                    'jabatan' => self::jabatanOf($employee),
                     'atasan' => $employee?->approval?->nama_lengkap,
                     ...$observation,
                     'code' => DocumentRequest::generateCode($category->ticketPrefix()),
@@ -84,7 +84,7 @@ class DocumentRequestService
                     ]);
 
                     foreach (DocumentRequestForm::files($category, $process) as ['field' => $field, 'file' => $file]) {
-                        $this->documents->addAttachment($document, $file, $field->attachmentKind(), $field->key);
+                        $this->documents->addAttachment($document, $file, $field->attachmentKind(), $field->key, $field->label);
                     }
                 }
 
@@ -214,12 +214,31 @@ class DocumentRequestService
             return null;
         }
 
-        return User::query()->with(['roles', 'approval'])
-            ->where(fn ($query) => $query
-                ->when($email !== '', fn ($q) => $q->whereRaw('lower(email) = ?', [$email]))
-                ->when($phones !== [], fn ($q) => $q->orWhereIn('no_hp', $phones)))
-            ->orderByRaw($email !== '' ? 'case when lower(email) = ? then 0 else 1 end' : '1', $email !== '' ? [$email] : [])
-            ->first();
+        if ($email !== '' && ($byEmail = User::query()->with(['roles', 'approval'])->whereRaw('lower(email) = ?', [$email])->orderBy('id')->first())) {
+            return $byEmail;
+        }
+
+        // Nomor yang sama dipakai lebih dari satu karyawan: jangan menebak.
+        $byPhone = $phones === [] ? collect() : User::query()->with(['roles', 'approval'])->whereIn('no_hp', $phones)->orderBy('id')->limit(2)->get();
+
+        return $byPhone->count() === 1 ? $byPhone->first() : null;
+    }
+
+    /**
+     * Jabatan karyawan dalam istilah form Permintaan Dokumen (DocumentRequest::JABATAN), mis. role "TEAM LEADER" menjadi
+     * "Leader"; nama role apa adanya bila tidak ada padanannya.
+     */
+    private static function jabatanOf(?User $employee): ?string
+    {
+        $role = trim((string) $employee?->jabatan?->name);
+        if ($role === '') {
+            return null;
+        }
+
+        $match = collect(DocumentRequest::JABATAN)->first(fn (string $jabatan) => strcasecmp($jabatan, $role) === 0)
+            ?? collect(DocumentRequest::JABATAN)->first(fn (string $jabatan) => preg_match('/\\b'.preg_quote($jabatan, '/').'\\b/i', $role) === 1);
+
+        return mb_substr($match ?? $role, 0, 30);
     }
 
     private function history(DocumentRequest $request, User $by, string $status, string $note, ?OdDocument $process = null): void

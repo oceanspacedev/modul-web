@@ -26,7 +26,7 @@
                 <i class="fas fa-inbox text-info mt-1 flex-shrink-0"></i>
                 <div class="small min-w-0 text-break">
                     <strong>Dari permintaan <span class="badge badge-info">{{ $origin->code }}</span></strong>
-                    · {{ $origin->nama }} ({{ $origin->jabatan }}, {{ $origin->departemen }}){{ $source->prioritas ? ' · Prioritas '.$source->prioritas : '' }}
+                    · {{ $origin->nama }}@if (filled($origin->jabatan) || filled($origin->departemen)) ({{ collect([$origin->jabatan, $origin->departemen])->filter()->implode(', ') }})@endif{{ $source->prioritas ? ' · Prioritas '.$source->prioritas : '' }}
                     <div class="text-muted">{{ $draft ? 'Data permintaan ikut dikirim ke AI.' : 'Jawaban terisi dari permintaan. Cek dan lengkapi dulu, data permintaan juga ikut dikirim ke AI.' }}</div>
                 </div>
             </div>

@@ -93,6 +93,32 @@ class DocumentRequestField extends Model
         return $this->belongsTo(DocumentCategory::class, 'document_category_id');
     }
 
+    /** Kunci yang dipakai form inti dan tidak boleh menjadi kolom. */
+    public const RESERVED_KEYS = ['judul', 'prioritas'];
+
+    /** Panjang maksimal satu pilihan jawaban; Keterangan (jenis_pengajuan) mengikuti panjang kolomnya. */
+    public const OPTION_LIMIT = 200;
+
+    public const JENIS_PENGAJUAN_LIMIT = 50;
+
+    public static function optionLimit(string $key): int
+    {
+        return $key === 'jenis_pengajuan' ? self::JENIS_PENGAJUAN_LIMIT : self::OPTION_LIMIT;
+    }
+
+    /** Kunci kolom yang boleh dikirim dari halaman Form Pengajuan. */
+    public static function isAllowedKey(string $key, DocumentCategory $category): bool
+    {
+        if (in_array($key, self::RESERVED_KEYS, true)) {
+            return false;
+        }
+
+        return isset(self::BUILTIN[$key])
+            || preg_match('/^f_[a-z0-9]{8}$/', $key) === 1
+            || $category->requestFields()->where('key', $key)->exists();
+    }
+
+    /** @return list<string> */
     public static function allExtensions(): array
     {
         return array_merge(...array_values(self::FILE_GROUPS));
@@ -172,7 +198,7 @@ class DocumentRequestField extends Model
             'options' => implode("\n", (array) $this->options),
             'min_length' => $this->min_length,
             'max_length' => $this->max_length,
-            'extensions' => $this->isFile() ? $this->fileExtensions() : [],
+            'extensions' => $this->isFile() ? $this->fileExtensions() : self::DEFAULT_EXTENSIONS,
             'max_mb' => $this->isFile() ? $this->maxMb() : null,
             'max_files' => $this->isFile() ? $this->maxFiles() : null,
             'show_template' => (bool) $this->show_template,

@@ -91,6 +91,7 @@ class TicketIntake
             ...DocumentRequestRules::messages($category),
             'proses.max' => 'Satu pengajuan lewat helpdesk hanya untuk satu dokumen.',
         ], DocumentRequestRules::attributes($category));
+        $validator->after(fn ($validator) => DocumentRequestRules::checkUploads($validator, (array) ($data['proses'] ?? [])));
 
         if ($validator->fails()) {
             throw ValidationException::withMessages($this->remapErrors($validator->errors()->messages()));

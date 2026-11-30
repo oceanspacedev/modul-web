@@ -108,7 +108,7 @@
                                     @endforeach
 
                                     @foreach ($fileGroups as $fieldKey => $files)
-                                        <div class="ticket-field-label text-break">{{ $fieldLabels[$fieldKey] ?? ($fieldKey === App\Models\OdDocumentAttachment::KIND_TEMPLATE ? 'Template terisi' : 'Lampiran') }}</div>
+                                        <div class="ticket-field-label text-break">{{ $fieldLabels[$fieldKey] ?? $files->first()->field_label ?? ($fieldKey === App\Models\OdDocumentAttachment::KIND_TEMPLATE ? 'Template terisi' : 'Lampiran') }}</div>
                                         <div class="d-flex flex-wrap gap-2 mb-3">
                                             @foreach ($files as $file)
                                                 <a href="{{ route('od-report.requests.attachment', [$r, $file]) }}" class="ticket-file mw-100 text-break flex-wrap">

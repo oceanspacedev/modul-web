@@ -77,8 +77,10 @@ class OdDocument extends Model
      */
     public function extraAnswers(): array
     {
+        // Bentuk sekarang: daftar [{key, label, value}]; objek berkunci {key: {label, value}} juga tetap terbaca.
         return collect((array) $this->answers)
-            ->map(fn ($answer) => ['label' => (string) ($answer['label'] ?? ''), 'value' => (string) ($answer['value'] ?? '')])
+            ->filter(fn ($answer) => is_array($answer))
+            ->map(fn (array $answer) => ['label' => (string) ($answer['label'] ?? ''), 'value' => (string) ($answer['value'] ?? '')])
             ->filter(fn (array $answer) => $answer['value'] !== '')
             ->values()->all();
     }

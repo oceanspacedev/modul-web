@@ -8,7 +8,9 @@
     $builtinType = Field::BUILTIN[$key] ?? null;
     $type = $builtinType ?? ($field['type'] ?? Field::TYPE_TEXT);
     // Dari toRow() berupa daftar ekstensi; dari old() berupa nilai centang per kelompok ("doc,docx").
-    $extensions = collect((array) ($field['extensions'] ?? Field::DEFAULT_EXTENSIONS))->flatMap(fn ($value) => explode(',', strtolower((string) $value)))->all();
+    // Kolom File dari old() tanpa 'extensions' berarti semua centang dilepas; selain itu (kolom baru, tipe lain) bawaan.
+    $extensionsValue = array_key_exists('extensions', $field) ? $field['extensions'] : (($field['type'] ?? null) === Field::TYPE_FILE && array_key_exists('label', $field) ? [] : Field::DEFAULT_EXTENSIONS);
+    $extensions = collect((array) $extensionsValue)->flatMap(fn ($value) => explode(',', strtolower((string) $value)))->all();
     $hasError = $errors->has("fields.$index.*");
     $name = fn (string $attr) => "fields[{$index}][{$attr}]";
     $id = fn (string $attr) => "f_{$attr}_{$index}";

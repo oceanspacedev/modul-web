@@ -24,7 +24,7 @@
 
         <div class="row">
             <div class="col-xl-8">
-                <form action="{{ route('document-category.request-form.update', $category) }}" method="POST" id="fieldsForm">
+                <form action="{{ route('document-category.request-form.update', $category) }}" method="POST" id="fieldsForm" novalidate>
                     @csrf
                     @method('PUT')
                     <div class="card">
@@ -396,10 +396,20 @@
             markDirty();
         });
 
-        // Label kosong di baris yang tertutup: buka barisnya supaya pesan wajib terlihat.
+        // Isian tidak valid (label kosong, angka di luar batas) di baris yang tertutup: buka barisnya lalu tunjukkan
+        // pesannya. Form memakai novalidate supaya browser tidak diam-diam menolak kirim untuk isian yang tersembunyi.
         document.getElementById('fieldsForm').addEventListener('submit', event => {
-            const empty = [...list.children].find(row => !row.querySelector('[data-field="label"]').value.trim());
-            if (empty) { event.preventDefault(); edit(empty, true); empty.querySelector('[data-field="label"]').reportValidity(); return; }
+            for (const row of list.children) {
+                const invalid = [...row.querySelectorAll('input, select, textarea')].find(input => !input.disabled && !input.checkValidity());
+                const noTypes = typeOf(row) === 'file' && !row.querySelector('[data-field="extensions"]:checked');
+                if (invalid || noTypes) {
+                    event.preventDefault();
+                    edit(row, true);
+                    if (invalid) { invalid.focus(); invalid.reportValidity(); }
+                    else { alert('Pilih minimal satu jenis file untuk kolom "' + (row.querySelector('[data-field="label"]').value.trim() || 'Kolom baru') + '".'); }
+                    return;
+                }
+            }
             dirty = false;
         });
         window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });

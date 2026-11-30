@@ -111,8 +111,8 @@ class DocumentDraft extends Model
             'Judul yang diminta' => $process->title,
             'Tujuan menurut pemohon' => $process->tujuan,
             'Sistem / alat yang dipakai' => $process->shownSistem(),
-            // Kolom tambahan dari Form Pengajuan kategori.
-            ...collect($process->extraAnswers())->mapWithKeys(fn (array $answer) => [$answer['label'] => $answer['value']])->all(),
+            // Kolom tambahan dari Form Pengajuan, satu baris per isian (label boleh sama dengan kolom lain).
+            'Isian lain dari pemohon' => collect($process->extraAnswers())->map(fn (array $answer) => "{$answer['label']}: {$answer['value']}")->implode("\n"),
             'Prioritas' => $process->prioritas,
             'Catatan tim OD' => $request->catatan_admin,
         ], fn ($value) => filled($value));

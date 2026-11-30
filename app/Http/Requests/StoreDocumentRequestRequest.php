@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\DocumentCategory;
 use App\Support\DocumentRequestRules;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 /**
  * Form Permintaan Dokumen (publik atau login): data pemohon, kategori dokumen, 1–10 item, dan jadwal observasi bila
@@ -49,6 +50,16 @@ class StoreDocumentRequestRequest extends FormRequest
     public function messages(): array
     {
         return DocumentRequestRules::messages($this->category());
+    }
+
+    /**
+     * Total ukuran dan jumlah file dalam satu pengajuan (lihat DocumentRequestRules::checkUploads()).
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [fn (Validator $validator) => DocumentRequestRules::checkUploads($validator, (array) $this->file('proses', []))];
     }
 
     public function category(): ?DocumentCategory
