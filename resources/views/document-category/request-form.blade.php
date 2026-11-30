@@ -30,7 +30,7 @@
                     <div class="card">
                         <div class="card-header d-flex align-items-center">
                             <h3 class="card-title" id="fieldCount">{{ count($rows) }} Kolom</h3>
-                            <span class="ml-auto badge {{ $customized ? 'badge-primary' : 'badge-light border' }}">{{ $customized ? 'Sudah diubah' : 'Bawaan' }}</span>
+                            <span class="ml-auto badge {{ $customized ? 'badge-primary' : 'badge-light border' }}" title="{{ $customized ? 'Kolom sudah diatur untuk kategori ini' : 'Kategori ini masih memakai kolom bawaan aplikasi' }}">{{ $customized ? 'Sudah diubah' : 'Masih bawaan' }}</span>
                         </div>
                         <div class="card-body p-0">
                             @foreach ($errors->get('fields') as $message)
@@ -68,18 +68,51 @@
             </div>
 
             <div class="col-xl-4">
-                <div class="card">
-                    <div class="card-header"><h3 class="card-title">Cara kerja</h3></div>
-                    <div class="card-body small">
-                        <ul class="pl-3 mb-0">
-                            <li>Kolom tampil di kartu dokumen form Permintaan Dokumen dan form helpdesk, urut dari atas.</li>
-                            <li>Kolom <b>Bawaan</b> (Uraian, Sistem/alat, Keterangan, Lampiran, Template terisi) disimpan di data dokumen dan dipakai OD Report serta Dokumen Builder. Labelnya boleh diganti atau kolomnya dihapus.</li>
-                            <li>Jawaban kolom tambahan tampil di Permintaan Masuk dan ikut dikirim ke AI Dokumen Builder.</li>
-                            <li>Mengubah kolom tidak mengubah pengajuan yang sudah masuk.</li>
-                            <li>File maks. {{ App\Models\DocumentRequestField::MAX_MB }} MB per file; pastikan batas unggah server juga cukup.</li>
-                        </ul>
+                {{-- Pratinjau kartu dokumen seperti yang dilihat pemohon; ikut berubah saat kolom diubah (belum perlu disimpan). --}}
+                <div class="card request-preview-card">
+                    <div class="card-header d-flex align-items-center">
+                        <h3 class="card-title"><i class="far fa-eye"></i> Pratinjau</h3>
+                        <span class="ml-auto small text-muted">Tampilan untuk pemohon</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="preview-field">
+                            <div class="preview-label">Judul dokumen <span class="text-danger">*</span></div>
+                            <div class="preview-input">{{ $category->hasTemplate() ? 'Contoh: Admin Gudang' : 'Contoh: Penerimaan barang di gudang' }}</div>
+                        </div>
+                        <div id="previewFields"></div>
+                        <div class="preview-field mb-0">
+                            <div class="preview-label">Prioritas <span class="text-danger">*</span></div>
+                            <div class="preview-chips"><span>Urgent</span><span>High</span><span>Medium</span><span>Low</span></div>
+                        </div>
                     </div>
                 </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">File template</h3></div>
+                    <div class="card-body">
+                        <p class="small text-muted">File yang diunduh pemohon, diisi, lalu diunggah kembali (mis. template JD). Tombol unduhnya tampil di atas kolom file yang dicentang <b>Tampilkan tombol unduh template</b>.</p>
+                        @if ($category->hasTemplate())
+                            <div class="d-flex align-items-center gap-2 mb-2 small">
+                                <i class="far fa-file-alt flex-shrink-0"></i>
+                                <a href="{{ route('document-request.template', $category) }}" class="text-truncate min-w-0">{{ $category->template_name }}</a>
+                                <form action="{{ route('document-category.request-form.template', $category) }}" method="POST" class="ml-auto m-0 flex-shrink-0"
+                                    onsubmit="return confirm('Hapus file template? Tombol unduh template tidak tampil lagi.')">
+                                    @csrf
+                                    <input type="hidden" name="remove" value="1">
+                                    <button type="submit" class="btn btn-link btn-sm text-danger p-0">Hapus</button>
+                                </form>
+                            </div>
+                        @endif
+                        <form action="{{ route('document-category.request-form.template', $category) }}" method="POST" enctype="multipart/form-data">
+                            @csrf
+                            <x-file-dropzone name="template" id="templateFile" compact :max-mb="10" :extensions="['doc', 'docx', 'xls', 'xlsx', 'pdf']"
+                                types="Word, Excel, atau PDF" required
+                                :title="$category->hasTemplate() ? 'Pilih file pengganti' : 'Pilih file template'" />
+                            <button type="submit" class="btn btn-default btn-sm mt-2"><i class="fas fa-upload"></i> {{ $category->hasTemplate() ? 'Ganti template' : 'Unggah template' }}</button>
+                        </form>
+                    </div>
+                </div>
+
                 @if ($copySources->isNotEmpty())
                     <div class="card">
                         <div class="card-header"><h3 class="card-title">Salin dari kategori lain</h3></div>
@@ -98,6 +131,20 @@
                         </form>
                     </div>
                 @endif
+
+                <details class="card">
+                    <summary class="card-header"><h3 class="card-title d-inline">Cara kerja</h3></summary>
+                    <div class="card-body small">
+                        <ul class="pl-3 mb-0">
+                            <li>Klik <i class="fas fa-pen"></i> untuk mengubah kolom, seret <i class="fas fa-grip-vertical"></i> untuk memindah, lalu klik <b>Simpan</b>.</li>
+                            <li>Kolom tampil di kartu dokumen form Permintaan Dokumen dan form helpdesk, urut dari atas.</li>
+                            <li><b>Kolom inti</b> (Uraian, Sistem/alat, Keterangan, Lampiran, Template terisi) dipakai OD Report dan Dokumen Builder, jadi tipenya tetap. Labelnya boleh diganti atau kolomnya dihapus.</li>
+                            <li>Jawaban kolom lain tampil di Permintaan Masuk dan ikut dikirim ke AI Dokumen Builder.</li>
+                            <li>Mengubah kolom tidak mengubah pengajuan yang sudah masuk.</li>
+                            <li>File maks. {{ App\Models\DocumentRequestField::MAX_MB }} MB per file; pastikan batas unggah server juga cukup.</li>
+                        </ul>
+                    </div>
+                </details>
             </div>
         </div>
     </div>
@@ -111,6 +158,21 @@
     .step-item, .step-fixed { border-bottom: 1px solid var(--ring); }
     .step-summary, .step-fixed { display: flex; align-items: flex-start; gap: .75rem; padding: .85rem 1.25rem; }
     .step-fixed { background: var(--gray-50); }
+    .step-drag { flex: 0 0 auto; color: var(--gray-400); cursor: grab; padding: 4px 2px; touch-action: none; user-select: none; }
+    .step-item.is-dragging { opacity: .5; }
+    .step-item.drop-before { box-shadow: inset 0 3px 0 var(--primary-600); }
+    .step-item.drop-after { box-shadow: inset 0 -3px 0 var(--primary-600); }
+    .badge-info-soft { background: var(--primary-50); color: var(--primary-700); }
+    .request-preview-card .card-body { max-height: 70vh; overflow-y: auto; }
+    .preview-field { margin-bottom: .9rem; }
+    .preview-label { font-size: .85rem; font-weight: 600; margin-bottom: .25rem; }
+    .preview-help { font-size: .75rem; color: var(--gray-500); margin-bottom: .3rem; }
+    .preview-input { border: 1px solid var(--ring-input); border-radius: var(--radius-md, 6px); padding: .4rem .6rem; font-size: .8rem; color: var(--gray-400); min-height: 2rem; }
+    .preview-input.is-area { min-height: 4rem; }
+    .preview-drop { border: 1px dashed var(--ring-input); border-radius: var(--radius-lg); padding: .7rem; text-align: center; font-size: .75rem; color: var(--gray-500); }
+    .preview-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .preview-chips span { border: 1px solid var(--ring-input); border-radius: 999px; padding: .15rem .6rem; font-size: .75rem; }
+    .preview-template { background: var(--primary-50); border-radius: var(--radius-lg); padding: .5rem .6rem; font-size: .75rem; margin-bottom: .4rem; }
     .step-num { flex: 0 0 28px; height: 28px; border-radius: 50%; background: var(--gray-100); color: var(--gray-700); font-size: .8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
     .step-text { flex: 1 1 auto; min-width: 0; }
     .step-label { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
@@ -205,6 +267,84 @@
             view('detail').hidden = !detail;
         }
 
+        // Pratinjau kartu dokumen (meniru form pemohon; teks pengguna disisipkan lewat textContent).
+        const preview = document.getElementById('previewFields');
+        const hasTemplate = {{ $category->hasTemplate() ? 'true' : 'false' }};
+        function el(tag, cls, text) { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; }
+        function renderPreview() {
+            preview.replaceChildren();
+            [...list.children].forEach(row => {
+                const field = name => row.querySelector(`[data-field="${name}"]`);
+                const type = typeOf(row);
+                const box = el('div', 'preview-field');
+                const label = el('div', 'preview-label', field('label').value.trim() || 'Kolom baru');
+                label.append(' ', field('required').checked ? Object.assign(el('span', 'text-danger', '*')) : el('span', 'text-muted font-weight-normal', '(opsional)'));
+                box.append(label);
+                const help = field('help').value.trim();
+                if (type === 'file' && field('show_template').checked) {
+                    const template = el('div', 'preview-template');
+                    if (help) template.append(el('div', 'mb-1', help));
+                    template.append(el('span', 'btn btn-default btn-xs', hasTemplate ? '⬇ Unduh template' : '⬇ Unduh template (file belum diunggah)'));
+                    box.append(template);
+                } else if (help) {
+                    box.append(el('div', 'preview-help', help));
+                }
+                const placeholder = row.querySelector('[name$="[placeholder]"]')?.value.trim() || '';
+                if (type === 'textarea') box.append(el('div', 'preview-input is-area', placeholder));
+                else if (type === 'text') box.append(el('div', 'preview-input', placeholder));
+                else if (type === 'date') box.append(el('div', 'preview-input', 'hh/bb/tttt'));
+                else if (type === 'choice') {
+                    const options = field('options').value.split('\n').map(o => o.trim()).filter(Boolean);
+                    if (options.length > 6) box.append(el('div', 'preview-input', 'Pilih... (' + options.length + ' pilihan)'));
+                    else { const chips = el('div', 'preview-chips'); options.forEach(o => chips.append(el('span', '', o))); box.append(chips); }
+                } else if (type === 'file') {
+                    const groups = [...row.querySelectorAll('[data-field="extensions"]:checked')].map(b => b.dataset.group);
+                    box.append(el('div', 'preview-drop', 'Klik atau seret file · ' + (groups.join(', ') || 'belum ada jenis file')
+                        + ' · maks. ' + field('max_mb').value + ' MB' + (Number(field('max_files').value) > 1 ? ', ' + field('max_files').value + ' file' : '')));
+                }
+                preview.append(box);
+            });
+        }
+
+        // Seret baris lewat pegangan untuk mengubah urutan (pointer: mouse dan layar sentuh). Tombol panah tetap ada.
+        let dragging = null;
+        let target = null;
+        function clearMarks() { list.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after')); }
+        list.addEventListener('pointerdown', event => {
+            const handle = event.target.closest('[data-drag-handle]');
+            if (!handle) return;
+            event.preventDefault();
+            dragging = handle.closest('[data-row]');
+            dragging.classList.add('is-dragging');
+            handle.setPointerCapture(event.pointerId);
+        });
+        list.addEventListener('pointermove', event => {
+            if (!dragging) return;
+            clearMarks();
+            target = [...list.children].find(row => {
+                const rect = row.getBoundingClientRect();
+                return event.clientY >= rect.top && event.clientY <= rect.bottom;
+            }) || null;
+            if (!target || target === dragging) { target = null; return; }
+            const after = event.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2;
+            target.classList.add(after ? 'drop-after' : 'drop-before');
+        });
+        function endDrag() {
+            if (!dragging) return;
+            if (target) {
+                target.classList.contains('drop-after') ? target.after(dragging) : target.before(dragging);
+                renumber();
+                renderPreview();
+                markDirty();
+            }
+            dragging.classList.remove('is-dragging');
+            clearMarks();
+            dragging = null;
+            target = null;
+        }
+        list.addEventListener('pointerup', endDrag);
+        list.addEventListener('pointercancel', endDrag);
+
         function edit(row, open) {
             if (open) [...list.children].forEach(other => other !== row && other.classList.remove('is-editing'));
             row.classList.toggle('is-editing', open);
@@ -217,6 +357,7 @@
             syncType(row);
             refreshSummary(row);
             renumber();
+            renderPreview();
             edit(row, true);
             row.scrollIntoView({ behavior: 'smooth', block: 'center' });
             markDirty();
@@ -242,14 +383,16 @@
                 row.remove();
             }
             renumber();
+            renderPreview();
             markDirty();
         });
 
-        list.addEventListener('input', event => { refreshSummary(event.target.closest('[data-row]')); markDirty(); });
+        list.addEventListener('input', event => { refreshSummary(event.target.closest('[data-row]')); renderPreview(); markDirty(); });
         list.addEventListener('change', event => {
             const row = event.target.closest('[data-row]');
             if (event.target.matches('[data-field="type"]')) syncType(row);
             refreshSummary(row);
+            renderPreview();
             markDirty();
         });
 
@@ -263,6 +406,7 @@
 
         [...list.children].forEach(row => { syncType(row); refreshSummary(row); });
         renumber();
+        renderPreview();
     })();
 </script>
 @endsection

@@ -172,7 +172,7 @@ class DocumentRequestFormTest extends TestCase
         $this->actingAs($staff)->get(route('document-category.request-form.edit', $sop))->assertRedirect();
 
         $this->actingAs($this->leader)->get(route('document-category.request-form.edit', $sop))->assertOk()
-            ->assertSee('Form Pengajuan · SOP')->assertSee('Bawaan')->assertSee('Lampiran pendukung');
+            ->assertSee('Form Pengajuan · SOP')->assertSee('Masih bawaan')->assertSee('Kolom inti')->assertSee('Lampiran pendukung');
 
         $update = fn (array $fields) => $this->actingAs($this->leader)->put(route('document-category.request-form.update', $sop), ['fields' => $fields]);
         $update([['key' => '', 'type' => 'choice', 'label' => 'Satu pilihan', 'options' => 'Ya']])->assertSessionHasErrors('fields');
@@ -184,6 +184,30 @@ class DocumentRequestFormTest extends TestCase
         // Tipe kolom bawaan tidak bisa diganti.
         $update([['key' => 'tujuan', 'type' => 'file', 'label' => 'Uraian', 'extensions' => ['pdf']]])->assertSessionHasNoErrors();
         $this->assertSame(DocumentRequestField::TYPE_TEXTAREA, $sop->requestFields()->sole()->type);
+    }
+
+    public function test_template_file_is_managed_from_the_form_page_and_the_list_links_to_it(): void
+    {
+        $jd = $this->category('JD');
+        $this->actingAs($this->leader)->get(route('document-category.index'))->assertOk()
+            ->assertSee(route('document-category.request-form.edit', $jd), false);
+
+        $this->actingAs($this->leader)->post(route('document-category.request-form.template', $jd), [])->assertSessionHasErrors('template');
+        $this->actingAs($this->leader)->post(route('document-category.request-form.template', $jd), [
+            'template' => UploadedFile::fake()->create('Template JD.docx', 20, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+        ])->assertSessionHas('success');
+        $jd->refresh();
+        $this->assertSame('Template JD.docx', $jd->template_name);
+        Storage::assertExists($jd->template_path);
+
+        // Kategori bawaan langsung memakai kolom template; halaman menampilkan file dan pratinjaunya.
+        $this->actingAs($this->leader)->get(route('document-category.request-form.edit', $jd))->assertOk()
+            ->assertSee('Template JD.docx')->assertSee('Pratinjau')->assertSee('Template terisi');
+
+        $path = $jd->template_path;
+        $this->actingAs($this->leader)->post(route('document-category.request-form.template', $jd), ['remove' => '1'])->assertSessionHas('success');
+        $this->assertNull($jd->fresh()->template_path);
+        Storage::assertMissing($path);
     }
 
     public function test_copy_from_another_category_and_reset_to_defaults(): void

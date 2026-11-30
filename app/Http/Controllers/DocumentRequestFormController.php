@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DocumentCategory;
 use App\Models\DocumentRequestField;
+use App\Services\DocumentCategoryService;
 use App\Support\DocumentRequestForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -131,6 +132,19 @@ class DocumentRequestFormController extends Controller
         });
 
         return back()->with('success', "Kolom form {$source->code} disalin ke {$category->code}.");
+    }
+
+    /** Ganti atau hapus file template kategori langsung dari halaman Form Pengajuan. */
+    public function template(Request $request, DocumentCategory $category, DocumentCategoryService $categories): RedirectResponse
+    {
+        $data = $request->validate([
+            'template' => ['nullable', 'required_without:remove', ...DocumentCategory::TEMPLATE_RULES],
+            'remove' => ['nullable', 'boolean'],
+        ], [], ['template' => 'file template']);
+
+        $categories->replaceTemplate($category, $request->boolean('remove') ? null : $data['template']);
+
+        return back()->with('success', $request->boolean('remove') ? 'File template dihapus.' : 'File template disimpan.');
     }
 
     /** Hapus pengaturan sehingga kategori kembali memakai kolom bawaan. */

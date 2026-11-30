@@ -15,13 +15,14 @@
 @endphp
 <div class="step-item {{ $hasError ? 'is-editing' : '' }}" data-row>
     <div class="step-summary">
+        <span class="step-drag" data-drag-handle title="Seret untuk memindah" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
         <span class="step-num" data-row-num>1</span>
         <div class="step-text">
             <div class="step-label">
                 <span data-view="label">{{ $field['label'] ?? '' }}</span>
                 <span class="badge badge-danger-soft" data-view="required" @unless (! empty($field['required'])) hidden @endunless>Wajib</span>
                 <span class="badge badge-light border" data-view="type">{{ Field::TYPES[$type] ?? $type }}</span>
-                @if ($builtinType)<span class="badge badge-light border" title="Disimpan di kolom tetap dokumen (dipakai OD Report dan Dokumen Builder)">Bawaan</span>@endif
+                @if ($builtinType)<span class="badge badge-info-soft" title="Kolom inti dipakai OD Report dan Dokumen Builder, jadi tipenya tetap. Label, keterangan, dan batasnya boleh diubah; kolomnya boleh dihapus.">Kolom inti</span>@endif
             </div>
             <div class="step-hint" data-view="help" @unless (filled($field['help'] ?? null)) hidden @endunless>{{ $field['help'] ?? '' }}</div>
             <div class="step-example" data-view="detail"></div>
@@ -48,7 +49,8 @@
                 <label class="step-field-label" for="{{ $id('type') }}">Tipe jawaban</label>
                 @if ($builtinType)
                     <input type="hidden" name="{{ $name('type') }}" value="{{ $builtinType }}" data-field="type">
-                    <input type="text" class="form-control" id="{{ $id('type') }}" value="{{ Field::TYPES[$builtinType] }}" readonly title="Tipe kolom bawaan tidak bisa diganti">
+                    <input type="text" class="form-control" id="{{ $id('type') }}" value="{{ Field::TYPES[$builtinType] }}" readonly title="Tipe kolom inti tidak bisa diganti">
+                    <small class="form-text text-muted">Kolom inti: tipenya tetap.</small>
                 @else
                     <select class="custom-select" id="{{ $id('type') }}" name="{{ $name('type') }}" data-field="type">
                         @foreach (Field::TYPES as $value => $label)
@@ -121,6 +123,7 @@
                         <input type="checkbox" class="custom-control-input" id="{{ $id('show_template') }}" name="{{ $name('show_template') }}" value="1"
                             @checked(! empty($field['show_template'])) data-field="show_template">
                         <label class="custom-control-label" for="{{ $id('show_template') }}">Tampilkan tombol unduh template di atas kolom ini</label>
+                        <small class="form-text text-muted mt-0">File templatenya diunggah di panel <b>File template</b>.</small>
                     </div>
                 </div>
             </div>

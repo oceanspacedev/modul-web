@@ -211,6 +211,7 @@ Route::middleware('auth')->group(function () {
         Route::get('{category}/form-pengajuan', [DocumentRequestFormController::class, 'edit'])->whereNumber('category')->name('request-form.edit');
         Route::put('{category}/form-pengajuan', [DocumentRequestFormController::class, 'update'])->whereNumber('category')->name('request-form.update');
         Route::post('{category}/form-pengajuan/salin', [DocumentRequestFormController::class, 'copy'])->whereNumber('category')->name('request-form.copy');
+        Route::post('{category}/form-pengajuan/template', [DocumentRequestFormController::class, 'template'])->whereNumber('category')->name('request-form.template');
         Route::delete('{category}/form-pengajuan', [DocumentRequestFormController::class, 'reset'])->whereNumber('category')->name('request-form.reset');
         Route::get('{category}/langkah-builder', [DocumentBuilderStepController::class, 'edit'])->whereNumber('category')->name('builder-steps.edit');
         Route::put('{category}/langkah-builder', [DocumentBuilderStepController::class, 'update'])->whereNumber('category')->name('builder-steps.update');
