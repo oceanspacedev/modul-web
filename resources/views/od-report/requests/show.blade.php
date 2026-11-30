@@ -79,10 +79,11 @@
                                 </div>
                             @endif
 
+                            @php($fieldLabels = $r->category ? App\Support\DocumentRequestForm::fields($r->category)->pluck('label', 'key')->all() : [])
                             @foreach ($r->processes as $process)
                                 @php($editable = $process->canBeEditedBy($user))
-                                @php($template = $process->attachments->firstWhere('kind', App\Models\OdDocumentAttachment::KIND_TEMPLATE))
-                                @php($lampiran = $process->attachments->where('kind', App\Models\OdDocumentAttachment::KIND_LAMPIRAN))
+                                {{-- File dikelompokkan per kolom Form Pengajuan (lampiran lama tanpa field_key ikut jenisnya). --}}
+                                @php($fileGroups = $process->attachments->groupBy(fn ($file) => $file->field_key ?? $file->kind))
                                 <div class="ticket-doc" data-process>
                                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                         <strong class="min-w-0 text-break">@if ($r->processes->count() > 1){{ $loop->iteration }}. @endif{{ $process->title }}</strong>
@@ -101,16 +102,21 @@
                                         <p class="small text-muted mb-3 text-break">Sistem/alat: {{ $process->shownSistem() }}</p>
                                     @endif
 
-                                    @if ($template || $lampiran->isNotEmpty())
-                                        <div class="ticket-field-label">{{ $template ? 'Template terisi' : 'Lampiran' }}</div>
+                                    @foreach ($process->extraAnswers() as $answer)
+                                        <div class="ticket-field-label text-break">{{ $answer['label'] }}</div>
+                                        <div class="ticket-field-value text-break mb-3" style="white-space: pre-line;">{{ $answer['value'] }}</div>
+                                    @endforeach
+
+                                    @foreach ($fileGroups as $fieldKey => $files)
+                                        <div class="ticket-field-label text-break">{{ $fieldLabels[$fieldKey] ?? $files->first()->field_label ?? ($fieldKey === App\Models\OdDocumentAttachment::KIND_TEMPLATE ? 'Template terisi' : 'Lampiran') }}</div>
                                         <div class="d-flex flex-wrap gap-2 mb-3">
-                                            @foreach (array_filter([$template, ...$lampiran]) as $file)
+                                            @foreach ($files as $file)
                                                 <a href="{{ route('od-report.requests.attachment', [$r, $file]) }}" class="ticket-file mw-100 text-break flex-wrap">
                                                     <i class="fas {{ $file->icon() }}"></i> {{ $file->name }} <span class="text-muted">{{ $file->sizeLabel() }}</span>
                                                 </a>
                                             @endforeach
                                         </div>
-                                    @endif
+                                    @endforeach
 
                                     @if ($process->builderDraft && $process->builderDraft->canBeManagedBy($user))
                                         <a href="{{ route('document-builder.edit', $process->builderDraft) }}" class="btn btn-default btn-xs mb-3"><i class="fas fa-file-alt"></i> Lihat draf builder</a>

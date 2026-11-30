@@ -7762,3 +7762,39 @@ html.has-meeting-player-frame body {
         cursor: default;
     }
 }
+
+/* Pilihan panjang di form pelatihan (mis. asal toko): kotak cari + daftar bergulir. */
+.choice-search-input {
+    margin-bottom: 0.5rem;
+}
+
+.choice-search-list {
+    max-height: 18rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.5rem;
+    border: 1px solid var(--ring-input);
+    border-radius: var(--radius-lg);
+}
+
+.choice-search-list .option-label:last-of-type {
+    margin-bottom: 0;
+}
+
+.choice-search-list .option-label[hidden] {
+    display: none;
+}
+
+.choice-search-empty {
+    padding: 0.5rem;
+}
+
+.choice-search-selected {
+    margin-top: 0.5rem;
+    color: var(--gray-700);
+}
+
+/* Portal presensi: isian kehadiran disembunyikan selama kotak "Tidak Hadir" terbuka. */
+.attendance-hidden {
+    display: none !important;
+}

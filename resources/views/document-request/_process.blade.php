@@ -1,13 +1,12 @@
 {{-- Satu kartu dokumen di form Permintaan Dokumen. $i = indeks (atau __INDEX__ di template), $process = nilai lama,
-     $templateMode = kategori terpilih bertemplate (mis. Jobdesk), $asksSistem = kategori menanyakan sistem/alat (bukan SOP). Bagian [data-mode] yang tidak dipakai disembunyikan dan
+     $categories = kategori yang dibuka, $chosen = id kategori terpilih. Judul dan prioritas selalu ada; kolom lainnya
+     mengikuti Form Pengajuan tiap kategori (DocumentRequestForm). Kolom kategori yang tidak dipilih disembunyikan dan
      dinonaktifkan supaya tidak ikut terkirim; JavaScript form menyesuaikannya saat kategori diganti. --}}
 @php
     // Titik prioritas: isian status yang sama di tema terang dan gelap (kontras >= 3:1 di kedua permukaan).
     $priorityColors = ['Urgent' => 'var(--danger-solid)', 'High' => '#ea580c', 'Medium' => '#ca8a04', 'Low' => 'var(--success-solid)'];
-    $templateMode ??= false;
-    $asksSistem ??= ! $templateMode;
-    $lampiranError = $errors->first("proses.$i.lampiran*");
-    $templateError = $errors->has("proses.$i.template");
+    $chosenCategory = $categories->firstWhere('id', $chosen);
+    $optional = '<span class="text-muted font-weight-normal">(opsional)</span>';
 @endphp
 <div class="request-doc" data-process>
     <div class="request-doc-head gap-2">
@@ -16,75 +15,103 @@
     </div>
     <div class="request-doc-body">
         <div class="form-group">
-            <label for="proses-{{ $i }}-judul">
-                <span data-mode="normal" @if ($templateMode) hidden @endif>Judul / nama proses</span><span data-mode="template" @if (! $templateMode) hidden @endif>Judul yang diajukan</span>
-                <span class="text-danger">*</span>
-            </label>
+            <label for="proses-{{ $i }}-judul">Judul dokumen <span class="text-danger">*</span></label>
             <input type="text" class="form-control @error("proses.$i.judul") is-invalid @enderror" id="proses-{{ $i }}-judul" name="proses[{{ $i }}][judul]" maxlength="200" required
-                value="{{ $process['judul'] ?? '' }}" placeholder="{{ $templateMode ? 'Contoh: Admin Gudang' : 'Contoh: Penerimaan barang di gudang' }}"
-                data-placeholder-normal="Contoh: Penerimaan barang di gudang" data-placeholder-template="Contoh: Admin Gudang">
+                value="{{ $process['judul'] ?? '' }}" placeholder="{{ $chosenCategory?->hasTemplate() ? 'Contoh: Admin Gudang' : 'Contoh: Penerimaan barang di gudang' }}" data-title-input>
             <div class="invalid-feedback{{ $errors->has("proses.$i.judul") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][judul]">{{ $errors->first("proses.$i.judul") }}</div>
         </div>
 
-        <fieldset data-mode="normal" @if ($templateMode) hidden disabled @endif>
-            <div class="form-group">
-                <label for="proses-{{ $i }}-tujuan">Uraian <span class="text-danger">*</span></label>
-                <textarea class="form-control @error("proses.$i.tujuan") is-invalid @enderror" id="proses-{{ $i }}-tujuan" name="proses[{{ $i }}][tujuan]" rows="3" minlength="10" maxlength="2000" required>{{ $process['tujuan'] ?? '' }}</textarea>
-                <div class="invalid-feedback{{ $errors->has("proses.$i.tujuan") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][tujuan]">{{ $errors->first("proses.$i.tujuan") }}</div>
-            </div>
-            <div class="form-group">
-                <label for="proses-{{ $i }}-lampiran">Lampiran <span class="text-muted font-weight-normal">(opsional)</span></label>
-                {{-- Pesan error memakai kotak [data-feedback] di bawah (diisi juga oleh JavaScript form), jadi :error-key="false". --}}
-                <x-file-dropzone name="proses[{{ $i }}][lampiran][]" id="proses-{{ $i }}-lampiran" multiple compact
-                    :extensions="App\Models\OdDocumentAttachment::LAMPIRAN_EXTENSIONS" :max-files="App\Models\OdDocumentAttachment::MAX_FILES"
-                    :max-mb="intdiv(App\Models\OdDocumentAttachment::MAX_KB, 1024)" types="Word, PDF, Excel, atau Visio"
-                    :error-key="false" :class="$lampiranError ? 'is-invalid' : ''" data-lampiran />
-                <small class="form-text text-muted">Total maks. {{ intdiv(App\Models\OdDocumentAttachment::MAX_KB, 1024) }} MB.</small>
-                <div class="invalid-feedback{{ $lampiranError ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][lampiran][]">{{ $lampiranError }}</div>
-            </div>
-        </fieldset>
+        @foreach ($categories as $category)
+            @php $active = $chosen === $category->id; @endphp
+            <fieldset data-category-fields="{{ $category->id }}" @if (! $active) hidden disabled @endif>
+                @foreach (App\Support\DocumentRequestForm::fields($category) as $field)
+                    @php
+                        $id = "proses-{$i}-{$category->id}-{$field->key}";
+                        $name = "proses[{$i}][{$field->key}]";
+                        $error = $active ? ($errors->first("proses.$i.{$field->key}") ?: $errors->first("proses.$i.{$field->key}.*")) : null;
+                        $value = $active && is_string($process[$field->key] ?? null) ? $process[$field->key] : '';
+                        $label = e($field->label).' '.($field->required ? '<span class="text-danger">*</span>' : $optional);
+                    @endphp
+                    <div class="form-group">
+                        @if ($field->type === App\Models\DocumentRequestField::TYPE_CHOICE && count((array) $field->options) <= 6)
+                            <label id="{{ $id }}">{!! $label !!}</label>
+                        @else
+                            <label for="{{ $id }}">{!! $label !!}</label>
+                        @endif
 
-        <fieldset data-mode="template" @if (! $templateMode) hidden disabled @endif>
-            <div class="form-group">
-                <label id="proses-{{ $i }}-jenis">Keterangan <span class="text-danger">*</span></label>
-                <div class="request-seg" role="radiogroup" aria-labelledby="proses-{{ $i }}-jenis">
-                    @foreach (App\Models\OdDocument::JENIS_PENGAJUAN as $jenis)
-                        <label>
-                            <input type="radio" class="@error("proses.$i.jenis_pengajuan") is-invalid @enderror" name="proses[{{ $i }}][jenis_pengajuan]" value="{{ $jenis }}" required @checked(($process['jenis_pengajuan'] ?? '') === $jenis)>
-                            {{ $jenis }}
-                        </label>
-                    @endforeach
-                </div>
-                <div class="invalid-feedback{{ $errors->has("proses.$i.jenis_pengajuan") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][jenis_pengajuan]">{{ $errors->first("proses.$i.jenis_pengajuan") }}</div>
-            </div>
-            <div class="form-group">
-                <label for="proses-{{ $i }}-template">Template terisi <span class="text-danger">*</span></label>
-                <x-file-dropzone name="proses[{{ $i }}][template]" id="proses-{{ $i }}-template" compact required
-                    :extensions="App\Models\OdDocumentAttachment::TEMPLATE_EXTENSIONS" :max-mb="intdiv(App\Models\OdDocumentAttachment::MAX_KB, 1024)"
-                    types="Word, Excel, atau PDF" :error-key="false" :class="$templateError ? 'is-invalid' : ''" data-template-file />
-                <div class="invalid-feedback{{ $errors->has("proses.$i.template") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][template]">{{ $errors->first("proses.$i.template") }}</div>
-            </div>
-        </fieldset>
+                        @if ($field->isFile() && $field->show_template && $category->hasTemplate())
+                            {{-- Template diunduh dulu, diisi, lalu diunggah di kolom ini. --}}
+                            <div class="request-template mb-2">
+                                @if (filled($field->help))<p class="small text-muted mb-2 text-break">{{ $field->help }}</p>@endif
+                                <div class="d-flex flex-wrap gap-2">
+                                    <a href="{{ route('document-request.template', $category) }}" class="btn btn-default btn-sm"><i class="fas fa-download"></i> Unduh template</a>
+                                    @if ($category->hasExample())
+                                        <a href="{{ route('document-request.example', $category) }}" target="_blank" class="btn btn-default btn-sm"><i class="fas fa-eye"></i> Contoh pengisian</a>
+                                    @endif
+                                </div>
+                            </div>
+                        @elseif (filled($field->help))
+                            <small class="form-text text-muted mt-0 mb-2 text-break">{{ $field->help }}</small>
+                        @endif
 
-        <div class="form-row">
-            <div class="form-group col-md mb-md-0">
-                <label id="proses-{{ $i }}-prioritas">Prioritas <span class="text-danger">*</span></label>
-                <div class="request-seg" role="radiogroup" aria-labelledby="proses-{{ $i }}-prioritas">
-                    @foreach (App\Models\OdDocument::PRIORITAS as $priority)
-                        <label>
-                            <input type="radio" class="@error("proses.$i.prioritas") is-invalid @enderror" name="proses[{{ $i }}][prioritas]" value="{{ $priority }}" required @checked(($process['prioritas'] ?? '') === $priority)>
-                            <span class="request-seg-dot" style="background: {{ $priorityColors[$priority] ?? 'var(--gray-400)' }}"></span>{{ $priority }}
-                        </label>
-                    @endforeach
-                </div>
-                <div class="invalid-feedback{{ $errors->has("proses.$i.prioritas") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][prioritas]">{{ $errors->first("proses.$i.prioritas") }}</div>
-            </div>
-            <fieldset class="form-group col-md-5 mb-0" data-sistem @if (! $asksSistem) hidden disabled @endif>
-                <label for="proses-{{ $i }}-sistem">Sistem / alat <span class="text-muted font-weight-normal">(opsional)</span></label>
-                <input type="text" class="form-control @error("proses.$i.sistem") is-invalid @enderror" id="proses-{{ $i }}-sistem" name="proses[{{ $i }}][sistem]" maxlength="200"
-                    value="{{ $process['sistem'] ?? '' }}" placeholder="Contoh: Accurate, Excel">
-                @error("proses.$i.sistem")<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        @switch($field->type)
+                            @case(App\Models\DocumentRequestField::TYPE_TEXTAREA)
+                                <textarea class="form-control {{ $error ? 'is-invalid' : '' }}" id="{{ $id }}" name="{{ $name }}" rows="4" @required($field->required)
+                                    @if ($field->min_length) minlength="{{ $field->min_length }}" @endif maxlength="{{ $field->maxLength() }}"
+                                    placeholder="{{ $field->placeholder }}">{{ $value }}</textarea>
+                                <small class="form-text text-muted">{{ $field->min_length ? $field->min_length.'–' : 'Maks. ' }}{{ number_format($field->maxLength(), 0, ',', '.') }} karakter.</small>
+                                @break
+                            @case(App\Models\DocumentRequestField::TYPE_CHOICE)
+                                @if (count((array) $field->options) <= 6)
+                                    <div class="request-seg" role="radiogroup" aria-labelledby="{{ $id }}">
+                                        @foreach ((array) $field->options as $option)
+                                            <label>
+                                                <input type="radio" class="{{ $error ? 'is-invalid' : '' }}" name="{{ $name }}" value="{{ $option }}" @required($field->required) @checked($value === (string) $option)>
+                                                {{ $option }}
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <select class="form-control {{ $error ? 'is-invalid' : '' }}" id="{{ $id }}" name="{{ $name }}" @required($field->required)>
+                                        <option value="">Pilih...</option>
+                                        @foreach ((array) $field->options as $option)
+                                            <option value="{{ $option }}" @selected($value === (string) $option)>{{ $option }}</option>
+                                        @endforeach
+                                    </select>
+                                @endif
+                                @break
+                            @case(App\Models\DocumentRequestField::TYPE_DATE)
+                                <input type="date" class="form-control {{ $error ? 'is-invalid' : '' }}" id="{{ $id }}" name="{{ $name }}" value="{{ $value }}" @required($field->required)>
+                                @break
+                            @case(App\Models\DocumentRequestField::TYPE_FILE)
+                                {{-- Pesan error memakai kotak [data-feedback] di bawah (diisi juga oleh JavaScript form), jadi :error-key="false". --}}
+                                <x-file-dropzone :name="$field->multipleFiles() ? $name.'[]' : $name" :id="$id" compact :multiple="$field->multipleFiles()"
+                                    :extensions="$field->fileExtensions()" :max-files="$field->multipleFiles() ? $field->maxFiles() : null" :max-mb="$field->maxMb()"
+                                    :types="$field->fileTypesLabel()" :error-key="false" :class="$error ? 'is-invalid' : ''" :required="$field->required"
+                                    data-request-file data-max-files="{{ $field->maxFiles() }}" data-max-bytes="{{ $field->maxMb() * 1048576 }}"
+                                    data-extensions="{{ implode(',', $field->fileExtensions()) }}" data-label="{{ $field->label }}" data-types="{{ $field->fileTypesLabel() }}" />
+                                @break
+                            @default
+                                <input type="text" class="form-control {{ $error ? 'is-invalid' : '' }}" id="{{ $id }}" name="{{ $name }}" value="{{ $value }}" @required($field->required)
+                                    @if ($field->min_length) minlength="{{ $field->min_length }}" @endif maxlength="{{ $field->maxLength() }}" placeholder="{{ $field->placeholder }}">
+                        @endswitch
+                        <div class="invalid-feedback{{ $error ? ' d-block' : '' }}" data-feedback="{{ $field->multipleFiles() ? $name.'[]' : $name }}">{{ $error }}</div>
+                    </div>
+                @endforeach
             </fieldset>
+        @endforeach
+
+        <div class="form-group mb-0">
+            <label id="proses-{{ $i }}-prioritas">Prioritas <span class="text-danger">*</span></label>
+            <div class="request-seg" role="radiogroup" aria-labelledby="proses-{{ $i }}-prioritas">
+                @foreach (App\Models\OdDocument::PRIORITAS as $priority)
+                    <label>
+                        <input type="radio" class="@error("proses.$i.prioritas") is-invalid @enderror" name="proses[{{ $i }}][prioritas]" value="{{ $priority }}" required @checked(($process['prioritas'] ?? '') === $priority)>
+                        <span class="request-seg-dot" style="background: {{ $priorityColors[$priority] ?? 'var(--gray-400)' }}"></span>{{ $priority }}
+                    </label>
+                @endforeach
+            </div>
+            <div class="invalid-feedback{{ $errors->has("proses.$i.prioritas") ? ' d-block' : '' }}" data-feedback="proses[{{ $i }}][prioritas]">{{ $errors->first("proses.$i.prioritas") }}</div>
         </div>
     </div>
 </div>

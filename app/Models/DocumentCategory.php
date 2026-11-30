@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocumentRequestForm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class DocumentCategory extends Model
 {
-    /** Kategori yang tidak menanyakan sistem/alat yang dipakai di Permintaan Dokumen. */
+    /** Kategori yang sistem/alat lamanya tidak ditampilkan lagi (OdDocument::shownSistem()). */
     public const CODES_WITHOUT_SISTEM = ['SOP'];
 
     /** Kategori cadangan untuk jenis yang tidak dikenal. */
@@ -53,6 +54,16 @@ class DocumentCategory extends Model
             'needs_observation' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Kolom detail dokumen yang diatur di Form Pengajuan; kosong = kolom bawaan (DocumentRequestForm::defaults()).
+     *
+     * @return HasMany<DocumentRequestField, $this>
+     */
+    public function requestFields(): HasMany
+    {
+        return $this->hasMany(DocumentRequestField::class)->orderBy('sort');
     }
 
     /** @return HasMany<DocumentCategoryStage, $this> */
@@ -216,10 +227,10 @@ class DocumentCategory extends Model
         return filled($this->template_path);
     }
 
-    /** Permintaan Dokumen kategori ini menanyakan sistem/alat yang dipakai (tidak untuk SOP dan kategori bertemplate). */
+    /** Form Permintaan Dokumen kategori ini menanyakan sistem/alat yang dipakai (lihat Form Pengajuan kategori). */
     public function asksSistem(): bool
     {
-        return ! $this->hasTemplate() && ! self::withoutSistem($this->code);
+        return DocumentRequestForm::fields($this)->contains('key', 'sistem');
     }
 
     public static function withoutSistem(?string $code): bool

@@ -11,6 +11,7 @@
         <x-page-header :title="$category->label()" subtitle="Ubah kategori dan tahapannya"
             :breadcrumbs="['Kategori Dokumen' => route('document-category.index'), $category->code => null]">
             <x-slot:actions>
+                <a href="{{ route('document-category.request-form.edit', $category) }}" class="btn btn-default"><i class="fas fa-list-alt"></i> Form Pengajuan</a>
                 <a href="{{ route('document-category.builder-steps.edit', $category) }}" class="btn btn-default"><i class="fas fa-magic"></i> Langkah Builder</a>
             </x-slot:actions>
         </x-page-header>
@@ -89,7 +90,7 @@
                                     :extensions="['doc', 'docx', 'xls', 'xlsx', 'pdf']"
                                     types="Word, Excel, atau PDF"
                                     :title="$category->hasTemplate() ? 'Klik atau seret file pengganti ke sini' : 'Klik untuk pilih atau seret file ke sini'" />
-                                <small class="form-text text-muted">Bila diisi, pemohon mengunduh template ini, mengisinya, lalu mengunggahnya kembali. File contoh menjadi contoh pengisiannya.</small>
+                                <small class="form-text text-muted">Bila diisi, pemohon mengunduh template ini, mengisinya, lalu mengunggahnya kembali. File contoh menjadi contoh pengisiannya. Tombol unduhnya tampil di kolom file yang dicentang "Tampilkan tombol unduh template" di <a href="{{ route('document-category.request-form.edit', $category) }}">Form Pengajuan</a>.</small>
                             </div>
 
                             <div class="form-row">

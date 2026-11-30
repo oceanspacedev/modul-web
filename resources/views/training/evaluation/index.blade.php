@@ -248,7 +248,7 @@
                     <textarea class="form-control" id="eq_options" name="options" rows="4" placeholder="Satu pilihan per baris"></textarea>
                     <small class="form-text text-muted">
                         Peserta memilih satu. Tulis 2 sampai {{ TrainingEvaluationQuestion::MAX_OPTIONS }} pilihan;
-                        lebih dari {{ TrainingEvaluationQuestion::SHORT_LIST_MAX }} pilihan tampil sebagai dropdown.
+                        lebih dari {{ TrainingEvaluationQuestion::SHORT_LIST_MAX }} pilihan tampil sebagai daftar yang bisa dicari.
                     </small>
                 </div>
                 <p class="form-text text-muted small" data-for-type="photo">

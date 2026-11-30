@@ -232,7 +232,7 @@
                 let proofFieldHtml = '';
                 if (requireProof) {
                     proofInfoHtml = `
-                        <div class="alert alert-info py-2 px-3 small mb-3">
+                        <div class="alert alert-info py-2 px-3 small mb-3" id="proofInfoBox">
                             <i class="fas fa-info-circle mr-1"></i> <strong>{{ $proofText['requiredTitle'] }}:</strong>
                             {{ $proofText['required'] }}
                         </div>`;
@@ -277,12 +277,27 @@
                                 <textarea name="notes" class="form-control" rows="2"
                                           placeholder="Tuliskan keterangan..." required></textarea>
                             </div>
-                            <button type="submit" class="btn btn-danger btn-sm px-3">
-                                Simpan Keterangan
-                            </button>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" class="btn btn-danger btn-sm px-3">
+                                    Simpan Keterangan
+                                </button>
+                                <button type="button" class="btn btn-default btn-sm px-3"
+                                        data-toggle="collapse" data-target="#notAttendBox">
+                                    Kembali
+                                </button>
+                            </div>
                         </form>
                     </div>`;
             }
+
+            // "Tidak Hadir": sembunyikan isian kehadiran (foto bukti, kolom form presensi) selama kotak alasan terbuka,
+            // supaya peserta yang tidak hadir tidak merasa harus mengisinya. "Kembali" menampilkannya lagi.
+            $(document).on('show.bs.collapse', '#notAttendBox', function () {
+                $('#attendanceForm, #proofInfoBox').addClass('attendance-hidden');
+            });
+            $(document).on('hidden.bs.collapse', '#notAttendBox', function () {
+                $('#attendanceForm, #proofInfoBox').removeClass('attendance-hidden');
+            });
 
             // Teks presensi yang terkunci: belum dibuka, terjadwal, atau waktunya habis (diisi setAttendanceLocked()).
             const ATTENDANCE_LOCKED = @json($attendanceLockedText);
@@ -334,13 +349,15 @@
                 const proofFieldWrapper = document.getElementById('proofFieldWrapper');
                 const proofInfoBox      = document.getElementById('proofInfoBox');
                 const proofInput        = document.getElementById('attendanceProofInput');
+                // Kotak "Tidak Hadir" sedang terbuka: isian kehadiran tetap tersembunyi setelah dirender ulang.
+                const absentOpen        = document.getElementById('notAttendBox')?.classList.contains('show');
 
                 if (proofFieldWrapper) {
                     if (requireProof) {
                         proofFieldWrapper.classList.remove('d-none');
                         if (proofInput) proofInput.setAttribute('required', 'required');
                         if (proofInfoBox) {
-                            proofInfoBox.className = 'alert alert-info py-2 px-3 small mb-3';
+                            proofInfoBox.className = 'alert alert-info py-2 px-3 small mb-3' + (absentOpen ? ' attendance-hidden' : '');
                             proofInfoBox.innerHTML = '<i class="fas fa-info-circle mr-1"></i> <strong>{{ $proofText['requiredTitle'] }}:</strong> {{ $proofText['required'] }}';
                         }
                     } else {
@@ -348,7 +365,7 @@
                         if (proofInput) proofInput.removeAttribute('required');
                         clearProofInput();
                         if (proofInfoBox) {
-                            proofInfoBox.className = 'd-none';
+                            proofInfoBox.className = 'd-none' + (absentOpen ? ' attendance-hidden' : '');
                             proofInfoBox.innerHTML = '';
                         }
                     }

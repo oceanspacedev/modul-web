@@ -52,6 +52,9 @@
                                 <p class="mb-1">Sistem/alat: {{ $document->shownSistem() }}</p>
                             @endif
                             <p class="mb-2 text-break" style="white-space: pre-line;">{{ $document->tujuan }}</p>
+                            @foreach ($document->extraAnswers() as $answer)
+                                <p class="mb-1 text-break" style="white-space: pre-line;"><strong>{{ $answer['label'] }}:</strong> {{ $answer['value'] }}</p>
+                            @endforeach
                             @if (Route::has('od-report.requests.show'))
                                 <a href="{{ route('od-report.requests.show', $request) }}">Buka permintaan &rarr;</a>
                             @endif

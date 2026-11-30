@@ -128,7 +128,7 @@ class OdReportExportTest extends TestCase
         $sheet = $this->sheet(new DocumentRequestExport($this->leader));
         $this->assertSame('Kode', $sheet->getCell('A1')->getValue());
         $this->assertSame(['IK-20261118-AAAA', 'Badan usaha', '081234567890', 'Retur', 'On Progress'], [
-            $sheet->getCell('A3')->getValue(), $sheet->getCell('H1')->getValue(), $sheet->getCell('J3')->getValue(), $sheet->getCell('M3')->getValue(), $sheet->getCell('R3')->getValue(),
+            $sheet->getCell('A3')->getValue(), $sheet->getCell('H1')->getValue(), $sheet->getCell('J3')->getValue(), $sheet->getCell('M3')->getValue(), $sheet->getCell('S3')->getValue(),
         ]);
     }
 

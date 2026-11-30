@@ -26,7 +26,7 @@ class DocumentRequestController extends Controller
     public function create(Request $request): View
     {
         $user = $request->user()?->loadMissing(['divisi', 'roles', 'approval', 'area']);
-        $categories = DocumentCategory::active()->ordered()->get();
+        $categories = DocumentCategory::active()->ordered()->with('requestFields')->get();
 
         return view('document-request.create', [
             'title' => 'Permintaan Dokumen',
@@ -44,7 +44,7 @@ class DocumentRequestController extends Controller
     }
 
     /**
-     * Data pemohon untuk user yang login: dari akunnya, dan yang tidak ada di akun (departemen, jabatan, atasan) dari
+     * Data pemohon untuk user yang login: dari akunnya, dan yang tidak ada di akun (departemen) dari
      * pengajuan terakhirnya, supaya tidak perlu diisi ulang. Badan usaha dari area karyawan. Tamu mengisi semuanya
      * sendiri.
      *
@@ -59,10 +59,8 @@ class DocumentRequestController extends Controller
             'nama' => $user->nama_lengkap,
             'divisi' => $user->divisi?->name ?? $last?->divisi,
             'departemen' => $pick(DocumentRequest::DEPARTMENTS, $last?->departemen) ?? $pick(DocumentRequest::DEPARTMENTS, $user->divisi?->name),
-            'jabatan' => $pick(DocumentRequest::JABATAN, $user->jabatan?->name) ?? $pick(DocumentRequest::JABATAN, $last?->jabatan),
             'whatsapp' => $user->no_hp,
             'email' => $user->email,
-            'atasan' => $user->approval?->nama_lengkap ?? $last?->atasan,
             'badan_usaha' => $user->area?->name ?? $last?->badan_usaha,
         ];
     }

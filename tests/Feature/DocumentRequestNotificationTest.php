@@ -78,7 +78,8 @@ class DocumentRequestNotificationTest extends TestCase
         foreach (['081111111111', '082222222222'] as $manager) {
             $this->assertStringContainsString("Pengajuan Dokumen Baru {$request->code}", $messages[$manager]);
             $this->assertStringContainsString('IK · Instruksi Kerja', $messages[$manager]);
-            $this->assertStringContainsString('Budi Pemohon (Leader · Warehouse)', $messages[$manager]);
+            // Jabatan tidak lagi ditanyakan; pemohon tanpa data karyawan cukup departemennya.
+            $this->assertStringContainsString('Budi Pemohon (Warehouse)', $messages[$manager]);
             $this->assertStringContainsString('2. Retur barang (Urgent)', $messages[$manager]);
             $this->assertStringContainsString('Observasi: Jumat, 20 November 2026', $messages[$manager]);
             $this->assertStringContainsString(route('od-report.requests.show', $request), $messages[$manager]);
