@@ -106,13 +106,14 @@ class DocumentRequestTest extends TestCase
         $ik = DocumentCategory::where('code', 'IK')->firstOrFail();
         $this->assertFalse($sop->asksSistem());
         $this->assertTrue($ik->asksSistem());
+        foreach (['SE', 'MEMO'] as $code) {
+            $this->assertFalse(DocumentCategory::where('code', $code)->firstOrFail()->asksSistem(), $code);
+        }
 
-        // Form web: kartu dokumen untuk SOP tidak menampilkan isian sistem/alat, kategori lain tetap.
-        $hiddenSistem = '/data-sistem\s+hidden disabled/';
-        $sopForm = $this->get(route('document-request.create', ['kategori' => 'SOP']))->assertOk()->assertSee('data-asks-sistem="0"', false);
-        $this->assertMatchesRegularExpression($hiddenSistem, $sopForm->getContent());
-        $ikForm = $this->get(route('document-request.create', ['kategori' => 'IK']))->assertOk()->assertSee('data-asks-sistem="1"', false);
-        $this->assertDoesNotMatchRegularExpression($hiddenSistem, $ikForm->getContent());
+        // Form web: kolom sistem/alat hanya ada di kartu dokumen kategori yang menanyakannya.
+        $html = $this->get(route('document-request.create', ['kategori' => 'SOP']))->assertOk()->getContent();
+        $this->assertStringNotContainsString('id="proses-0-'.$sop->id.'-sistem"', $html);
+        $this->assertStringContainsString('id="proses-0-'.$ik->id.'-sistem"', $html);
 
         // Kiriman SOP yang masih membawa sistem/alat diabaikan, bukan ditolak.
         $this->post(route('document-request.store'), $this->payload(['kategori' => $sop->id]))->assertSessionHasNoErrors();
@@ -161,7 +162,7 @@ class DocumentRequestTest extends TestCase
 
         // Aturan browser (required, type=email, minlength tujuan, radio prioritas wajib, min tanggal) berjalan tanpa
         // balasan server, jadi kotaknya harus ada sejak halaman pertama dimuat dan diisi oleh JavaScript wizard.
-        foreach (['nama', 'divisi', 'departemen', 'jabatan', 'whatsapp', 'email', 'kategori', 'proses[0][judul]',
+        foreach (['nama', 'divisi', 'departemen', 'whatsapp', 'email', 'kategori', 'proses[0][judul]',
             'proses[0][tujuan]', 'proses[0][prioritas]', 'obs_tanggal_1', 'obs_tanggal_2'] as $field) {
             $this->assertStringContainsString('data-feedback="'.$field.'"', $html);
         }
@@ -197,19 +198,23 @@ class DocumentRequestTest extends TestCase
         $this->get(route('document-request.create'))->assertOk()
             ->assertSee('id="nama" name="nama" maxlength="100" required autocomplete="name" value=""', false)->assertSee('Masuk');
 
-        // Login: atasan dari approval line; departemen dan jabatan diingat dari pengajuan sebelumnya.
+        // Jabatan dan atasan tidak ditanyakan lagi.
+        $this->get(route('document-request.create'))->assertDontSee('name="jabatan"', false)->assertDontSee('name="atasan"', false);
+
+        // Login: departemen diingat dari pengajuan sebelumnya; jabatan dan atasan diambil dari data karyawan.
         $boss = User::factory()->staff()->create(['nama_lengkap' => 'PAK ATASAN']);
         $user = User::factory()->staff()->create(['nama_lengkap' => 'SITI KARYAWAN', 'approval_id' => $boss->id]);
         $this->actingAs($user)->get(route('document-request.create'))->assertOk()
-            ->assertSee('value="SITI KARYAWAN"', false)->assertSee('value="PAK ATASAN"', false)
+            ->assertSee('value="SITI KARYAWAN"', false)
             ->assertDontSee('<option value="Finance" selected>', false);
 
         $this->actingAs($user)->post(route('document-request.store'), $this->payload(['nama' => 'SITI KARYAWAN', 'departemen' => 'Finance', 'jabatan' => 'Coordinator']));
-        $this->assertSame(1, DocumentRequest::where('user_id', $user->id)->count());
+        $request = DocumentRequest::where('user_id', $user->id)->sole();
+        $this->assertSame('PAK ATASAN', $request->atasan);
+        $this->assertSame($user->jabatan?->name, $request->jabatan);
 
         $this->actingAs($user)->get(route('document-request.create'))->assertOk()
             ->assertSee('<option value="Finance" selected>', false);
-        $this->assertMatchesRegularExpression('/<option value="(Staff|Coordinator)" selected>/', $this->actingAs($user)->get(route('document-request.create'))->getContent());
     }
 
     public function test_the_wizard_falls_back_to_one_long_form_and_dedupes_on_a_server_made_key(): void

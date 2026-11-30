@@ -130,13 +130,13 @@ class DocumentRequestRevisionTest extends TestCase
         $this->assertStringEndsWith('.vsdx', $attachments[1]->path);
         $attachments->each(fn ($a) => Storage::assertExists($a->path));
 
-        // Jenis lain, lebih dari 5 file, atau total lebih dari 10 MB ditolak.
+        // Jenis lain, lebih dari 5 file, atau file di atas batas ukuran kolomnya ditolak.
         $this->submit($this->payload(process: ['lampiran' => [UploadedFile::fake()->create('virus.exe', 10)]], overrides: ['idempotency_key' => 'b']))
             ->assertSessionHasErrors('proses.0.lampiran.0');
         $six = array_map(fn ($i) => UploadedFile::fake()->create("f{$i}.pdf", 10, 'application/pdf'), range(1, 6));
         $this->submit($this->payload(process: ['lampiran' => $six], overrides: ['idempotency_key' => 'c']))->assertSessionHasErrors('proses.0.lampiran');
-        $big = [UploadedFile::fake()->create('a.pdf', 6000, 'application/pdf'), UploadedFile::fake()->create('b.pdf', 6000, 'application/pdf')];
-        $this->submit($this->payload(process: ['lampiran' => $big], overrides: ['idempotency_key' => 'd']))->assertSessionHasErrors('proses.0.lampiran');
+        $big = [UploadedFile::fake()->create('a.pdf', 21 * 1024, 'application/pdf')];
+        $this->submit($this->payload(process: ['lampiran' => $big], overrides: ['idempotency_key' => 'd']))->assertSessionHasErrors('proses.0.lampiran.0');
         $this->assertSame(1, DocumentRequest::count());
     }
 

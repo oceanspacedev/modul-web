@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\SendHelpdeskWebhook;
 use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
+use App\Models\DocumentRequestField;
 use App\Models\DocumentRequestRecipient;
 use App\Models\OdDocument;
 use App\Models\OdDocumentAttachment;
@@ -176,17 +177,17 @@ class HelpdeskIntegrationTest extends TestCase
 
         $fields = $form['fields'];
         // Nama dan WhatsApp diambil dari identitas pelapor, bukan field form.
-        $this->assertSame(['proses', 'nama', 'divisi', 'departemen', 'jabatan', 'badan_usaha', 'atasan', 'whatsapp', 'email', 'obs_tanggal_1', 'obs_tanggal_2', 'obs_catatan'], array_column($fields, 'key'));
+        // Jabatan dan atasan tidak lagi ditanyakan (diambil dari data karyawan).
+        $this->assertSame(['proses', 'nama', 'divisi', 'departemen', 'badan_usaha', 'whatsapp', 'email', 'obs_tanggal_1', 'obs_tanggal_2', 'obs_catatan'], array_column($fields, 'key'));
         $this->assertSame('reporter.phone', self::find($fields, 'whatsapp')['prefill']);
         $this->assertSame('reporter.name', self::find($fields, 'nama')['prefill']);
         $this->assertTrue(self::find($fields, 'nama')['required']);
         $this->assertSame('reporter.email', self::find($fields, 'email')['prefill']);
         $this->assertSame('reporter.unit', self::find($fields, 'divisi')['prefill']);
-        $this->assertSame('reporter.job_level', self::find($fields, 'jabatan')['prefill']);
         $this->assertSame('ticket.business_entity', self::find($fields, 'badan_usaha')['prefill']);
         $this->assertSame(DocumentRequest::DEPARTMENTS, array_column(self::find($fields, 'departemen')['options'], 'value'));
         $this->assertSame(['TEST AREA'], array_column(self::find($fields, 'badan_usaha')['options'], 'value'));
-        $this->assertFalse(self::find($fields, 'atasan')['required']);
+        $this->assertStringContainsString('mediaselular.com', self::find($fields, 'email')['help']);
         $this->assertTrue(self::find($fields, 'obs_tanggal_1')['required']);
         $this->assertSame(['min_date' => 'today'], self::find($fields, 'obs_tanggal_1')['rules']);
 
@@ -196,13 +197,16 @@ class HelpdeskIntegrationTest extends TestCase
         $this->assertSame(1, FormSchema::MAX_DOCUMENTS);
         $this->assertSame(['judul', 'prioritas', 'tujuan', 'sistem', 'lampiran'], array_column($proses['fields'], 'key'));
         $this->assertSame(OdDocument::PRIORITAS, array_column(self::find($proses['fields'], 'prioritas')['options'], 'value'));
+        // Lampiran IK: dokumen kantor dan gambar, sampai 20 MB per file.
+        $lampiran = self::find($proses['fields'], 'lampiran');
+        $this->assertSame('files', $lampiran['type']);
         $this->assertSame([
-            'accept' => OdDocumentAttachment::LAMPIRAN_EXTENSIONS,
-            'max_kb' => OdDocumentAttachment::MAX_KB,
-            'max_files' => OdDocumentAttachment::MAX_FILES,
-            'max_total_kb' => OdDocumentAttachment::MAX_KB,
-        ], self::find($proses['fields'], 'lampiran')['rules']);
-        $this->assertSame(['min' => 10, 'max' => 2000], self::find($proses['fields'], 'tujuan')['rules']);
+            'accept' => DocumentRequestField::DEFAULT_EXTENSIONS,
+            'max_kb' => 20 * 1024,
+            'max_files' => 5,
+        ], $lampiran['rules']);
+        $this->assertContains('png', $lampiran['rules']['accept']);
+        $this->assertSame(['min' => 10, 'max' => 5000], self::find($proses['fields'], 'tujuan')['rules']);
     }
 
     public function test_form_steps_mirror_the_web_wizard(): void
@@ -225,9 +229,7 @@ class HelpdeskIntegrationTest extends TestCase
             'nama' => 'pemohon/identitas',
             'divisi' => 'pemohon/identitas',
             'departemen' => 'pemohon/identitas',
-            'jabatan' => 'pemohon/identitas',
             'badan_usaha' => 'pemohon/identitas',
-            'atasan' => 'pemohon/identitas',
             'whatsapp' => 'pemohon/kontak',
             'email' => 'pemohon/kontak',
             'obs_tanggal_1' => 'observasi/jadwal',
@@ -245,10 +247,10 @@ class HelpdeskIntegrationTest extends TestCase
         // Field di dalam repeater tidak punya langkah sendiri.
         $this->assertArrayNotHasKey('step', self::find($form['fields'], 'proses')['fields'][0]);
 
-        // Kategori bertemplate: petunjuk detail dokumen sama dengan form web.
+        // Kategori bertemplate: petunjuk template ada di kolom template terisi, bukan di bagian detail.
         $this->jobdeskWithTemplate();
         $jd = $this->api()->get('/api/helpdesk/v1/forms/JD')->assertOk()->json('data');
-        $this->assertSame('Isi lengkapnya ada di template. Satu pengajuan untuk satu dokumen. Butuh dokumen lain? Kirim pengajuan baru.', $jd['steps'][0]['sections'][0]['help']);
+        $this->assertSame('Satu pengajuan untuk satu dokumen. Butuh dokumen lain? Kirim pengajuan baru.', $jd['steps'][0]['sections'][0]['help']);
         $this->assertSame(['dokumen', 'pemohon'], array_values(array_unique(array_column($jd['fields'], 'step'))));
     }
 
@@ -268,7 +270,7 @@ class HelpdeskIntegrationTest extends TestCase
         })->unique(fn (array $part) => json_encode($part));
 
         $this->assertCount(1, $pemohon);
-        $this->assertSame(['nama', 'divisi', 'departemen', 'jabatan', 'badan_usaha', 'atasan', 'whatsapp', 'email'], array_column($pemohon->first()['fields'], 'key'));
+        $this->assertSame(['nama', 'divisi', 'departemen', 'badan_usaha', 'whatsapp', 'email'], array_column($pemohon->first()['fields'], 'key'));
     }
 
     public function test_form_for_a_normal_and_a_template_category(): void
@@ -283,7 +285,11 @@ class HelpdeskIntegrationTest extends TestCase
         $proses = self::find($form['fields'], 'proses')['fields'];
         $this->assertSame(['judul', 'prioritas', 'jenis_pengajuan', 'template'], array_column($proses, 'key'));
         $this->assertSame(OdDocument::JENIS_PENGAJUAN, array_column(self::find($proses, 'jenis_pengajuan')['options'], 'value'));
-        $this->assertSame(['accept' => OdDocumentAttachment::TEMPLATE_EXTENSIONS, 'max_kb' => OdDocumentAttachment::MAX_KB], self::find($proses, 'template')['rules']);
+        // Template terisi boleh berupa gambar; petunjuk unduh-isi-unggah ada di keterangan kolomnya.
+        $template = self::find($proses, 'template');
+        $this->assertSame('file', $template['type']);
+        $this->assertSame(['accept' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'], 'max_kb' => 10 * 1024], $template['rules']);
+        $this->assertStringContainsString('Silakan unduh template, isi, kemudian unggah', $template['help']);
         $this->assertContains(['label' => 'Template JD', 'url' => route('document-request.template', $jd)], $form['downloads']);
     }
 
@@ -614,12 +620,13 @@ class HelpdeskIntegrationTest extends TestCase
         $this->assertSame(1, DocumentRequest::withTrashed()->count());
     }
 
-    public function test_api_attachment_total_per_document_is_limited(): void
+    public function test_api_attachment_size_per_file_follows_the_category_form(): void
     {
+        // Lampiran SOP maks. 10 MB per file.
         $this->submit($this->ticket('SOP', ['proses' => [[
             'judul' => 'Penerimaan barang', 'tujuan' => 'Supaya penerimaan barang seragam.', 'prioritas' => 'High',
-            'lampiran' => [UploadedFile::fake()->create('alur.pdf', 6000), UploadedFile::fake()->create('data.pdf', 6000)],
-        ]]]))->assertUnprocessable()->assertJsonValidationErrors(['answers.proses.0.lampiran']);
+            'lampiran' => [UploadedFile::fake()->create('alur.pdf', 11 * 1024)],
+        ]]]))->assertUnprocessable()->assertJsonValidationErrors(['answers.proses.0.lampiran.0']);
 
         $this->assertSame(0, DocumentRequest::count());
     }

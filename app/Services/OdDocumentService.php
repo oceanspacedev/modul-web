@@ -44,12 +44,13 @@ class OdDocumentService
      * Simpan file dari pemohon (lampiran atau template terisi). Nama simpanan acak dengan ekstensi kiriman yang sudah
      * lolos daftar ekstensi validasi (isi file Visio dan Office tidak selalu dikenali dengan benar).
      */
-    public function addAttachment(OdDocument $document, UploadedFile $file, string $kind): OdDocumentAttachment
+    public function addAttachment(OdDocument $document, UploadedFile $file, string $kind, ?string $fieldKey = null): OdDocumentAttachment
     {
         $extension = strtolower($file->getClientOriginalExtension());
 
         return $document->attachments()->create([
             'kind' => $kind,
+            'field_key' => $fieldKey,
             'path' => $file->storeAs('permintaan-dokumen/lampiran/'.now()->format('Y-m'), Str::uuid().'.'.$extension),
             'name' => mb_substr($file->getClientOriginalName(), 0, 200),
             'size' => (int) $file->getSize(),

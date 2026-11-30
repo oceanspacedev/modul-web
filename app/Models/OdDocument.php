@@ -60,16 +60,30 @@ class OdDocument extends Model
         return [
             'submitted_at' => 'date',
             'received_at' => 'date',
+            'answers' => 'array',
         ];
     }
 
-    /** @return BelongsTo<OdDocumentStatus, $this> */
     /** Sistem/alat yang dipakai, kosong untuk kategori yang tidak menanyakannya (mis. SOP, termasuk data lama). */
     public function shownSistem(): ?string
     {
         return DocumentCategory::withoutSistem($this->jenis) ? null : $this->sistem;
     }
 
+    /**
+     * Jawaban kolom tambahan dari form Permintaan Dokumen (Form Pengajuan kategori), beserta label saat diisi.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    public function extraAnswers(): array
+    {
+        return collect((array) $this->answers)
+            ->map(fn ($answer) => ['label' => (string) ($answer['label'] ?? ''), 'value' => (string) ($answer['value'] ?? '')])
+            ->filter(fn (array $answer) => $answer['value'] !== '')
+            ->values()->all();
+    }
+
+    /** @return BelongsTo<OdDocumentStatus, $this> */
     public function status(): BelongsTo
     {
         return $this->belongsTo(OdDocumentStatus::class, 'od_document_status_id');

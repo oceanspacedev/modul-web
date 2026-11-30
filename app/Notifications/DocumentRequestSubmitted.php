@@ -45,7 +45,7 @@ class DocumentRequestSubmitted extends Notification implements ShouldQueue
             "*Pengajuan Dokumen Baru {$request->code}*",
             '',
             'Kategori: '.$request->category?->label(),
-            "Pemohon: {$request->nama} ({$request->jabatan} · {$request->departemen})",
+            "Pemohon: {$request->nama} (".collect([$request->jabatan, $request->departemen])->filter()->implode(' · ').')',
             "WA {$request->whatsapp} · {$request->email}",
             '',
             ...$request->processes->values()->map(fn ($process, $i) => ($i + 1).". {$process->title} ({$process->prioritas})")->all(),

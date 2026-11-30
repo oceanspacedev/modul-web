@@ -26,7 +26,7 @@ class TicketIntake
     ];
 
     /** Field form yang diambil dari answers[...]. */
-    private const ANSWER_KEYS = ['nama', 'whatsapp', 'email', 'divisi', 'departemen', 'jabatan', 'atasan', 'badan_usaha', 'proses', 'obs_tanggal_1', 'obs_tanggal_2', 'obs_catatan'];
+    private const ANSWER_KEYS = ['nama', 'whatsapp', 'email', 'divisi', 'departemen', 'badan_usaha', 'proses', 'obs_tanggal_1', 'obs_tanggal_2', 'obs_catatan'];
 
     /** Nama pemohon dikirim lewat answers.nama (error-nya dikembalikan ke field itu). */
     private bool $nameFromAnswers = false;
@@ -88,10 +88,9 @@ class TicketIntake
         $rules['proses'] = ['required', 'array', 'min:1', 'max:'.FormSchema::MAX_DOCUMENTS];
 
         $validator = Validator::make($data, $rules, [
-            ...DocumentRequestRules::messages(),
+            ...DocumentRequestRules::messages($category),
             'proses.max' => 'Satu pengajuan lewat helpdesk hanya untuk satu dokumen.',
-        ], DocumentRequestRules::attributes());
-        $validator->after(fn ($validator) => DocumentRequestRules::checkLampiranTotal($validator, (array) ($data['proses'] ?? [])));
+        ], DocumentRequestRules::attributes($category));
 
         if ($validator->fails()) {
             throw ValidationException::withMessages($this->remapErrors($validator->errors()->messages()));

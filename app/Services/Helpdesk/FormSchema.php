@@ -5,8 +5,9 @@ namespace App\Services\Helpdesk;
 use App\Models\Area;
 use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
+use App\Models\DocumentRequestField;
 use App\Models\OdDocument;
-use App\Models\OdDocumentAttachment;
+use App\Support\DocumentRequestForm;
 use App\Support\DocumentRequestRules;
 
 /**
@@ -48,12 +49,10 @@ class FormSchema
                         'rules' => ['max' => DocumentRequestRules::DIVISI_MAX],
                     ]),
                     self::field('departemen', 'select', 'Departemen', true, ['prefill' => 'reporter.unit', 'options' => self::options(DocumentRequest::DEPARTMENTS)]),
-                    self::field('jabatan', 'select', 'Jabatan', true, ['prefill' => 'reporter.job_level', 'options' => self::options(DocumentRequest::JABATAN)]),
                     self::field('badan_usaha', 'select', 'Badan usaha', true, [
                         'prefill' => 'ticket.business_entity',
                         'options' => self::options(Area::orderBy('name')->pluck('name')->all()),
                     ]),
-                    self::field('atasan', 'text', 'Atasan langsung', false, ['rules' => ['max' => DocumentRequestRules::ATASAN_MAX]]),
                 ]),
                 ...self::stepFields('pemohon', 'kontak', [
                     // Helpdesk menyembunyikan field ini bila sudah punya nomor pelapor; akun tanpa nomor mengisinya di sini.
@@ -62,7 +61,12 @@ class FormSchema
                         'placeholder' => 'Contoh: 081234567890',
                         'help' => 'Kabar pengajuan dikirim ke nomor ini.',
                     ]),
-                    self::field('email', 'email', 'Email', true, ['prefill' => 'reporter.email', 'rules' => ['max' => DocumentRequestRules::EMAIL_MAX]]),
+                    self::field('email', 'email', 'Email kantor', true, [
+                        'prefill' => 'reporter.email',
+                        'placeholder' => DocumentRequestRules::EMAIL_EXAMPLE,
+                        'help' => DocumentRequestRules::EMAIL_HELP,
+                        'rules' => ['max' => DocumentRequestRules::EMAIL_MAX],
+                    ]),
                 ]),
                 ...($category->needs_observation ? self::stepFields('observasi', 'jadwal', self::observationFields()) : []),
             ],
@@ -79,8 +83,7 @@ class FormSchema
     {
         return [
             ['key' => 'dokumen', 'title' => 'Dokumen', 'category_picker' => true, 'sections' => [
-                ['key' => 'detail', 'title' => 'Detail dokumen', 'help' => ($category->hasTemplate() ? 'Isi lengkapnya ada di template. ' : '')
-                    .'Satu pengajuan untuk satu dokumen. Butuh dokumen lain? Kirim pengajuan baru.'],
+                ['key' => 'detail', 'title' => 'Detail dokumen', 'help' => 'Satu pengajuan untuk satu dokumen. Butuh dokumen lain? Kirim pengajuan baru.'],
             ]],
             ['key' => 'pemohon', 'title' => 'Data pemohon', 'sections' => [
                 ['key' => 'identitas', 'title' => 'Identitas', 'help' => 'Isi sesuai data karyawan.'],
@@ -106,46 +109,49 @@ class FormSchema
      */
     private static function processFields(DocumentCategory $category): array
     {
-        $maxKb = OdDocumentAttachment::MAX_KB;
-        $fields = [
+        return [
             self::field('judul', 'text', 'Judul dokumen', true, [
                 'placeholder' => $category->hasTemplate() ? 'Contoh: Admin Gudang' : 'Contoh: Penerimaan barang di gudang',
                 'rules' => ['max' => DocumentRequestRules::JUDUL_MAX],
             ]),
             self::field('prioritas', 'radio', 'Prioritas', true, ['options' => self::options(OdDocument::PRIORITAS)]),
+            // Kolom lain diatur per kategori di Form Pengajuan (DocumentRequestForm).
+            ...DocumentRequestForm::fields($category)->map(fn (DocumentRequestField $field) => self::requestField($field))->all(),
         ];
+    }
 
-        if ($category->hasTemplate()) {
-            return [
-                ...$fields,
-                self::field('jenis_pengajuan', 'radio', 'Keterangan', true, ['options' => self::options(OdDocument::JENIS_PENGAJUAN)]),
-                self::field('template', 'file', 'Template terisi', true, [
-                    'help' => 'Unduh template, isi, lalu unggah kembali.',
-                    'rules' => ['accept' => OdDocumentAttachment::TEMPLATE_EXTENSIONS, 'max_kb' => $maxKb],
+    /**
+     * Satu kolom Form Pengajuan dalam bentuk kontrak helpdesk. Pilihan panjang tampil sebagai select; file lebih dari satu
+     * memakai tipe files.
+     *
+     * @return array<string, mixed>
+     */
+    private static function requestField(DocumentRequestField $field): array
+    {
+        $extra = array_filter([
+            'help' => $field->help,
+            'placeholder' => $field->placeholder,
+        ], fn ($value) => filled($value));
+
+        return match ($field->type) {
+            DocumentRequestField::TYPE_CHOICE => self::field($field->key, count((array) $field->options) > 6 ? 'select' : 'radio', $field->label, $field->required, [
+                ...$extra, 'options' => self::options((array) $field->options),
+            ]),
+            DocumentRequestField::TYPE_DATE => self::field($field->key, 'date', $field->label, $field->required, $extra),
+            DocumentRequestField::TYPE_FILE => self::field($field->key, $field->multipleFiles() ? 'files' : 'file', $field->label, $field->required, [
+                ...$extra,
+                'help' => trim(($field->help ? $field->help.' ' : '').$field->fileTypesLabel().', maks. '.$field->maxMb().' MB per file.'),
+                'rules' => array_filter([
+                    'accept' => $field->fileExtensions(),
+                    'max_kb' => $field->maxMb() * 1024,
+                    'max_files' => $field->multipleFiles() ? $field->maxFiles() : null,
                 ]),
-            ];
-        }
-
-        return [
-            ...$fields,
-            self::field('tujuan', 'textarea', 'Uraian', true, [
-                'help' => 'Jelaskan proses yang perlu didokumentasikan dan alasannya.',
-                'rules' => ['min' => DocumentRequestRules::TUJUAN_MIN, 'max' => DocumentRequestRules::TUJUAN_MAX],
             ]),
-            ...($category->asksSistem() ? [self::field('sistem', 'text', 'Sistem/alat yang dipakai', false, [
-                'placeholder' => 'Contoh: Accurate, Excel',
-                'rules' => ['max' => DocumentRequestRules::SISTEM_MAX],
-            ])] : []),
-            self::field('lampiran', 'files', 'Lampiran pendukung', false, [
-                'help' => 'Word, PDF, Excel, atau Visio.',
-                'rules' => [
-                    'accept' => OdDocumentAttachment::LAMPIRAN_EXTENSIONS,
-                    'max_kb' => $maxKb,
-                    'max_files' => OdDocumentAttachment::MAX_FILES,
-                    'max_total_kb' => $maxKb,
-                ],
+            default => self::field($field->key, $field->type, $field->label, $field->required, [
+                ...$extra,
+                'rules' => array_filter(['min' => $field->min_length, 'max' => $field->maxLength()]),
             ]),
-        ];
+        };
     }
 
     /**

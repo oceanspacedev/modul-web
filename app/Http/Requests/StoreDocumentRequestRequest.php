@@ -5,13 +5,11 @@ namespace App\Http\Requests;
 use App\Models\DocumentCategory;
 use App\Support\DocumentRequestRules;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
 /**
  * Form Permintaan Dokumen (publik atau login): data pemohon, kategori dokumen, 1–10 item, dan jadwal observasi bila
- * kategorinya butuh observasi. Item biasa berisi judul, uraian, lampiran opsional (Word, PDF, Excel, Visio), prioritas
- * dan sistem; item kategori bertemplate (mis. Jobdesk) berisi judul, keterangan baru/revisi, prioritas, dan template
- * yang sudah diisi. Aturannya ada di DocumentRequestRules, dipakai bersama API helpdesk.
+ * kategorinya butuh observasi. Setiap item berisi judul, prioritas, dan kolom yang diatur di Form Pengajuan kategorinya
+ * (DocumentRequestForm). Aturannya ada di DocumentRequestRules, dipakai bersama API helpdesk.
  */
 class StoreDocumentRequestRequest extends FormRequest
 {
@@ -42,7 +40,7 @@ class StoreDocumentRequestRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return DocumentRequestRules::attributes();
+        return DocumentRequestRules::attributes($this->category());
     }
 
     /**
@@ -50,17 +48,7 @@ class StoreDocumentRequestRequest extends FormRequest
      */
     public function messages(): array
     {
-        return DocumentRequestRules::messages();
-    }
-
-    /**
-     * Total lampiran per dokumen maksimal 10 MB.
-     *
-     * @return array<int, callable>
-     */
-    public function after(): array
-    {
-        return [fn (Validator $validator) => DocumentRequestRules::checkLampiranTotal($validator, (array) $this->file('proses', []))];
+        return DocumentRequestRules::messages($this->category());
     }
 
     public function category(): ?DocumentCategory

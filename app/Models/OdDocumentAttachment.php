@@ -6,8 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * File dari pemohon Permintaan Dokumen untuk satu dokumen: lampiran pendukung uraian, atau template yang sudah diisi
- * (kategori bertemplate seperti Jobdesk). Hanya tim OD yang bisa membukanya.
+ * File dari pemohon Permintaan Dokumen untuk satu dokumen: lampiran pendukung uraian, template yang sudah diisi
+ * (kategori bertemplate seperti Jobdesk), atau file dari kolom tambahan Form Pengajuan (field_key). Hanya tim OD yang
+ * bisa membukanya.
  */
 class OdDocumentAttachment extends Model
 {
@@ -15,16 +16,7 @@ class OdDocumentAttachment extends Model
 
     public const KIND_TEMPLATE = 'template';
 
-    /** Lampiran uraian: Word, PDF, Excel, atau Visio. */
-    public const LAMPIRAN_EXTENSIONS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'vsd', 'vsdx'];
-
-    /** Template terisi: Word, Excel, atau PDF. */
-    public const TEMPLATE_EXTENSIONS = ['doc', 'docx', 'xls', 'xlsx', 'pdf'];
-
-    public const MAX_FILES = 5;
-
-    /** Batas ukuran per file dan total per dokumen, dalam KB. */
-    public const MAX_KB = 10240;
+    /* Jenis dan batas file diatur per kolom di Form Pengajuan kategori (DocumentRequestField). */
 
     protected $guarded = ['id'];
 
@@ -46,6 +38,10 @@ class OdDocumentAttachment extends Model
             'doc', 'docx' => 'fa-file-word',
             'xls', 'xlsx' => 'fa-file-excel',
             'vsd', 'vsdx' => 'fa-project-diagram',
+            'ppt', 'pptx' => 'fa-file-powerpoint',
+            'jpg', 'jpeg', 'png' => 'fa-file-image',
+            'zip', 'rar' => 'fa-file-archive',
+            'txt', 'csv' => 'fa-file-alt',
             default => 'fa-file',
         };
     }

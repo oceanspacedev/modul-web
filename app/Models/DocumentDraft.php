@@ -105,12 +105,14 @@ class DocumentDraft extends Model
 
         return array_filter([
             'Kode permintaan' => $request->code,
-            'Pemohon' => trim($request->nama.' ('.$request->jabatan.')'),
+            'Pemohon' => $request->jabatan ? "{$request->nama} ({$request->jabatan})" : $request->nama,
             'Divisi / departemen' => collect([$request->divisi, $request->departemen])->filter()->implode(' / '),
             'Atasan pemohon' => $request->atasan,
             'Judul yang diminta' => $process->title,
             'Tujuan menurut pemohon' => $process->tujuan,
             'Sistem / alat yang dipakai' => $process->shownSistem(),
+            // Kolom tambahan dari Form Pengajuan kategori.
+            ...collect($process->extraAnswers())->mapWithKeys(fn (array $answer) => [$answer['label'] => $answer['value']])->all(),
             'Prioritas' => $process->prioritas,
             'Catatan tim OD' => $request->catatan_admin,
         ], fn ($value) => filled($value));

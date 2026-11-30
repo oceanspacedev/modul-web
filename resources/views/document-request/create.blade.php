@@ -2,11 +2,9 @@
 
 @php
     $old = fn ($key, $default = null) => old($key, $prefill[$key] ?? $default);
-    $processes = old('proses', [['judul' => '', 'tujuan' => '', 'prioritas' => '', 'sistem' => '']]);
+    $processes = old('proses', [['judul' => '', 'prioritas' => '']]);
     $steps = ['Data pemohon', 'Dokumen', 'Observasi'];
     $chosen = (int) old('kategori', $selectedCategory);
-    $templateMode = (bool) $categories->firstWhere('id', $chosen)?->hasTemplate();
-    $asksSistem = $categories->firstWhere('id', $chosen)?->asksSistem() ?? true;
     $icons = ['SOP' => 'fa-tasks', 'SE' => 'fa-envelope-open-text', 'MEMO' => 'fa-sticky-note', 'IK' => 'fa-tools', 'JD' => 'fa-user-tie', 'PL' => 'fa-bullseye', 'PLAN' => 'fa-bullseye'];
     $required = '<span class="text-danger">*</span>';
 @endphp
@@ -83,17 +81,7 @@
                                 </select>
                                 <div class="invalid-feedback{{ $errors->has('departemen') ? ' d-block' : '' }}" data-feedback="departemen">{{ $errors->first('departemen') }}</div>
                             </div>
-                            <div class="form-group col-md-6">
-                                <label for="jabatan">Jabatan {!! $required !!}</label>
-                                <select class="custom-select @error('jabatan') is-invalid @enderror" id="jabatan" name="jabatan" required>
-                                    <option value="">Pilih jabatan</option>
-                                    @foreach (App\Models\DocumentRequest::JABATAN as $jabatan)
-                                        <option value="{{ $jabatan }}" @selected($old('jabatan') === $jabatan)>{{ $jabatan }}</option>
-                                    @endforeach
-                                </select>
-                                <div class="invalid-feedback{{ $errors->has('jabatan') ? ' d-block' : '' }}" data-feedback="jabatan">{{ $errors->first('jabatan') }}</div>
-                            </div>
-                            <div class="form-group col-md-6 mb-md-0">
+                            <div class="form-group col-md-6 mb-0">
                                 <label for="badan_usaha">Badan usaha {!! $required !!}</label>
                                 <select class="custom-select @error('badan_usaha') is-invalid @enderror" id="badan_usaha" name="badan_usaha" required>
                                     <option value="">Pilih badan usaha</option>
@@ -102,11 +90,6 @@
                                     @endforeach
                                 </select>
                                 <div class="invalid-feedback{{ $errors->has('badan_usaha') ? ' d-block' : '' }}" data-feedback="badan_usaha">{{ $errors->first('badan_usaha') }}</div>
-                            </div>
-                            <div class="form-group col-md-6 mb-0">
-                                <label for="atasan">Atasan langsung <span class="text-muted font-weight-normal">(opsional)</span></label>
-                                <input type="text" class="form-control @error('atasan') is-invalid @enderror" id="atasan" name="atasan" maxlength="100" value="{{ $old('atasan') }}">
-                                @error('atasan')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                         </div>
                     </div>
@@ -126,8 +109,10 @@
                                 <div class="invalid-feedback{{ $errors->has('whatsapp') ? ' d-block' : '' }}" data-feedback="whatsapp">{{ $errors->first('whatsapp') }}</div>
                             </div>
                             <div class="form-group col-md-6 mb-0">
-                                <label for="email">Email perusahaan {!! $required !!}</label>
-                                <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" maxlength="150" required autocomplete="email" value="{{ $old('email') }}">
+                                <label for="email">Email kantor {!! $required !!}</label>
+                                <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" maxlength="150" required autocomplete="email" value="{{ $old('email') }}"
+                                    placeholder="{{ App\Support\DocumentRequestRules::EMAIL_EXAMPLE }}" aria-describedby="emailHelp">
+                                <small class="form-text text-muted" id="emailHelp">{{ App\Support\DocumentRequestRules::EMAIL_HELP }}</small>
                                 <div class="invalid-feedback{{ $errors->has('email') ? ' d-block' : '' }}" data-feedback="email">{{ $errors->first('email') }}</div>
                             </div>
                         </div>
@@ -151,7 +136,7 @@
                                 @foreach ($categories as $category)
                                     <label class="choice-card request-category" for="kategori-{{ $category->id }}">
                                         <input type="radio" class="@error('kategori') is-invalid @enderror" id="kategori-{{ $category->id }}" name="kategori" value="{{ $category->id }}" required
-                                            data-needs-observation="{{ $category->needs_observation ? 1 : 0 }}" data-template="{{ $category->hasTemplate() ? 1 : 0 }}" data-asks-sistem="{{ $category->asksSistem() ? 1 : 0 }}" @checked($chosen === $category->id)>
+                                            data-needs-observation="{{ $category->needs_observation ? 1 : 0 }}" data-title-placeholder="{{ $category->hasTemplate() ? 'Contoh: Admin Gudang' : 'Contoh: Penerimaan barang di gudang' }}" @checked($chosen === $category->id)>
                                         <span class="request-category-check"><i class="fas fa-check"></i></span>
                                         <span class="request-category-icon"><i class="fas {{ $icons[strtoupper($category->code)] ?? 'fa-file-alt' }}"></i></span>
                                         <span class="choice-card-title">{{ $category->code }}</span>
@@ -167,7 +152,7 @@
                                         <div class="request-info-title text-break"><i class="fas fa-lightbulb"></i> Apa itu {{ $category->name }}?</div>
                                         @if ($category->description)<p class="mb-0 text-break">{{ $category->description }}</p>@endif
                                         @if ($category->needs_observation)<p class="request-info-meta mb-0 mt-2">Termasuk observasi langsung oleh tim OD.</p>@endif
-                                        @if ($category->hasTemplate())
+                                        @if ($category->hasTemplate() && ! App\Support\DocumentRequestForm::fields($category)->contains('show_template', true))
                                             <div class="request-template mt-3">
                                                 <strong class="text-break">Template {{ $category->name }}</strong>
                                                 <p class="small text-muted mb-2">Unduh template, isi, lalu unggah kembali di kartu dokumen.</p>
@@ -192,13 +177,12 @@
                             <span class="request-section-icon"><i class="fas fa-file-signature"></i></span>
                             <div>
                                 <h3 class="section-title">Detail dokumen</h3>
-                                <p class="request-section-hint" data-mode="normal" @if ($templateMode) hidden @endif>Satu kartu untuk setiap dokumen.</p>
-                                <p class="request-section-hint" data-mode="template" @if (! $templateMode) hidden @endif>Isi lengkapnya ada di template. Satu kartu untuk setiap dokumen.</p>
+                                <p class="request-section-hint">Satu kartu untuk setiap dokumen.</p>
                             </div>
                         </div>
                         <div id="processList">
                             @foreach ($processes as $i => $process)
-                                @include('document-request._process', ['i' => $i, 'process' => $process, 'templateMode' => $templateMode, 'asksSistem' => $asksSistem])
+                                @include('document-request._process', ['i' => $i, 'process' => $process])
                             @endforeach
                         </div>
                         @error('proses')<div class="alert alert-danger">{{ $message }}</div>@enderror
@@ -252,7 +236,7 @@
 </section>
 
 <template id="processTemplate">
-    @include('document-request._process', ['i' => '__INDEX__', 'process' => [], 'templateMode' => $templateMode, 'asksSistem' => $asksSistem])
+    @include('document-request._process', ['i' => '__INDEX__', 'process' => []])
 </template>
 @endsection
 
@@ -286,41 +270,30 @@
             return needsObservation() ? observationStep : observationStep - 1;
         }
 
-        // Kategori bertemplate (mis. Jobdesk): kartu dokumen berisi keterangan baru/revisi dan template terisi, bukan
-        // uraian, lampiran, dan sistem. SOP juga tidak menanyakan sistem/alat. Bagian yang tidak dipakai dinonaktifkan
-        // supaya tidak divalidasi atau terkirim.
+        // Kolom detail dokumen mengikuti Form Pengajuan kategori terpilih: kolom kategori lain disembunyikan dan
+        // dinonaktifkan supaya tidak divalidasi atau terkirim.
         function syncMode(root) {
             const chosen = chosenCategory();
-            const template = !!chosen && chosen.dataset.template === '1';
-            root.querySelectorAll('[data-mode]').forEach(part => {
-                const off = part.dataset.mode !== (template ? 'template' : 'normal');
+            root.querySelectorAll('[data-category-fields]').forEach(part => {
+                const off = !chosen || part.dataset.categoryFields !== chosen.value;
                 part.hidden = off;
-                if (part.tagName === 'FIELDSET') { part.disabled = off; }
+                part.disabled = off;
             });
-            const asksSistem = !chosen || chosen.dataset.asksSistem === '1';
-            root.querySelectorAll('[data-sistem]').forEach(part => {
-                part.hidden = !asksSistem;
-                part.disabled = !asksSistem;
-            });
-            root.querySelectorAll('[data-placeholder-normal]').forEach(input => {
-                input.placeholder = template ? input.dataset.placeholderTemplate : input.dataset.placeholderNormal;
+            root.querySelectorAll('[data-title-input]').forEach(input => {
+                if (chosen) { input.placeholder = chosen.dataset.titlePlaceholder; }
             });
         }
 
-        // Lampiran: maksimal 5 file, total 10 MB, hanya Word, PDF, Excel, atau Visio.
-        const lampiranTypes = @json(App\Models\OdDocumentAttachment::LAMPIRAN_EXTENSIONS);
-        const maxFiles = {{ App\Models\OdDocumentAttachment::MAX_FILES }};
-        const maxBytes = {{ App\Models\OdDocumentAttachment::MAX_KB * 1024 }};
+        // Batas file tiap kolom (jenis, jumlah, ukuran per file) dari Form Pengajuan kategori.
         function checkFiles(input) {
             const files = [...input.files];
+            const types = (input.dataset.extensions || '').split(',');
+            const maxFiles = Number(input.dataset.maxFiles || 1);
+            const maxBytes = Number(input.dataset.maxBytes || 0);
             let message = '';
-            if (input.hasAttribute('data-lampiran')) {
-                if (files.length > maxFiles) { message = 'Maksimal ' + maxFiles + ' file per dokumen.'; }
-                else if (files.some(f => !lampiranTypes.includes(f.name.split('.').pop().toLowerCase()))) { message = 'Lampiran harus berupa Word, PDF, Excel, atau Visio.'; }
-                else if (files.reduce((sum, f) => sum + f.size, 0) > maxBytes) { message = 'Total lampiran satu dokumen maksimal 10 MB.'; }
-            } else if (files[0] && files[0].size > maxBytes) {
-                message = 'Ukuran template maksimal 10 MB.';
-            }
+            if (files.length > maxFiles) { message = input.dataset.label + ' maksimal ' + maxFiles + ' file.'; }
+            else if (files.some(f => !types.includes(f.name.split('.').pop().toLowerCase()))) { message = input.dataset.label + ' harus berupa ' + input.dataset.types + '.'; }
+            else if (maxBytes && files.some(f => f.size > maxBytes)) { message = 'Ukuran ' + input.dataset.label + ' maksimal ' + Math.round(maxBytes / 1048576) + ' MB per file.'; }
             input.setCustomValidity(message);
             mark(input, !message);
         }
@@ -429,7 +402,7 @@
         });
         form.querySelectorAll('input[name="kategori"]').forEach(radio => radio.addEventListener('change', syncCategory));
         list.addEventListener('change', event => {
-            if (event.target.matches('input[type="file"]')) { checkFiles(event.target); }
+            if (event.target.matches('input[data-request-file]')) { checkFiles(event.target); }
         });
         list.addEventListener('click', event => {
             const button = event.target.closest('[data-remove-process]');
