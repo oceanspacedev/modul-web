@@ -29,7 +29,7 @@
                 {{-- Setelah kunci jawaban diperbaiki, nilai yang sudah tersimpan baru berubah lewat tombol ini. --}}
                 @if($resultCount > 0)
                     <form action="{{ route('training.regrade', $training) }}" method="POST" class="d-inline m-0"
-                        onsubmit="return confirm(@js('Hitung ulang nilai '.$resultCount.' hasil kuis memakai kunci jawaban saat ini? Jawaban peserta dan nilai essay tidak berubah.'))">
+                        data-confirm="{{ 'Hitung ulang nilai '.$resultCount.' hasil kuis memakai kunci jawaban saat ini? Jawaban peserta dan nilai essay tidak berubah.' }}">
                         @csrf
                         <button type="submit" class="btn btn-default" title="Nilai peserta dihitung lagi memakai kunci jawaban saat ini">
                             <i class="fas fa-calculator"></i> Hitung Ulang Nilai
@@ -77,7 +77,7 @@
                         <span class="badge badge-secondary">Kuis terkunci</span>
                     @endif
                     @if($questions->count() > 0)
-                    <form action="/training/{{ $training->id }}/questions/delete-all" method="POST" class="d-inline m-0" onsubmit="return confirm('Apakah Anda yakin ingin menghapus SEMUA soal kuis ini?')">
+                    <form action="/training/{{ $training->id }}/questions/delete-all" method="POST" class="d-inline m-0" data-confirm="Apakah Anda yakin ingin menghapus SEMUA soal kuis ini?">
                         @csrf
                         <button type="submit" class="btn btn-default btn-xs text-danger">
                             Hapus Semua Soal
@@ -124,7 +124,7 @@
                             <button type="button" class="btn btn-default btn-xs" data-toggle="modal" data-target="#editModal_{{ $q->id }}">
                                 Edit
                             </button>
-                            <form action="{{ route('training.questions.destroy', [$training, $q]) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('Hapus soal ini?')">
+                            <form action="{{ route('training.questions.destroy', [$training, $q]) }}" method="POST" class="d-inline m-0" data-confirm="Hapus soal ini?">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-default btn-xs text-danger">

@@ -55,13 +55,15 @@
                                 @if ($isLeader)<td>{{ $draft->user?->nama_lengkap ?? '-' }}</td>@endif
                                 <td class="text-nowrap">{{ $draft->updated_at->format('d/m/Y H:i') }}</td>
                                 <td class="text-right text-nowrap">
-                                    <a href="{{ route('document-builder.edit', $draft) }}" class="btn btn-default btn-sm" title="Edit"><i class="fas fa-pen"></i></a>
-                                    <a href="{{ route('document-builder.word', $draft) }}" class="btn btn-default btn-sm" title="Unduh Word"><i class="far fa-file-word"></i></a>
-                                    <form action="{{ route('document-builder.destroy', $draft) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus dokumen ini?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-default btn-sm text-danger" title="Hapus"><i class="fas fa-trash"></i></button>
-                                    </form>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <a href="{{ route('document-builder.edit', $draft) }}" class="btn btn-default btn-xs">Edit</a>
+                                        <a href="{{ route('document-builder.word', $draft) }}" class="btn btn-default btn-xs">Word</a>
+                                        <form action="{{ route('document-builder.destroy', $draft) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus dokumen '.$draft->title.'?' }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -76,11 +78,7 @@
                     </tbody>
                 </table>
             </div>
-            @if ($drafts->hasPages())
-                <div class="card-footer d-flex justify-content-end">
-                    {{ $drafts->links('pagination::bootstrap-4') }}
-                </div>
-            @endif
+            <x-list-footer :items="$drafts" noun="dokumen" />
         </div>
     </div>
 </section>

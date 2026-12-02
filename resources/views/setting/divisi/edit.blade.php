@@ -13,7 +13,7 @@
 
     <section class="content">
         <div class="container-fluid">
-            <x-flash />
+            <x-flash :with-errors="false" />
 
             <div class="row">
                 <div class="col-lg-6">
@@ -23,27 +23,36 @@
                             @method('PUT')
                             <div class="card-body">
                                 <div class="form-group">
-                                    <label for="name">Nama Divisi</label>
-                                    <input type="text" class="form-control" id="name" name="name"
-                                        value="{{ old('name', $divisi->name) }}" required>
+                                    <label for="name">Nama Divisi <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control @error('name') is-invalid @enderror" id="name" name="name"
+                                        value="{{ old('name', $divisi->name) }}" maxlength="255" required>
+                                    @error('name')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
                                 <div class="form-group">
                                     <label for="area_id">Area</label>
-                                    <select class="custom-select select2" id="area_id" name="area_id" style="width: 100%;">
+                                    <select class="custom-select select2 @error('area_id') is-invalid @enderror" id="area_id" name="area_id" style="width: 100%;">
                                         <option value="">-- Tanpa Area --</option>
                                         @foreach ($areas as $area)
                                             <option value="{{ $area->id }}" @selected((string) old('area_id', $divisi->area_id) === (string) $area->id)>{{ $area->name }}</option>
                                         @endforeach
                                     </select>
+                                    @error('area_id')
+                                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                                    @enderror
                                 </div>
                                 <div class="form-group mb-0">
                                     <label for="manager_id">Kepala Divisi</label>
-                                    <select class="custom-select select2" id="manager_id" name="manager_id" style="width: 100%;">
+                                    <select class="custom-select select2 @error('manager_id') is-invalid @enderror" id="manager_id" name="manager_id" style="width: 100%;">
                                         <option value="">-- Belum Ada --</option>
                                         @foreach ($managers as $manager)
                                             <option value="{{ $manager->id }}" @selected((string) old('manager_id', $divisi->manager_id) === (string) $manager->id)>{{ $manager->nama_lengkap }}</option>
                                         @endforeach
                                     </select>
+                                    @error('manager_id')
+                                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                                    @enderror
                                     <small class="form-text text-muted">Disarankan sebagai approval line default karyawan divisi ini.</small>
                                 </div>
                             </div>

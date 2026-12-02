@@ -294,14 +294,14 @@ class UserImpersonationTest extends TestCase
     {
         $admin = $this->superAdmin();
 
-        // Tab Semua punya kotak centang massal: 13 kolom.
+        // Tab Semua punya kotak centang massal: 8 kolom.
         $semua = $this->actingAs($admin)->get('/user')->assertOk()->getContent();
-        $this->assertSame(13, preg_match_all('/<th[\s>]/', $semua), 'Tab Semua harus punya 13 kolom.');
+        $this->assertSame(8, preg_match_all('/<th[\s>]/', $semua), 'Tab Semua harus punya 8 kolom.');
 
-        // Tab Arsip tidak punya kotak centang, jadi baris "tidak ada data" tidak boleh melebar 13 kolom.
+        // Tab Arsip tidak punya kotak centang, jadi baris "tidak ada data" tidak boleh melebar 8 kolom.
         $arsip = $this->actingAs($admin)->get('/user?tab=arsip')->assertOk()->getContent();
-        $this->assertSame(12, preg_match_all('/<th[\s>]/', $arsip), 'Tab Arsip harus punya 12 kolom.');
-        $this->assertStringContainsString('colspan="12"', $arsip);
+        $this->assertSame(7, preg_match_all('/<th[\s>]/', $arsip), 'Tab Arsip harus punya 7 kolom.');
+        $this->assertStringContainsString('colspan="7"', $arsip);
     }
 
     public function test_inactive_user_is_labelled_in_indonesian(): void

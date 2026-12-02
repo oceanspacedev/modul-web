@@ -83,7 +83,7 @@
                                 @error('effective_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
 
-                            <button type="submit" class="btn btn-primary btn-block"><i class="fas fa-save"></i> Simpan</button>
+                            <button type="submit" class="btn btn-primary btn-block">Simpan</button>
                             <button type="submit" name="after" value="show" class="btn btn-default btn-block">Simpan &amp; Pratinjau</button>
                             <p class="small text-muted mt-2 mb-0" data-dirty-note hidden>Ada perubahan yang belum disimpan.</p>
                         </div>

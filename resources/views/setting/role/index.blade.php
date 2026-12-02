@@ -147,7 +147,7 @@
                                                 <div class="d-inline-flex align-items-center gap-1">
                                                     <a href="{{ route('roles.edit', $role->id) }}" class="btn btn-default btn-xs">Atur Hak Akses</a>
                                                     @unless ($role->isBuiltIn())
-                                                        <form action="{{ route('roles.destroy', $role->id) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus jabatan '.$role->name.'?'))">
+                                                        <form action="{{ route('roles.destroy', $role->id) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus jabatan '.$role->name.'?' }}">
                                                             @csrf
                                                             @method('DELETE')
                                                             <button type="submit" class="btn btn-default btn-xs text-danger" title="Hapus jabatan">
@@ -280,7 +280,7 @@
                                     <div class="card-footer d-flex align-items-center flex-wrap gap-2">
                                         <a href="{{ route('roles.edit', $role->id) }}" class="btn btn-default btn-sm flex-grow-1">Atur Hak Akses</a>
                                         @unless ($role->isBuiltIn())
-                                            <form action="{{ route('roles.destroy', $role->id) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus jabatan '.$role->name.'?'))">
+                                            <form action="{{ route('roles.destroy', $role->id) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus jabatan '.$role->name.'?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-default btn-sm text-danger" title="Hapus jabatan">
@@ -326,7 +326,7 @@
                         <table class="table table-hover mb-0" id="userRoleTable">
                             <thead>
                                 <tr>
-                                    <th style="width: 50px;" class="text-center">No</th>
+                                    <th style="width: 60px;" class="text-center">No</th>
                                     <th>Nama Lengkap</th>
                                     <th>Username / Kontak</th>
                                     <th>Divisi</th>
@@ -391,12 +391,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <span class="text-muted small">
-                            Menampilkan {{ $users->firstItem() ?? 0 }}-{{ $users->lastItem() ?? 0 }} dari {{ $users->total() }} pengguna
-                        </span>
-                        {{ $users->links('pagination::bootstrap-4') }}
-                    </div>
+                    <x-list-footer :items="$users" noun="pengguna" />
                 </div>
             </div>
         </div>

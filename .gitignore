@@ -28,3 +28,7 @@ Thumbs.db
 
 # Talenta employee exports (personal data)
 /talenta-*.json
+
+# Aplikasi demo untuk merekam video panduan
+/.env.guide
+/storage/guide-demo

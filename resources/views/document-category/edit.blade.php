@@ -8,9 +8,10 @@
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
-        <x-page-header :title="$category->label()" subtitle="Ubah kategori dan tahapannya"
+        <x-page-header title="Edit Kategori" :subtitle="$category->label()"
             :breadcrumbs="['Kategori Dokumen' => route('document-category.index'), $category->code => null]">
             <x-slot:actions>
+                <a href="{{ route('document-category.index') }}" class="btn btn-default"><i class="fas fa-arrow-left"></i> Kembali</a>
                 <a href="{{ route('document-category.request-form.edit', $category) }}" class="btn btn-default"><i class="fas fa-list-alt"></i> Form Pengajuan</a>
                 <a href="{{ route('document-category.builder-steps.edit', $category) }}" class="btn btn-default"><i class="fas fa-magic"></i> Langkah Builder</a>
             </x-slot:actions>
@@ -146,8 +147,8 @@
                         <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <button type="button" class="btn btn-default btn-sm" id="addStage"><i class="fas fa-plus"></i> Tambah tahap</button>
                             <div class="d-flex flex-wrap gap-2">
-                                <a href="{{ route('document-category.index') }}" class="btn btn-default btn-sm">Kembali</a>
-                                <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+                                <a href="{{ route('document-category.index') }}" class="btn btn-default">Batal</a>
+                                <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
                             </div>
                         </div>
                     </div>

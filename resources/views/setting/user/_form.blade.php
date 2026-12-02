@@ -19,66 +19,74 @@
         <div class="row">
             <div class="form-group col-lg-6">
                 <label for="employee_id">ID Karyawan</label>
-                <input type="text" class="form-control" id="employee_id" name="employee_id" maxlength="255"
+                <input type="text" class="form-control @error('employee_id') is-invalid @enderror" id="employee_id" name="employee_id" maxlength="255"
                     value="{{ old('employee_id', $user->employee_id) }}" placeholder="Contoh: 25.02.001">
+                <x-field-error name="employee_id" />
             </div>
             <div class="form-group col-lg-6">
                 <label for="nama_lengkap">Nama Lengkap <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="nama_lengkap" name="nama_lengkap" maxlength="255" required
+                <input type="text" class="form-control @error('nama_lengkap') is-invalid @enderror" id="nama_lengkap" name="nama_lengkap" maxlength="255" required
                     value="{{ old('nama_lengkap', $user->nama_lengkap) }}">
+                <x-field-error name="nama_lengkap" />
             </div>
             <div class="form-group col-lg-6">
                 <label for="no_hp">No. HP</label>
-                <input type="tel" class="form-control" id="no_hp" name="no_hp" maxlength="20" placeholder="Contoh: 081234567890"
+                <input type="tel" class="form-control @error('no_hp') is-invalid @enderror" id="no_hp" name="no_hp" maxlength="20" placeholder="Contoh: 081234567890"
                     value="{{ old('no_hp', $user->no_hp) }}" @disabled(! $canChangePhone)>
+                <x-field-error name="no_hp" />
                 <small class="form-text text-muted">Dipakai sebagai nomor kontak sekaligus login WhatsApp melalui OTP.@unless ($canChangePhone) Hanya admin yang dapat mengubah No. HP.@endunless</small>
             </div>
             <div class="form-group col-lg-6">
                 <label for="email">Email</label>
-                <input type="email" class="form-control" id="email" name="email" maxlength="255"
+                <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" maxlength="255"
                     value="{{ old('email', $user->email) }}" placeholder="contoh@email.com">
+                <x-field-error name="email" />
             </div>
             <div class="form-group col-lg-6">
                 <label for="area_id">Area <span class="text-danger">*</span></label>
-                <select class="form-control select2" id="area_id" name="area_id" style="width: 100%;" required>
+                <select class="form-control select2 @error('area_id') is-invalid @enderror" id="area_id" name="area_id" style="width: 100%;" required>
                     <option value="">-- Pilih Area --</option>
                     @foreach ($areas as $area)
                         <option value="{{ $area->id }}" @selected((string) old('area_id', $user->area_id) === (string) $area->id)>{{ $area->name }}</option>
                     @endforeach
                 </select>
+                <x-field-error name="area_id" />
             </div>
             <div class="form-group col-lg-6">
                 <label for="divisi_id">Divisi <span class="text-danger">*</span></label>
-                <select class="form-control select2" id="divisi_id" name="divisi_id" style="width: 100%;" required>
+                <select class="form-control select2 @error('divisi_id') is-invalid @enderror" id="divisi_id" name="divisi_id" style="width: 100%;" required>
                     <option value="">-- Pilih Divisi --</option>
                     @foreach ($divisis as $divisi)
                         <option value="{{ $divisi->id }}" @selected((string) old('divisi_id', $user->divisi_id) === (string) $divisi->id)>{{ $divisi->name }}</option>
                     @endforeach
                 </select>
+                <x-field-error name="divisi_id" />
                 <small class="form-text text-muted">Divisi tidak harus sama dengan Area karyawan.</small>
             </div>
             <div class="form-group col-lg-6">
                 <label for="role_id">Jabatan <span class="text-danger">*</span></label>
-                <select class="form-control select2" id="role_id" name="role_id" style="width: 100%;" required>
+                <select class="form-control select2 @error('role_id') is-invalid @enderror" id="role_id" name="role_id" style="width: 100%;" required>
                     <option value="">-- Pilih Jabatan --</option>
                     @foreach ($roles as $role)
                         <option value="{{ $role->id }}" data-admin="{{ $role->name === 'ADMIN' ? 1 : 0 }}" data-requires-approval="{{ $role->requires_approval ? 1 : 0 }}"
                             @selected($selectedRoleId === (string) $role->id)>{{ $role->name }}</option>
                     @endforeach
                 </select>
+                <x-field-error name="role_id" />
             </div>
             <div class="form-group col-lg-6">
                 <label for="position_id">Posisi</label>
-                <select class="form-control select2" id="position_id" name="position_id" style="width: 100%;">
+                <select class="form-control select2 @error('position_id') is-invalid @enderror" id="position_id" name="position_id" style="width: 100%;">
                     <option value="">-- Pilih Posisi --</option>
                     @foreach ($positions as $position)
                         <option value="{{ $position->id }}" @selected((string) old('position_id', $user->position_id) === (string) $position->id)>{{ $position->name }}</option>
                     @endforeach
                 </select>
+                <x-field-error name="position_id" />
             </div>
             <div class="form-group col-12">
                 <label for="approval_id">Approval Line <span class="text-danger d-none" id="approvalRequired">*</span></label>
-                <select class="form-control select2" id="approval_id" name="approval_id" style="width: 100%;" @disabled($approvalLocked)>
+                <select class="form-control select2 @error('approval_id') is-invalid @enderror" id="approval_id" name="approval_id" style="width: 100%;" @disabled($approvalLocked)>
                     <option value="">-- Tanpa Approval Line --</option>
                     @foreach ($approverGroups as $group => $options)
                         <optgroup label="{{ $group }}">
@@ -88,6 +96,7 @@
                         </optgroup>
                     @endforeach
                 </select>
+                <x-field-error name="approval_id" />
                 @if ($approvalLocked)
                     <input type="hidden" name="approval_id" value="{{ auth()->id() }}">
                     <small class="form-text text-muted">Karyawan baru yang Anda tambahkan otomatis menjadi anggota tim Anda.</small>
@@ -118,6 +127,7 @@
                         <input type="radio" name="data_access" value="selected" autocomplete="off" @checked($dataAccess === 'selected')> Badan Usaha Tertentu
                     </label>
                 </div>
+                <x-field-error name="data_access" />
             </div>
             @unless ($isGlobalAdminRecord)
                 <div class="form-group d-none" id="confirmGlobalAccess">
@@ -125,16 +135,18 @@
                         <input type="checkbox" class="custom-control-input" id="confirm_global_access" name="confirm_global_access" value="1" @checked(old('confirm_global_access'))>
                         <label class="custom-control-label" for="confirm_global_access">Saya yakin menjadikan karyawan ini super admin</label>
                     </div>
+                    <x-field-error name="confirm_global_access" />
                     <small class="form-text text-muted">Super admin melihat dan mengelola data karyawan di semua badan usaha, dan dapat memberikan jabatan ADMIN kepada karyawan lain. Pilih Badan Usaha Tertentu bila admin cukup mengelola badan usaha tertentu.</small>
                 </div>
             @endunless
             <div class="form-group mb-0" id="dataAccessAreasGroup">
                 <label for="data_access_areas">Badan Usaha <span class="text-danger">*</span></label>
-                <select class="form-control select2" id="data_access_areas" name="data_access_areas[]" multiple style="width: 100%;">
+                <select class="form-control select2 @error('data_access_areas') is-invalid @enderror" id="data_access_areas" name="data_access_areas[]" multiple style="width: 100%;">
                     @foreach ($allAreas as $area)
                         <option value="{{ $area->id }}" @selected(in_array((string) $area->id, $dataAccessAreaIds, true))>{{ $area->name }}</option>
                     @endforeach
                 </select>
+                <x-field-error name="data_access_areas[]" />
                 <small class="form-text text-muted">Admin melihat karyawan di badan usaha ini, ditambah anggota timnya sendiri.</small>
             </div>
         </div>
@@ -153,14 +165,16 @@
                 @endunless
                 <div class="form-group">
                     <label for="username">Username <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" id="username" name="username" maxlength="255" required
+                    <input type="text" class="form-control @error('username') is-invalid @enderror" id="username" name="username" maxlength="255" required
                         value="{{ old('username', $user->username) }}" @disabled(! $canChangeCredentials)>
+                    <x-field-error name="username" />
                     <small class="form-text text-muted">Username tidak boleh mengandung spasi.</small>
                 </div>
                 <div class="form-group mb-0">
                     <label for="password">Password @unless ($isEdit)<span class="text-danger">*</span>@endunless</label>
-                    <input type="password" class="form-control" id="password" name="password" maxlength="255" autocomplete="new-password"
+                    <input type="password" class="form-control @error('password') is-invalid @enderror" id="password" name="password" maxlength="255" autocomplete="new-password"
                         placeholder="{{ $isEdit ? 'Kosongkan jika tidak diubah' : 'Masukkan password' }}" @required(! $isEdit) @disabled(! $canChangeCredentials)>
+                    <x-field-error name="password" />
                 </div>
             </div>
         </div>
@@ -194,12 +208,13 @@
 
                     <div class="form-group mt-3 mb-0">
                         <label for="od_access">OD Report</label>
-                        <select class="form-control" id="od_access" name="od_access">
+                        <select class="form-control @error('od_access') is-invalid @enderror" id="od_access" name="od_access">
                             <option value="">Tidak ada akses</option>
                             @foreach (App\Models\User::OD_ACCESS as $value => $label)
                                 <option value="{{ $value }}" @selected(old('od_access', $isEdit ? $user->odReportAccess() : null) === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
+                        <x-field-error name="od_access" />
                         <small class="form-text text-muted">Staff: laporan & dokumen miliknya. Leader: seluruh tim + pengaturan.</small>
                     </div>
                 </div>

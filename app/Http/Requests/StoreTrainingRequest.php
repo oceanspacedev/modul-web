@@ -52,6 +52,31 @@ class StoreTrainingRequest extends FormRequest
     }
 
     /**
+     * Nama kolom di pesan validasi, sama dengan label di form.
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'title' => 'judul',
+            'trainer_id' => 'pemateri',
+            'description' => 'deskripsi',
+            'training_date' => 'tanggal',
+            'start_time' => 'jam mulai',
+            'end_time' => 'jam selesai',
+            'meeting_link' => 'tautan meeting',
+            'meeting_platform' => 'platform pelatihan',
+            'meeting_account_id' => 'akun meeting',
+            'participants' => 'peserta',
+            'participant_file' => 'file peserta',
+            'documents' => 'dokumen materi',
+            'documents.*' => 'dokumen materi',
+            'status' => 'status',
+        ];
+    }
+
+    /**
      * Columns written to the trainings table.
      *
      * @return array<string, mixed>
@@ -160,16 +185,6 @@ class StoreTrainingRequest extends FormRequest
     {
         return [
             'participants.required_without' => 'Pilih minimal satu peserta atau impor peserta dari file Excel.',
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function attributes(): array
-    {
-        return [
-            'participant_file' => 'file peserta',
         ];
     }
 }

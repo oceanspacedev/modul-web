@@ -18,8 +18,8 @@
 
         <div class="card">
             <div class="card-header filter-toolbar">
-                <form action="{{ route('document-category.index') }}" method="GET" class="w-100 m-0" role="search">
-                    <x-search-field placeholder="Cari kode atau nama..." :clear-url="route('document-category.index')" style="max-width: 360px;" />
+                <form action="{{ route('document-category.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
+                    <x-search-field placeholder="Cari kode atau nama..." :clear-url="route('document-category.index')" />
                 </form>
             </div>
             <div class="card-body table-responsive p-0">
@@ -62,13 +62,15 @@
                                     @endforelse
                                 </td>
                                 <td class="text-right text-nowrap">
-                                    <a href="{{ route('document-category.request-form.edit', $category) }}" class="btn btn-default btn-xs" title="Atur kolom yang diisi pemohon"><i class="fas fa-list-alt"></i> Form</a>
-                                    <a href="{{ route('document-category.edit', $category) }}" class="btn btn-default btn-xs">Ubah</a>
-                                    <form action="{{ route('document-category.destroy', $category) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus kategori '.$category->code.'?'))">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-default btn-xs text-danger" @disabled($usage !== []) title="{{ $usage !== [] ? "Sudah dipakai ({$usageText}), nonaktifkan saja" : 'Hapus' }}">Hapus</button>
-                                    </form>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <a href="{{ route('document-category.request-form.edit', $category) }}" class="btn btn-default btn-xs" title="Atur kolom yang diisi pemohon">Form</a>
+                                        <a href="{{ route('document-category.edit', $category) }}" class="btn btn-default btn-xs">Edit</a>
+                                        <form action="{{ route('document-category.destroy', $category) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus kategori '.$category->code.'?' }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-default btn-xs text-danger" @disabled($usage !== []) title="{{ $usage !== [] ? "Sudah dipakai ({$usageText}), nonaktifkan saja" : 'Hapus' }}">Hapus</button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -85,7 +87,7 @@
                     </tbody>
                 </table>
             </div>
-            <div class="card-footer text-muted small">Total {{ $categories->count() }} kategori</div>
+            <x-list-footer :items="$categories" noun="kategori" />
         </div>
 
         <div class="card">
@@ -104,7 +106,7 @@
                                     <td><strong>{{ $recipient->name }}</strong></td>
                                     <td>{{ App\Support\WhatsAppNumber::toLocal($recipient->whatsapp) ?? $recipient->whatsapp }}</td>
                                     <td class="text-right text-nowrap">
-                                        <form action="{{ route('document-category.recipients.destroy', $recipient) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus nomor '.$recipient->name.'?'))">
+                                        <form action="{{ route('document-category.recipients.destroy', $recipient) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus nomor '.$recipient->name.'?' }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>

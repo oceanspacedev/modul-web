@@ -15,20 +15,20 @@
 
     <section class="content">
         <div class="container-fluid">
-            <x-flash />
+            <x-flash :with-errors="false" />
 
             <div class="card">
                 {{-- Pencarian dan pembagian halaman dijalankan server; mengetik langsung mencari (lihat layout.footer). --}}
                 <div class="card-header filter-toolbar">
-                    <form action="{{ route('divisi.index') }}" method="GET" class="w-100 m-0" role="search">
-                        <x-search-field placeholder="Cari divisi, area, atau kepala divisi..." :clear-url="route('divisi.index')" style="max-width: 360px;" />
+                    <form action="{{ route('divisi.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
+                        <x-search-field placeholder="Cari divisi, area, atau kepala divisi..." :clear-url="route('divisi.index')" />
                     </form>
                 </div>
                 <div class="card-body table-responsive p-0{{ $divisis->isEmpty() ? ' table-empty-wrap' : '' }}">
                     <table class="table table-head-fixed text-nowrap">
                         <thead>
                             <tr>
-                                <th style="width: 70px;">No</th>
+                                <th style="width: 60px;" class="text-center">No</th>
                                 <th>Nama Divisi</th>
                                 <th>Area</th>
                                 <th>Kepala Divisi</th>
@@ -39,7 +39,7 @@
                         <tbody>
                             @forelse ($divisis as $divisi)
                                 <tr>
-                                    <td class="text-muted">{{ $divisis->firstItem() + $loop->index }}</td>
+                                    <td class="text-center text-muted">{{ $divisis->firstItem() + $loop->index }}</td>
                                     <td><strong>{{ $divisi->name }}</strong></td>
                                     <td>{{ $divisi->area->name ?? '-' }}</td>
                                     <td>{{ $divisi->manager->nama_lengkap ?? '-' }}</td>
@@ -47,7 +47,7 @@
                                     <td class="text-right">
                                         <div class="d-inline-flex align-items-center gap-1">
                                             <a href="{{ route('divisi.edit', $divisi) }}" class="btn btn-default btn-xs">Edit</a>
-                                            <form action="{{ route('divisi.destroy', $divisi) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus divisi '.$divisi->name.'?'))">
+                                            <form action="{{ route('divisi.destroy', $divisi) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus divisi '.$divisi->name.'?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
@@ -71,18 +71,15 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <span class="text-muted small">Total {{ $divisis->total() }} divisi</span>
-                    {{ $divisis->links('pagination::bootstrap-4') }}
-                </div>
+                <x-list-footer :items="$divisis" noun="divisi" />
             </div>
         </div>
     </section>
 
     <!-- Modal -->
-    <form action="{{ route('divisi.store') }}" method="POST" enctype="multipart/form-data">
+    <form action="{{ route('divisi.store') }}" method="POST">
         @csrf
-        <div class="modal fade" id="addDivisi" tabindex="-1" aria-labelledby="addDivisiLabel" aria-hidden="true">
+        <div class="modal fade" id="addDivisi" tabindex="-1" aria-labelledby="addDivisiLabel" aria-hidden="true" @if ($errors->any()) data-show-on-load @endif>
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
@@ -91,26 +88,36 @@
                     </div>
                     <div class="modal-body">
                         <div class="form-group">
-                            <label for="name">Nama Divisi</label>
-                            <input class="form-control" type="text" id="name" name="name">
+                            <label for="name">Nama Divisi <span class="text-danger">*</span></label>
+                            <input class="form-control @error('name') is-invalid @enderror" type="text" id="name" name="name"
+                                value="{{ old('name') }}" placeholder="Contoh: Human Capital" maxlength="255" required>
+                            @error('name')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
                         </div>
                         <div class="form-group">
                             <label for="area_id">Area</label>
-                            <select class="custom-select select2" id="area_id" name="area_id" style="width: 100%;">
+                            <select class="custom-select select2 @error('area_id') is-invalid @enderror" id="area_id" name="area_id" style="width: 100%;">
                                 <option value="">-- Tanpa Area --</option>
                                 @foreach ($areas as $area)
-                                    <option value="{{ $area->id }}">{{ $area->name }}</option>
+                                    <option value="{{ $area->id }}" @selected((string) old('area_id') === (string) $area->id)>{{ $area->name }}</option>
                                 @endforeach
                             </select>
+                            @error('area_id')
+                                <div class="invalid-feedback d-block">{{ $message }}</div>
+                            @enderror
                         </div>
                         <div class="form-group mb-0">
                             <label for="manager_id">Kepala Divisi</label>
-                            <select class="custom-select select2" id="manager_id" name="manager_id" style="width: 100%;">
+                            <select class="custom-select select2 @error('manager_id') is-invalid @enderror" id="manager_id" name="manager_id" style="width: 100%;">
                                 <option value="">-- Belum Ada --</option>
                                 @foreach ($managers as $manager)
-                                    <option value="{{ $manager->id }}">{{ $manager->nama_lengkap }}</option>
+                                    <option value="{{ $manager->id }}" @selected((string) old('manager_id') === (string) $manager->id)>{{ $manager->nama_lengkap }}</option>
                                 @endforeach
                             </select>
+                            @error('manager_id')
+                                <div class="invalid-feedback d-block">{{ $message }}</div>
+                            @enderror
                             <small class="form-text text-muted">Disarankan sebagai approval line default karyawan divisi ini.</small>
                         </div>
                     </div>

@@ -18,13 +18,10 @@
         @include('learning_module.partials.alerts')
 
         <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">Daftar Modul</h3>
-                <div class="card-tools">
-                    <form action="{{ route('learning-module.index') }}" method="GET" class="m-0" role="search" style="width: 260px; max-width: 100%;">
-                        <x-search-field placeholder="Cari modul..." :clear-url="route('learning-module.index')" />
-                    </form>
-                </div>
+            <div class="card-header filter-toolbar">
+                <form action="{{ route('learning-module.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
+                    <x-search-field placeholder="Cari modul..." :clear-url="route('learning-module.index')" />
+                </form>
             </div>
 
             <div class="card-body table-responsive p-0">
@@ -95,7 +92,7 @@
                                             <a class="dropdown-item" href="{{ route('learning-module.edit', $module) }}">Edit Modul & Materi</a>
                                             <a class="dropdown-item" href="{{ route('learning-module.questions.index', $module) }}">Kelola Soal</a>
                                             <form action="{{ route('learning-module.publish', $module) }}" method="POST" class="m-0"
-                                                @if($module->is_published) onsubmit="return confirm('Tarik publikasi? Modul tidak lagi tampil untuk peserta.')" @endif>
+                                                @if($module->is_published) data-confirm="Tarik publikasi? Modul tidak lagi tampil untuk peserta." @endif>
                                                 @csrf
                                                 <button type="submit" class="dropdown-item">
                                                     {{ $module->is_published ? 'Tarik Publikasi' : 'Publikasikan' }}
@@ -106,7 +103,7 @@
                                                 <button type="submit" class="dropdown-item">Export Rekap Excel</button>
                                             </form>
                                             <div class="dropdown-divider"></div>
-                                            <form action="{{ route('learning-module.destroy', $module) }}" method="POST" class="m-0" onsubmit="return confirm('Hapus modul ini beserta riwayat nilainya dari daftar?')">
+                                            <form action="{{ route('learning-module.destroy', $module) }}" method="POST" class="m-0" data-confirm="Hapus modul ini beserta riwayat nilainya dari daftar?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="dropdown-item text-danger">Hapus Modul</button>
@@ -129,11 +126,7 @@
                 </table>
             </div>
 
-            @if($modules->hasPages())
-                <div class="card-footer d-flex justify-content-end">
-                    {{ $modules->links('pagination::bootstrap-4') }}
-                </div>
-            @endif
+            <x-list-footer :items="$modules" noun="modul" />
         </div>
     </div>
 </section>

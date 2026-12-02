@@ -372,3 +372,121 @@ $(function () {
         } catch (err) {}
     });
 });
+
+// Modal form yang gagal validasi dibuka lagi saat halaman dimuat, supaya isian
+// dan pesan error-nya langsung terlihat (beri atribut data-show-on-load).
+$(function () {
+    $(".modal[data-show-on-load]").first().modal("show");
+});
+
+// Konfirmasi bergaya aplikasi untuk aksi yang perlu dicek dulu (hapus, arsipkan, kirim ulang, ...).
+// Pakai atribut data-confirm="Pesan?" pada <form> atau pada tombol submit-nya. Tombol "OK" memakai teks tombol yang
+// diklik (mis. "Arsipkan"), dan berwarna merah untuk form DELETE atau tombol .text-danger.
+// Bisa juga dipanggil dari skrip: window.confirmAction("Pesan?", function () { ... }, { ok: "Hapus", danger: true }).
+(function () {
+    var onConfirm = null;
+    var $dialog = null;
+
+    function dialog() {
+        if ($dialog) {
+            return $dialog;
+        }
+        $dialog = $(
+            '<div class="modal fade modal-center" id="confirmDialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="confirmDialogText">' +
+                '<div class="modal-dialog modal-dialog-centered modal-sm" role="document">' +
+                    '<div class="modal-content">' +
+                        '<div class="modal-body"><p class="mb-0 text-break" id="confirmDialogText" style="white-space: pre-line;"></p></div>' +
+                        '<div class="modal-footer">' +
+                            '<button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>' +
+                            '<button type="button" class="btn" data-confirm-ok></button>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>' +
+            '</div>'
+        ).appendTo("body");
+        $dialog.on("click", "[data-confirm-ok]", function () {
+            var run = onConfirm;
+            onConfirm = null;
+            $dialog.modal("hide");
+            if (run) {
+                run();
+            }
+        });
+        $dialog.on("shown.bs.modal", function () {
+            $dialog.find("[data-confirm-ok]").trigger("focus");
+        });
+        $dialog.on("hidden.bs.modal", function () {
+            onConfirm = null;
+        });
+        return $dialog;
+    }
+
+    window.confirmAction = function (message, run, options) {
+        options = options || {};
+        var $d = dialog();
+        $d.find("#confirmDialogText").text(message);
+        $d.find("[data-confirm-ok]")
+            .text(options.ok || "Lanjutkan")
+            .toggleClass("btn-danger", !!options.danger)
+            .toggleClass("btn-primary", !options.danger);
+        onConfirm = run;
+        $d.modal("show");
+    };
+
+    function okLabel(button) {
+        var text = button ? $.trim(button.value && button.tagName === "INPUT" ? button.value : button.textContent) : "";
+        return text && text.length <= 30 ? text : "Lanjutkan";
+    }
+
+    function isDanger(form, button) {
+        return !!(
+            (form && form.querySelector('input[name="_method"][value="DELETE"]')) ||
+            (button && (button.classList.contains("text-danger") || button.classList.contains("btn-danger")))
+        );
+    }
+
+    function submitConfirmed(form, button) {
+        form.dataset.confirmed = "1";
+        if (typeof form.requestSubmit === "function") {
+            form.requestSubmit(button && button.form === form ? button : undefined);
+        } else {
+            form.submit();
+        }
+    }
+
+    // Fase capture supaya konfirmasi muncul sebelum skrip lain bereaksi (mis. mengunci tombol saat menyimpan).
+    document.addEventListener("click", function (e) {
+        var button = e.target.closest ? e.target.closest('button[type="submit"][data-confirm], input[type="submit"][data-confirm]') : null;
+        if (!button || !button.form || button.disabled) {
+            return;
+        }
+        if (button.form.dataset.confirmed === "1") {
+            return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        window.confirmAction(button.getAttribute("data-confirm"), function () {
+            submitConfirmed(button.form, button);
+        }, { ok: okLabel(button), danger: isDanger(button.form, button) });
+    }, true);
+
+    document.addEventListener("submit", function (e) {
+        var form = e.target;
+        if (!form.matches || !form.matches("form[data-confirm]")) {
+            if (form.dataset && form.dataset.confirmed === "1") {
+                delete form.dataset.confirmed;
+            }
+            return;
+        }
+        if (form.dataset.confirmed === "1") {
+            delete form.dataset.confirmed;
+            return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var button = e.submitter || form.querySelector('[type="submit"]');
+        window.confirmAction(form.getAttribute("data-confirm"), function () {
+            submitConfirmed(form, button);
+        }, { ok: okLabel(button), danger: isDanger(form, button) });
+    }, true);
+})();

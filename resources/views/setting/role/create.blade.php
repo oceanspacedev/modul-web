@@ -30,11 +30,13 @@
                         </label>
                         <input type="text" name="name" id="name" class="form-control @error('name') is-invalid @enderror"
                                value="{{ old('name') }}" placeholder="Contoh: SUPERVISOR, AUDITOR..." required autofocus>
+                        <x-field-error name="name" />
                         <small class="form-text text-muted">Gunakan nama yang sama dengan jabatan di DnD agar sinkronisasi cocok.</small>
                     </div>
                     <div class="form-group" style="max-width: 500px;">
                         <label for="level">Level Grade</label>
                         <input type="number" min="0" name="level" id="level" class="form-control @error('level') is-invalid @enderror" value="{{ old('level') }}">
+                        <x-field-error name="level" />
                         <small class="form-text text-muted">Label grade seperti DnD (Staff=10, Team Leader=20, Coordinator=30, Manager=40, Chief=50, BOD=60, Admin=100).</small>
                     </div>
                     <div class="custom-control custom-checkbox">
@@ -95,7 +97,7 @@
                 <div class="card-footer d-flex justify-content-end flex-wrap gap-2">
                     <a href="{{ route('roles.index') }}" class="btn btn-default">Batal</a>
                     <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save"></i> Simpan Jabatan Baru
+                        Simpan
                     </button>
                 </div>
             </div>

@@ -15,19 +15,22 @@
 <div id="training-meeting-fields">
     <div class="form-group">
         <label for="meeting_platform">Platform pelatihan</label>
-        <select id="meeting_platform" name="meeting_platform" class="form-control">
+        <select id="meeting_platform" name="meeting_platform" class="form-control @error('meeting_platform') is-invalid @enderror">
             <option value="">Tatap muka</option>
             @foreach($providers as $value => $provider)
                 <option value="{{ $value }}" data-label="{{ $provider->label() }}"
                     data-monitoring="{{ $provider->hasIntegration() ? '1' : '0' }}" @selected($platform === $value)>{{ $provider->label() }}</option>
             @endforeach
         </select>
+        <x-field-error name="meeting_platform" />
     </div>
 
+    {{-- Kolom ini hanya tampil saat platform online dipilih, dan saat itu wajib diisi. --}}
     <div class="form-group" data-meeting-link @if(!$platform) hidden @endif>
-        <label for="meeting_link">Tautan meeting</label>
-        <input type="url" id="meeting_link" name="meeting_link" class="form-control" maxlength="2048"
+        <label for="meeting_link">Tautan meeting <span class="text-danger">*</span></label>
+        <input type="url" id="meeting_link" name="meeting_link" class="form-control @error('meeting_link') is-invalid @enderror" maxlength="2048"
             value="{{ $meetingLink }}" placeholder="https://…" @disabled(!$platform) @required($platform)>
+        <x-field-error name="meeting_link" />
     </div>
 
     {{-- Hanya untuk platform yang punya integrasi (pemantauan langsung atau tarik kehadiran). --}}
@@ -41,7 +44,7 @@
 
         <div class="form-group">
             <label for="meeting_account_id">Akun <span data-platform-label>{{ $monitorable ? $providers[$platform]->label() : '' }}</span> penyelenggara</label>
-            <select id="meeting_account_id" name="meeting_account_id" class="form-control" aria-describedby="training-meeting-account-help">
+            <select id="meeting_account_id" name="meeting_account_id" class="form-control @error('meeting_account_id') is-invalid @enderror" aria-describedby="training-meeting-account-help">
                 <option value="">Pilih akun</option>
                 @foreach($meetingAccounts as $account)
                     <option value="{{ $account->id }}" data-provider="{{ $account->provider }}"
@@ -49,6 +52,7 @@
                         @selected($accountId === (string) $account->id)>{{ $account->name }}</option>
                 @endforeach
             </select>
+            <x-field-error name="meeting_account_id" />
             <small class="form-text text-muted" id="training-meeting-account-help">
                 Wajib dipilih untuk monitoring. <a href="{{ route('training.meeting-accounts.index') }}" target="_blank" rel="noopener" data-manage-meeting-accounts>Kelola akun meeting</a>
             </small>

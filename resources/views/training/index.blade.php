@@ -26,7 +26,7 @@
                     <a href="/training?status=ongoing" class="btn {{ request('status') === 'ongoing' ? 'btn-secondary active' : 'btn-default' }}">Berlangsung ({{ $stats['ongoing'] }})</a>
                     <a href="/training?status=completed" class="btn {{ request('status') === 'completed' ? 'btn-secondary active' : 'btn-default' }}">Selesai ({{ $stats['completed'] }})</a>
                 </div>
-                <form action="/training" method="GET" class="ml-auto" role="search" style="width: 280px; max-width: 100%;">
+                <form action="/training" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
                     @if(request('status'))
                         <input type="hidden" name="status" value="{{ request('status') }}">
                     @endif
@@ -110,7 +110,7 @@
                                                 Edit Pelatihan
                                             </a>
                                             <div class="dropdown-divider"></div>
-                                            <form action="{{ route('training.destroy', $t) }}" method="POST" class="m-0" onsubmit="return confirm('Hapus jadwal pelatihan ini?')">
+                                            <form action="{{ route('training.destroy', $t) }}" method="POST" class="m-0" data-confirm="Hapus jadwal pelatihan ini?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="dropdown-item text-danger">Hapus Pelatihan</button>
@@ -135,11 +135,7 @@
                 </table>
             </div>
 
-            @if($trainings->hasPages())
-                <div class="card-footer d-flex justify-content-end">
-                    {{ $trainings->withQueryString()->links('pagination::bootstrap-4') }}
-                </div>
-            @endif
+            <x-list-footer :items="$trainings" noun="pelatihan" />
         </div>
     </div>
 </section>

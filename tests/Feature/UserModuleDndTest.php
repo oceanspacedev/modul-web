@@ -323,6 +323,24 @@ class UserModuleDndTest extends TestCase
         $this->assertSame($lead->id, (int) $staff->fresh()->approval_id);
     }
 
+    public function test_user_list_groups_related_data_so_the_actions_stay_in_view(): void
+    {
+        $position = Position::create(['name' => 'KASIR']);
+        User::factory()->staff()->create([
+            'nama_lengkap' => 'KARYAWAN RINGKAS', 'username' => 'ringkas', 'employee_id' => '25.02.001',
+            'no_hp' => '081234567890', 'email' => 'ringkas@example.com', 'area_id' => 1, 'divisi_id' => 1, 'position_id' => $position->id,
+        ]);
+
+        $response = $this->actingAs($this->superAdmin())->get('/user')->assertOk();
+
+        $response->assertSeeInOrder(['Nama Lengkap', 'Kontak', 'Divisi / Area', 'Jabatan / Posisi', 'Approval Line', 'Terakhir Aktif', 'Aksi'])
+            ->assertDontSee('Last Seen')
+            ->assertSeeInOrder(['KARYAWAN RINGKAS', 'ringkas · 25.02.001', '081234567890', 'ringkas@example.com', 'Test Division', 'TEST AREA', 'STAFF', 'KASIR'])
+            // Super admin: akses datanya tampil di bawah jabatan.
+            ->assertSee('Akses: Semua Badan Usaha')
+            ->assertSee('col-sticky-end', false);
+    }
+
     public function test_archived_user_is_listed_in_archive_and_can_be_restored(): void
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'KARYAWAN DIARSIPKAN', 'username' => 'user_diarsipkan', 'area_id' => 1]);

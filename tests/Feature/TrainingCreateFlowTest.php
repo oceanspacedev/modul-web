@@ -7,7 +7,7 @@ use App\Models\User;
 use Tests\TestCase;
 
 /**
- * Form Buat Pelatihan tiga langkah: info, langkah peserta (kuis, presensi, evaluasi), lalu peserta & materi.
+ * Form Tambah Pelatihan tiga langkah: info, langkah peserta (kuis, presensi, evaluasi), lalu peserta & materi.
  * Presensi ditanyakan di form, jadi pelatihan baru tidak perlu lagi melewati pertanyaan pengaturan terpisah.
  */
 class TrainingCreateFlowTest extends TestCase
