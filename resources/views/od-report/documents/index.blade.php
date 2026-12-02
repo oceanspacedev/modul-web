@@ -113,14 +113,16 @@
                                 </td>
                                 <td class="text-right text-nowrap">
                                     @if ($canEdit)
-                                        <a href="{{ route('od-report.documents.edit', $document) }}" class="btn btn-default btn-sm" title="Ubah"><i class="fas fa-pen"></i></a>
-                                        @unless ($document->isFromRequest())
-                                            <form action="{{ route('od-report.documents.destroy', $document) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus dokumen ini?')">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-default btn-sm text-danger" title="Hapus"><i class="fas fa-trash"></i></button>
-                                            </form>
-                                        @endunless
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <a href="{{ route('od-report.documents.edit', $document) }}" class="btn btn-default btn-xs">Edit</a>
+                                            @unless ($document->isFromRequest())
+                                                <form action="{{ route('od-report.documents.destroy', $document) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus dokumen '.$document->title.'?' }}">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
+                                                </form>
+                                            @endunless
+                                        </div>
                                     @endif
                                 </td>
                             </tr>
@@ -134,11 +136,7 @@
                     </tbody>
                 </table>
             </div>
-            @if ($documents->hasPages())
-                <div class="card-footer d-flex justify-content-end">
-                    {{ $documents->links('pagination::bootstrap-4') }}
-                </div>
-            @endif
+            <x-list-footer :items="$documents" noun="dokumen" />
         </div>
     </div>
 </section>

@@ -26,11 +26,11 @@
                 </form>
             @endforeach
         @endif
-        <a href="{{ route('od-report.daily.edit', $activity) }}" class="btn btn-default btn-xs" title="Ubah"><i class="fas fa-pen"></i></a>
-        <form action="{{ route('od-report.daily.destroy', $activity) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus aktivitas ini?')">
+        <a href="{{ route('od-report.daily.edit', $activity) }}" class="btn btn-default btn-xs">Edit</a>
+        <form action="{{ route('od-report.daily.destroy', $activity) }}" method="POST" class="d-inline" data-confirm="{{ 'Hapus aktivitas '.$activity->name.'?' }}">
             @csrf
             @method('DELETE')
-            <button type="submit" class="btn btn-default btn-xs text-danger" title="Hapus"><i class="fas fa-trash"></i></button>
+            <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
         </form>
     </div>
 </div>

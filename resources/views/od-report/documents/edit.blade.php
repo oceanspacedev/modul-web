@@ -3,8 +3,12 @@
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
-        <x-page-header title="Ubah Dokumen" :subtitle="$document->title"
-            :breadcrumbs="['Approval Dokumen' => route('od-report.documents.index'), 'Ubah' => null]" />
+        <x-page-header title="Edit Dokumen" :subtitle="$document->title"
+            :breadcrumbs="['Approval Dokumen' => route('od-report.documents.index'), 'Edit' => null]">
+            <x-slot:actions>
+                <a href="{{ route('od-report.documents.index') }}" class="btn btn-default"><i class="fas fa-arrow-left"></i> Kembali</a>
+            </x-slot:actions>
+        </x-page-header>
     </div>
 </section>
 
@@ -33,9 +37,9 @@
                             </div>
                         @endif
                     </div>
-                    <div class="card-footer d-flex flex-wrap justify-content-between gap-2">
-                        <a href="{{ route('od-report.documents.index') }}" class="btn btn-default">Kembali</a>
-                        <button type="submit" class="btn btn-primary">Simpan</button>
+                    <div class="card-footer d-flex flex-wrap justify-content-end gap-2">
+                        <a href="{{ route('od-report.documents.index') }}" class="btn btn-default">Batal</a>
+                        <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
                     </div>
                 </form>
             </div>

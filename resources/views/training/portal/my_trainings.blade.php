@@ -15,7 +15,7 @@
                 <table class="table table-hover mb-0">
                     <thead>
                         <tr>
-                            <th class="text-center" style="width: 60px;">No</th>
+                            <th style="width: 60px;" class="text-center">No</th>
                             <th>Topik Pelatihan</th>
                             <th>Pemateri</th>
                             <th>Jadwal Pelaksanaan</th>

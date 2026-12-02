@@ -21,7 +21,7 @@
     $attendanceOn = (bool) $old('has_attendance', true);
     $proofOn = (bool) $old('require_attendance_proof', false);
     $evaluationOn = (bool) $old('has_evaluation', false);
-    $saveLabel = $pretestOn || $posttestOn ? 'Simpan & Buat Soal' : 'Simpan Pelatihan';
+    $saveLabel = $pretestOn || $posttestOn ? 'Simpan & Buat Soal' : 'Simpan';
 
     // Detail kuis memakai nilai bawaan yang sama dengan form Aturan Kuis; disembunyikan supaya tidak perlu dipikirkan.
     $quizDetails = [
@@ -35,7 +35,11 @@
 @section('content')
 <section class="content-header training-create-header">
     <div class="container-fluid">
-        <x-page-header title="Buat Pelatihan" :breadcrumbs="['Pelatihan' => null, 'Jadwal Pelatihan' => route('training.index'), 'Buat' => null]" />
+        <x-page-header title="Tambah Pelatihan" :breadcrumbs="['Pelatihan' => null, 'Jadwal Pelatihan' => route('training.index'), 'Tambah' => null]">
+            <x-slot:actions>
+                <a href="{{ route('training.index') }}" class="btn btn-default"><i class="fas fa-arrow-left"></i> Kembali</a>
+            </x-slot:actions>
+        </x-page-header>
     </div>
 </section>
 
@@ -59,35 +63,40 @@
                 <h2 class="training-create-title" id="create-step-1">Info pelatihan</h2>
 
                 <div class="form-group">
-                    <label for="title">Judul</label>
-                    <input type="text" id="title" name="title" class="form-control" value="{{ old('title') }}"
-                        placeholder="Contoh: Pengenalan SOP Keamanan" required>
+                    <label for="title">Judul <span class="text-danger">*</span></label>
+                    <input type="text" id="title" name="title" class="form-control @error('title') is-invalid @enderror" value="{{ old('title') }}"
+                        placeholder="Contoh: Pengenalan SOP Keamanan" maxlength="255" required>
+                    <x-field-error name="title" />
                 </div>
 
                 <div class="form-group">
-                    <label for="trainer_id">Pemateri</label>
-                    <select id="trainer_id" name="trainer_id" class="form-control select2" style="width: 100%;" required>
+                    <label for="trainer_id">Pemateri <span class="text-danger">*</span></label>
+                    <select id="trainer_id" name="trainer_id" class="form-control select2 @error('trainer_id') is-invalid @enderror" style="width: 100%;" required>
                         @foreach($users as $u)
                             <option value="{{ $u->id }}" @selected(old('trainer_id', auth()->id()) == $u->id)>
                                 {{ $u->nama_lengkap }} ({{ $divisiNames[$u->divisi_id] ?? 'Divisi Umum' }})
                             </option>
                         @endforeach
                     </select>
+                    <x-field-error name="trainer_id" />
                 </div>
 
                 <div class="form-row">
                     <div class="form-group col-sm-6">
-                        <label for="training_date">Tanggal</label>
-                        <input type="date" id="training_date" name="training_date" class="form-control"
+                        <label for="training_date">Tanggal <span class="text-danger">*</span></label>
+                        <input type="date" id="training_date" name="training_date" class="form-control @error('training_date') is-invalid @enderror"
                             value="{{ old('training_date', date('Y-m-d')) }}" required>
+                        <x-field-error name="training_date" />
                     </div>
                     <div class="form-group col-sm-3 col-6">
-                        <label for="start_time">Mulai</label>
-                        <input type="time" id="start_time" name="start_time" class="form-control" value="{{ old('start_time', '09:00') }}" required>
+                        <label for="start_time">Mulai <span class="text-danger">*</span></label>
+                        <input type="time" id="start_time" name="start_time" class="form-control @error('start_time') is-invalid @enderror" value="{{ old('start_time', '09:00') }}" required>
+                        <x-field-error name="start_time" />
                     </div>
                     <div class="form-group col-sm-3 col-6">
-                        <label for="end_time">Selesai</label>
-                        <input type="time" id="end_time" name="end_time" class="form-control" value="{{ old('end_time', '11:00') }}" required>
+                        <label for="end_time">Selesai <span class="text-danger">*</span></label>
+                        <input type="time" id="end_time" name="end_time" class="form-control @error('end_time') is-invalid @enderror" value="{{ old('end_time', '11:00') }}" required>
+                        <x-field-error name="end_time" />
                     </div>
                 </div>
 
@@ -95,7 +104,8 @@
 
                 <div class="form-group mb-0">
                     <label for="description">Deskripsi <span class="training-create-optional">opsional</span></label>
-                    <textarea id="description" name="description" class="form-control" rows="2">{{ old('description') }}</textarea>
+                    <textarea id="description" name="description" class="form-control @error('description') is-invalid @enderror" rows="2">{{ old('description') }}</textarea>
+                    <x-field-error name="description" />
                 </div>
             </section>
 
@@ -259,6 +269,7 @@
                             </option>
                         @endforeach
                     </select>
+                    <x-field-error name="documents[]" />
                 </div>
 
                 <div class="custom-control custom-switch">
@@ -431,7 +442,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const saveButtons = form.querySelectorAll('[data-summary-submit]');
     function refreshQuiz() {
         const anyQuiz = quizToggles.some(toggle => toggle.checked);
-        saveButtons.forEach(button => { button.textContent = anyQuiz ? 'Simpan & Buat Soal' : 'Simpan Pelatihan'; });
+        saveButtons.forEach(button => { button.textContent = anyQuiz ? 'Simpan & Buat Soal' : 'Simpan'; });
         form.querySelector('[data-quiz-details]').hidden = !anyQuiz;
         form.querySelectorAll('[data-quiz-phase]').forEach(fieldset => {
             fieldset.hidden = !document.getElementById('quiz_' + fieldset.dataset.quizPhase).checked;

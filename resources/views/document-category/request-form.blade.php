@@ -54,7 +54,7 @@
                             <span class="small text-warning" data-dirty-note hidden><i class="fas fa-circle" style="font-size: .5rem;"></i> Belum disimpan</span>
                             <div class="ml-auto d-flex flex-wrap align-items-center gap-2">
                                 @if ($customized)
-                                    <button type="submit" form="resetForm" class="btn btn-link btn-sm text-muted" onclick="return confirm('Kembalikan kolom ke bawaan? Perubahan sekarang dihapus.')">Kembalikan ke bawaan</button>
+                                    <button type="submit" form="resetForm" class="btn btn-link btn-sm text-muted" data-confirm="Kembalikan kolom ke bawaan? Perubahan sekarang dihapus.">Kembalikan ke bawaan</button>
                                 @endif
                                 <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Simpan</button>
                             </div>
@@ -96,7 +96,7 @@
                                 <i class="far fa-file-alt flex-shrink-0"></i>
                                 <a href="{{ route('document-request.template', $category) }}" class="text-truncate min-w-0">{{ $category->template_name }}</a>
                                 <form action="{{ route('document-category.request-form.template', $category) }}" method="POST" class="ml-auto m-0 flex-shrink-0"
-                                    onsubmit="return confirm('Hapus file template? Tombol unduh template tidak tampil lagi.')">
+                                    data-confirm="Hapus file template? Tombol unduh template tidak tampil lagi.">
                                     @csrf
                                     <input type="hidden" name="remove" value="1">
                                     <button type="submit" class="btn btn-link btn-sm text-danger p-0">Hapus</button>
@@ -117,7 +117,7 @@
                     <div class="card">
                         <div class="card-header"><h3 class="card-title">Salin dari kategori lain</h3></div>
                         <form action="{{ route('document-category.request-form.copy', $category) }}" method="POST" class="card-body"
-                            onsubmit="return confirm('Kolom kategori ini diganti dengan kolom dari kategori yang dipilih. Lanjutkan?')">
+                            data-confirm="Kolom kategori ini diganti dengan kolom dari kategori yang dipilih. Lanjutkan?">
                             @csrf
                             <div class="input-group">
                                 <select name="source" class="custom-select" aria-label="Kategori sumber" required>
@@ -379,7 +379,10 @@
             if (button.hasAttribute('data-remove')) {
                 if (list.children.length === 1) { alert('Form butuh minimal satu kolom selain judul dan prioritas.'); return; }
                 const name = row.querySelector('[data-field="label"]').value.trim();
-                if (name && !confirm(`Hapus kolom "${name}"?`)) return;
+                if (name) {
+                    window.confirmAction(`Hapus kolom "${name}"?`, () => { row.remove(); renumber(); renderPreview(); markDirty(); }, { ok: 'Hapus', danger: true });
+                    return;
+                }
                 row.remove();
             }
             renumber();

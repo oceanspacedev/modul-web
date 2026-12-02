@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\DokumenType;
 use App\Models\Position;
 use App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class MasterDataTest extends TestCase
@@ -160,5 +162,50 @@ class MasterDataTest extends TestCase
 
         $this->actingAs($staff)->post('/dokumentype', ['name' => 'RAHASIA']);
         $this->assertDatabaseMissing('dokumen_types', ['name' => 'RAHASIA']);
+    }
+
+    public static function masterDataForms(): array
+    {
+        return [
+            'area' => ['area', Area::class],
+            'divisi' => ['divisi', Divisi::class],
+            'posisi' => ['position', Position::class],
+            'tipe dokumen' => ['dokumentype', DokumenType::class],
+        ];
+    }
+
+    #[DataProvider('masterDataForms')]
+    public function test_failed_add_reopens_the_modal_with_the_typed_name_and_its_error(string $route, string $model): void
+    {
+        $model::create(['name' => 'DUPLIKAT']);
+
+        $this->actingAs($this->admin())->from("/{$route}")->post("/{$route}", ['name' => 'DUPLIKAT'])
+            ->assertRedirect("/{$route}");
+
+        $this->actingAs($this->admin())->get("/{$route}")
+            ->assertOk()
+            ->assertSee('data-show-on-load', false)
+            ->assertSee('value="DUPLIKAT"', false)
+            ->assertSee('is-invalid', false)
+            ->assertSee('invalid-feedback', false);
+
+        // Tanpa error, modal tetap tertutup saat halaman dibuka.
+        $this->actingAs($this->admin())->get("/{$route}")->assertDontSee('data-show-on-load', false);
+    }
+
+    #[DataProvider('masterDataForms')]
+    public function test_failed_edit_keeps_the_typed_name_and_shows_its_error(string $route, string $model): void
+    {
+        $record = $model::create(['name' => 'ASLI']);
+        $model::create(['name' => 'DUPLIKAT']);
+
+        $this->actingAs($this->admin())->from("/{$route}/{$record->id}/edit")->put("/{$route}/{$record->id}", ['name' => 'DUPLIKAT'])
+            ->assertRedirect("/{$route}/{$record->id}/edit");
+
+        $this->actingAs($this->admin())->get("/{$route}/{$record->id}/edit")
+            ->assertOk()
+            ->assertSee('value="DUPLIKAT"', false)
+            ->assertSee('is-invalid', false)
+            ->assertSee('invalid-feedback', false);
     }
 }

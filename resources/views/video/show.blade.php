@@ -382,9 +382,9 @@
 @section('footer')
 <script>
 function confirmDelete(id) {
-    if (confirm('Yakin ingin menghapus video ini secara permanen?')) {
+    window.confirmAction('Hapus video ini secara permanen?', function () {
         document.getElementById('deleteForm').submit();
-    }
+    }, { ok: 'Hapus', danger: true });
 }
 
 function toggleReplyBox(id) {
@@ -401,11 +401,11 @@ function toggleReplyBox(id) {
 }
 
 function deleteComment(id) {
-    if (confirm('Yakin ingin menghapus komentar ini?')) {
+    window.confirmAction('Hapus komentar ini?', function () {
         var form = document.getElementById('deleteCommentForm');
         form.action = '{{ url("video/comments") }}/' + id;
         form.submit();
-    }
+    }, { ok: 'Hapus', danger: true });
 }
 
 document.querySelectorAll('.comment-submit-form').forEach(function(f) {

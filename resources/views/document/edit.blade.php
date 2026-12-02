@@ -37,45 +37,47 @@
 
                         <div class="form-group">
                             <label for="change_note">Catatan Revisi</label>
-                            <input type="text" class="form-control" id="change_note" name="change_note"
-                                placeholder="Catatan perubahan (opsional)">
+                            <input type="text" class="form-control @error('change_note') is-invalid @enderror" id="change_note" name="change_note"
+                                value="{{ old('change_note') }}" placeholder="Catatan perubahan (opsional)">
+                            <x-field-error name="change_note" />
                         </div>
 
                         <div class="row">
                             <div class="col-lg-4 form-group">
-                                <label for="document_type">Tipe Dokumen</label>
-                                <select class="custom-select select2" name="document_type" id="document_type" style="width: 100%;" required>
+                                <label for="document_type">Tipe Dokumen <span class="text-danger">*</span></label>
+                                <select class="custom-select select2 @error('document_type') is-invalid @enderror" name="document_type" id="document_type" style="width: 100%;" required>
                                     @foreach ($documentypes as $documentype)
-                                        <option value="{{ $documentype->id }}"
-                                            {{ $documentype->id == $document->document_type ? 'selected' : '' }}>
+                                        <option value="{{ $documentype->id }}" @selected((string) old('document_type', $document->document_type) === (string) $documentype->id)>
                                             {{ $documentype->name }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="document_type" />
                             </div>
 
                             <div class="col-lg-4 form-group">
-                                <label for="divisi_id">Divisi</label>
-                                <select class="custom-select select2" name="divisi_id" id="divisi_id" style="width: 100%;" required>
+                                <label for="divisi_id">Divisi <span class="text-danger">*</span></label>
+                                <select class="custom-select select2 @error('divisi_id') is-invalid @enderror" name="divisi_id" id="divisi_id" style="width: 100%;" required>
                                     <option value="">Pilih Divisi...</option>
                                     @foreach ($divisis as $divisi)
-                                        <option value="{{ $divisi->id }}"
-                                            {{ $divisi->id == $document->divisi_id ? 'selected' : '' }}>
+                                        <option value="{{ $divisi->id }}" @selected((string) old('divisi_id', $document->divisi_id) === (string) $divisi->id)>
                                             {{ $divisi->name }}</option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="divisi_id" />
                             </div>
 
                             <div class="col-lg-4 form-group">
-                                <label for="role_id">Jabatan</label>
-                                <select class="custom-select select2" name="role_id" id="role_id" style="width: 100%;" required>
-                                    <option value="0">SEMUA JABATAN</option>
+                                <label for="role_id">Jabatan <span class="text-danger">*</span></label>
+                                <select class="custom-select select2 @error('role_id') is-invalid @enderror" name="role_id" id="role_id" style="width: 100%;" required>
+                                    <option value="0" @selected((string) old('role_id', $document->role_id ?? 0) === '0')>SEMUA JABATAN</option>
                                     @foreach ($roles as $role)
-                                        <option value="{{ $role->id }}" @selected($role->id == $document->role_id)>
+                                        <option value="{{ $role->id }}" @selected((string) old('role_id', $document->role_id) === (string) $role->id)>
                                             {{ $role->name }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="role_id" />
                             </div>
                         </div>
 
@@ -84,7 +86,7 @@
                     <div class="card-footer d-flex flex-wrap justify-content-end gap-2">
                         <a href="{{ route('document.index') }}" class="btn btn-default">Batal</a>
                         <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save"></i> Simpan
+                            Simpan Perubahan
                         </button>
                     </div>
                 </div>

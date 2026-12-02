@@ -92,7 +92,7 @@
                         </form>
                         @if($training->hasQuiz() && $stats['quizSubmitted'] + $stats['pretestSubmitted'] > 0)
                             <form action="{{ route('training.regrade', $training) }}" method="POST" class="m-0"
-                                onsubmit="return confirm('Hitung ulang nilai semua peserta memakai kunci jawaban saat ini? Jawaban peserta dan nilai esai tidak berubah.')">
+                                data-confirm="Hitung ulang nilai semua peserta memakai kunci jawaban saat ini? Jawaban peserta dan nilai esai tidak berubah.">
                                 @csrf
                                 <button type="submit" class="dropdown-item">Hitung ulang nilai</button>
                             </form>
@@ -373,7 +373,7 @@
                         <div class="dropdown-menu dropdown-menu-right">
                             <button type="button" class="dropdown-item" data-toggle="modal" data-target="#importParticipantsModal">Impor Excel</button>
                             <form action="{{ route('training.broadcast-wa', $training) }}" method="POST" class="m-0"
-                                onsubmit="return confirm(@js('Kirim undangan WhatsApp ke '.$training->participants_count.' peserta?'))">
+                                data-confirm="{{ 'Kirim undangan WhatsApp ke '.$training->participants_count.' peserta?' }}">
                                 @csrf
                                 <button type="submit" class="dropdown-item">Kirim undangan WhatsApp</button>
                             </form>
@@ -593,13 +593,13 @@
                                         {{-- Aksi yang menghapus data dikumpulkan di bawah, dan hanya muncul bila datanya memang ada. --}}
                                         <div class="dropdown-divider"></div>
                                         @if($training->has_attendance && $part->attendance_status !== 'pending')
-                                            <form action="/training/{{ $training->id }}/reset-attendance/{{ $part->id }}" method="POST" class="d-inline" onsubmit="return confirm(@js('Kembalikan status presensi '.$userName.' menjadi Belum Absen?'))">
+                                            <form action="/training/{{ $training->id }}/reset-attendance/{{ $part->id }}" method="POST" class="d-inline" data-confirm="{{ 'Kembalikan status presensi '.$userName.' menjadi Belum Absen?' }}">
                                                 @csrf
                                                 <button type="submit" class="dropdown-item text-danger">Reset Presensi (Belum Absen)</button>
                                             </form>
                                         @endif
                                         @if($quiz || $pretest)
-                                            <form action="/training/{{ $training->id }}/reset-quiz/{{ $part->id }}" method="POST" class="d-inline" onsubmit="return confirm(@js('Reset hasil kuis untuk '.$userName.'?'))">
+                                            <form action="/training/{{ $training->id }}/reset-quiz/{{ $part->id }}" method="POST" class="d-inline" data-confirm="{{ 'Reset hasil kuis untuk '.$userName.'?' }}">
                                                 @csrf
                                                 <button type="submit" class="dropdown-item text-danger">
                                                     Reset Kuis Peserta
@@ -607,14 +607,14 @@
                                             </form>
                                         @endif
                                         @if($part->evaluation)
-                                            <form action="{{ route('training.reset-evaluation', [$training, $part]) }}" method="POST" class="d-inline" onsubmit="return confirm(@js('Reset evaluasi '.$userName.'? Jawaban evaluasinya dihapus dan peserta bisa mengisi lagi.'))">
+                                            <form action="{{ route('training.reset-evaluation', [$training, $part]) }}" method="POST" class="d-inline" data-confirm="{{ 'Reset evaluasi '.$userName.'? Jawaban evaluasinya dihapus dan peserta bisa mengisi lagi.' }}">
                                                 @csrf
                                                 <button type="submit" class="dropdown-item text-danger">
                                                     Reset Evaluasi Peserta
                                                 </button>
                                             </form>
                                         @endif
-                                        <form action="{{ route('training.participants.remove', [$training, $part]) }}" method="POST" class="d-inline" onsubmit="return confirm(@js('Keluarkan '.$userName.' dari pelatihan ini? Link portalnya tidak berlaku lagi, dan hasil kuis, presensi, serta evaluasinya ikut dihapus.'))">
+                                        <form action="{{ route('training.participants.remove', [$training, $part]) }}" method="POST" class="d-inline" data-confirm="{{ 'Keluarkan '.$userName.' dari pelatihan ini? Link portalnya tidak berlaku lagi, dan hasil kuis, presensi, serta evaluasinya ikut dihapus.' }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="dropdown-item text-danger">

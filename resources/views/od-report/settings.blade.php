@@ -40,12 +40,14 @@
                                 </td>
                                 <td class="text-right">{{ $status->documents_count }}</td>
                                 <td class="text-right text-nowrap">
-                                    <button type="submit" form="status-form-{{ $status->id }}" class="btn btn-default btn-sm" title="Simpan"><i class="fas fa-save"></i></button>
-                                    <form action="{{ route('od-report.settings.statuses.destroy', $status) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus status {{ $status->name }}?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-default btn-sm text-danger" title="Hapus" @disabled($status->documents_count > 0)><i class="fas fa-trash"></i></button>
-                                    </form>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <button type="submit" form="status-form-{{ $status->id }}" class="btn btn-default btn-xs">Simpan</button>
+                                        <form action="{{ route('od-report.settings.statuses.destroy', $status) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus status '.$status->name.'?' }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-default btn-xs text-danger" @disabled($status->documents_count > 0) title="{{ $status->documents_count > 0 ? 'Masih dipakai dokumen' : 'Hapus' }}">Hapus</button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach

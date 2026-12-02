@@ -54,10 +54,6 @@
 .video-thumb-tag.is-bottom { bottom: 8px; right: 8px; }
 .video-card-title a { color: var(--gray-950); }
 .video-card-title a:hover { color: var(--primary-700); text-decoration: none; }
-.video-search { width: 260px; margin: 0; }
-@media (max-width: 575.98px) {
-    .video-search { width: 100%; }
-}
 </style>
 
 <section class="content-header">
@@ -81,11 +77,8 @@
         <x-flash />
 
         <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">
-                    Semua Video <span class="badge badge-secondary ml-1">{{ $videos->total() }}</span>
-                </h3>
-                <form action="{{ route('video.index') }}" method="GET" class="card-tools video-search" role="search">
+            <div class="card-header filter-toolbar">
+                <form action="{{ route('video.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
                     <x-search-field placeholder="Cari video..." :clear-url="route('video.index')" />
                 </form>
             </div>
@@ -192,11 +185,7 @@
 
             </div>
 
-            @if($videos->hasPages())
-                <div class="card-footer d-flex justify-content-center">
-                    {{ $videos->links('pagination::bootstrap-4') }}
-                </div>
-            @endif
+            <x-list-footer :items="$videos" noun="video" />
         @endif
         </div>
     </div>
@@ -215,11 +204,11 @@
 @section('footer')
 <script>
 function confirmDelete(destroyUrl, title) {
-    if (confirm('Apakah Anda yakin ingin menghapus video "' + title + '"? Data dan file akan dihapus permanen.')) {
+    window.confirmAction('Hapus video "' + title + '"? Data dan file akan dihapus permanen.', function () {
         var form = document.getElementById('deleteVideoForm');
         form.action = destroyUrl;
         form.submit();
-    }
+    }, { ok: 'Hapus', danger: true });
 }
 </script>
 @endsection

@@ -91,7 +91,7 @@
 
                                 @if ($aiReady)
                                     <button type="submit" name="mode" value="ai" class="btn btn-primary btn-block" data-submit-ai
-                                        @if ($draft && $draft->hasContent()) onclick="return confirm('Isi dokumen yang sekarang akan diganti hasil AI. Lanjutkan?')" @endif>
+                                        @if ($draft && $draft->hasContent()) data-confirm="Isi dokumen yang sekarang akan diganti hasil AI. Lanjutkan?" @endif>
                                         <i class="fas fa-magic"></i> {{ $draft ? 'Susun Ulang dengan AI' : 'Susun dengan AI' }}
                                     </button>
                                 @else

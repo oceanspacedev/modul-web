@@ -58,7 +58,7 @@
                                         <i class="fas fa-download"></i> Unduh
                                     </a>
                                 @endif
-                                <form action="{{ route('notifications.destroy', $notification->id) }}" method="POST" class="m-0" onsubmit="return confirm('Hapus notifikasi ini?')">
+                                <form action="{{ route('notifications.destroy', $notification->id) }}" method="POST" class="m-0" data-confirm="Hapus notifikasi ini?">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-default btn-sm text-danger" aria-label="Hapus notifikasi">

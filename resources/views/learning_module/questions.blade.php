@@ -66,7 +66,7 @@
                         @endif
                     @endif
                     @if($questions->isNotEmpty())
-                        <form action="{{ $module->url('questions.delete-all') }}" method="POST" class="m-0" onsubmit="return confirm('Hapus SEMUA soal modul ini? Riwayat nilai peserta tetap tersimpan.')">
+                        <form action="{{ $module->url('questions.delete-all') }}" method="POST" class="m-0" data-confirm="Hapus SEMUA soal modul ini? Riwayat nilai peserta tetap tersimpan.">
                             @csrf
                             <button type="submit" class="btn btn-xs btn-default text-danger">Hapus Semua Soal</button>
                         </form>
@@ -81,7 +81,7 @@
                         <strong>Pertanyaan #{{ $index + 1 }}</strong>
                         <div class="d-flex align-items-center gap-1">
                             <button type="button" class="btn btn-default btn-xs" data-toggle="modal" data-target="#editModal_{{ $q->id }}">Edit</button>
-                            <form action="{{ $module->url('questions.destroy', ['question' => $q]) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('Hapus soal ini?')">
+                            <form action="{{ $module->url('questions.destroy', ['question' => $q]) }}" method="POST" class="d-inline m-0" data-confirm="Hapus soal ini?">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>

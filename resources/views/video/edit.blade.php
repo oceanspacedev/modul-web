@@ -5,9 +5,7 @@
     <div class="container-fluid">
         <x-page-header class="text-break" title="Edit Video" :subtitle="$video->title" :breadcrumbs="['Video Materi' => route('video.index'), $video->title => route('video.show', ['video' => $video->id, 'preview' => 1]), 'Edit' => null]">
             <x-slot:actions>
-                <a href="{{ route('video.index') }}" class="btn btn-default">
-                    <i class="fas fa-arrow-left"></i> Kembali ke Galeri
-                </a>
+                <a href="{{ route('video.index') }}" class="btn btn-default"><i class="fas fa-arrow-left"></i> Kembali</a>
             </x-slot:actions>
         </x-page-header>
     </div>
@@ -141,7 +139,7 @@
                         <div class="card">
                             <div class="card-body">
                                 <button type="submit" class="btn btn-primary btn-block">
-                                    <i class="fas fa-save"></i> Simpan Perubahan
+                                    Simpan Perubahan
                                 </button>
                                 <a href="{{ route('video.index') }}" class="btn btn-default btn-block">Batal</a>
                             </div>

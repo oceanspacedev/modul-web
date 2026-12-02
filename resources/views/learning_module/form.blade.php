@@ -48,14 +48,16 @@
                         <div class="card-body">
                             <div class="form-group">
                                 <label for="title">Judul Modul <span class="text-danger">*</span></label>
-                                <input type="text" id="title" name="title" class="form-control" value="{{ old('title', $module->title) }}"
+                                <input type="text" id="title" name="title" class="form-control @error('title') is-invalid @enderror" value="{{ old('title', $module->title) }}"
                                     placeholder="Contoh: SOP Keselamatan Kerja Gudang" required maxlength="255">
+                                <x-field-error name="title" />
                             </div>
 
                             <div class="form-group mb-0">
                                 <label for="description">Deskripsi</label>
-                                <textarea id="description" name="description" class="form-control" rows="3"
+                                <textarea id="description" name="description" class="form-control @error('description') is-invalid @enderror" rows="3"
                                     placeholder="Tujuan dan gambaran singkat modul">{{ old('description', $module->description) }}</textarea>
+                                <x-field-error name="description" />
                             </div>
                         </div>
                     </div>
@@ -102,6 +104,7 @@
                                 </div>
                             </div>
 
+                            <x-field-error name="items[]" class="mb-2" />
                             <ul class="list-group" id="materialList"></ul>
                             <div class="border rounded" id="materialEmpty">
                                 <x-empty-state icon="fa-photo-video" title="Belum ada materi dipilih" text="Cari video atau dokumen di atas." class="py-4" />
@@ -122,20 +125,22 @@
                         <div class="card-body">
                             <div class="form-group">
                                 <label for="divisi_ids">Divisi</label>
-                                <select id="divisi_ids" name="divisi_ids[]" class="form-control select2" multiple data-placeholder="Semua divisi">
+                                <select id="divisi_ids" name="divisi_ids[]" class="form-control select2 @error('divisi_ids') is-invalid @enderror" multiple data-placeholder="Semua divisi">
                                     @foreach($divisis as $divisi)
                                         <option value="{{ $divisi->id }}" {{ $selectedDivisis->contains($divisi->id) ? 'selected' : '' }}>{{ $divisi->name }}</option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="divisi_ids[]" />
                             </div>
 
                             <div class="form-group mb-0">
                                 <label for="role_ids">Jabatan</label>
-                                <select id="role_ids" name="role_ids[]" class="form-control select2" multiple data-placeholder="Semua jabatan">
+                                <select id="role_ids" name="role_ids[]" class="form-control select2 @error('role_ids') is-invalid @enderror" multiple data-placeholder="Semua jabatan">
                                     @foreach($roles as $role)
                                         <option value="{{ $role->id }}" {{ $selectedRoles->contains($role->id) ? 'selected' : '' }}>{{ $role->name }}</option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="role_ids[]" />
                                 <small class="form-text text-muted">Kosongkan untuk semua divisi/jabatan.</small>
                             </div>
                         </div>

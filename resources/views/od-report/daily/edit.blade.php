@@ -3,8 +3,13 @@
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
-        <x-page-header title="Ubah Aktivitas" :subtitle="$activity->user->nama_lengkap.' · '.$activity->date->format('d/m/Y')"
-            :breadcrumbs="['Daily Report' => route('od-report.daily.index'), 'Ubah' => null]" />
+        @php($backUrl = request('back') === 'weekly' ? route('od-report.weekly') : route('od-report.daily.index'))
+        <x-page-header title="Edit Aktivitas" :subtitle="$activity->user->nama_lengkap.' · '.$activity->date->format('d/m/Y')"
+            :breadcrumbs="['Daily Report' => route('od-report.daily.index'), 'Edit' => null]">
+            <x-slot:actions>
+                <a href="{{ $backUrl }}" class="btn btn-default"><i class="fas fa-arrow-left"></i> Kembali</a>
+            </x-slot:actions>
+        </x-page-header>
     </div>
 </section>
 
@@ -21,9 +26,9 @@
                     <div class="card-body pb-0">
                         @include('od-report.daily._fields')
                     </div>
-                    <div class="card-footer d-flex flex-wrap justify-content-between gap-2">
-                        <a href="{{ request('back') === 'weekly' ? route('od-report.weekly') : route('od-report.daily.index') }}" class="btn btn-default">Kembali</a>
-                        <button type="submit" class="btn btn-primary">Simpan</button>
+                    <div class="card-footer d-flex flex-wrap justify-content-end gap-2">
+                        <a href="{{ $backUrl }}" class="btn btn-default">Batal</a>
+                        <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
                     </div>
                 </form>
             </div>

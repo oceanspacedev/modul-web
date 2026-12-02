@@ -97,7 +97,7 @@ class OdDocumentController extends Controller
         ]);
 
         return view('od-report.documents.edit', [
-            'title' => 'Ubah Dokumen',
+            'title' => 'Edit Dokumen',
             'active' => 'od-documents',
             'document' => $document,
             'statuses' => OdDocumentStatus::ordered()->get(),

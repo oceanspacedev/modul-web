@@ -51,7 +51,7 @@
                             <span class="small text-warning" data-dirty-note hidden><i class="fas fa-circle" style="font-size: .5rem;"></i> Belum disimpan</span>
                             <div class="ml-auto d-flex flex-wrap align-items-center gap-2">
                                 @if ($template['customized'])
-                                    <button type="submit" form="resetForm" class="btn btn-link btn-sm text-muted" onclick="return confirm('Kembalikan langkah ke bawaan? Perubahan sekarang dihapus.')">Kembalikan ke bawaan</button>
+                                    <button type="submit" form="resetForm" class="btn btn-link btn-sm text-muted" data-confirm="Kembalikan langkah ke bawaan? Perubahan sekarang dihapus.">Kembalikan ke bawaan</button>
                                 @endif
                                 <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Simpan</button>
                             </div>
@@ -184,7 +184,10 @@
             if (button.dataset.move === 'down' && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
             if (button.hasAttribute('data-remove') && row.dataset.title !== '1') {
                 const name = row.querySelector('[data-field="label"]').value.trim();
-                if (name && !confirm(`Hapus langkah "${name}"?`)) return;
+                if (name) {
+                    window.confirmAction(`Hapus langkah "${name}"?`, () => { row.remove(); renumber(); markDirty(); }, { ok: 'Hapus', danger: true });
+                    return;
+                }
                 row.remove();
             }
             renumber();

@@ -29,13 +29,14 @@
                         <div class="row">
                             <div class="col-lg-6 form-group">
                                 <label for="document_type">Tipe Dokumen <span class="text-danger">*</span></label>
-                                <select class="custom-select select2" name="document_type" id="document_type" style="width: 100%;"
+                                <select class="custom-select select2 @error('document_type') is-invalid @enderror" name="document_type" id="document_type" style="width: 100%;"
                                     required>
                                     @foreach ($documentypes as $documentype)
                                         <option value="{{ $documentype->id }}" @selected(old('document_type') == $documentype->id)>{{ $documentype->name }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="document_type" />
                                 @if ($documentypes->isEmpty())
                                     <small class="form-text text-danger">
                                         Belum ada tipe dokumen. Tambahkan dulu di <a href="{{ route('dokumentype.index') }}">Master Data › Tipe Dokumen</a>.
@@ -44,25 +45,27 @@
                             </div>
                             <div class="col-lg-6 form-group">
                                 <label for="change_note">Catatan</label>
-                                <input type="text" class="form-control" id="change_note" name="change_note" value="{{ old('change_note') }}"
+                                <input type="text" class="form-control @error('change_note') is-invalid @enderror" id="change_note" name="change_note" value="{{ old('change_note') }}"
                                     placeholder="Catatan versi (opsional)">
+                                <x-field-error name="change_note" />
                             </div>
                         </div>
                         <div class="row">
                             <div class="col-lg-6 form-group mb-lg-0">
                                 <label for="role_id">Jabatan <span class="text-danger">*</span></label>
-                                <select class="custom-select select2" multiple="multiple" name="role_id[]" data-placeholder="Cari jabatan..."
+                                <select class="custom-select select2 @error('role_id') is-invalid @enderror" multiple="multiple" name="role_id[]" data-placeholder="Cari jabatan..."
                                     id="role_id" style="width: 100%;" required>
                                     <option value="0" @selected(in_array('0', (array) old('role_id', []), true))>SEMUA JABATAN</option>
                                     @foreach ($roles as $role)
                                         <option value="{{ $role->id }}" @selected(in_array((string) $role->id, array_map('strval', (array) old('role_id', [])), true))>{{ $role->name }}</option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="role_id[]" />
                                 <small class="form-text text-muted">Beberapa jabatan = satu dokumen per jabatan, masing-masing dengan soal sendiri.</small>
                             </div>
                             <div class="col-lg-6 form-group mb-0">
                                 <label for="divisi_id">Divisi <span class="text-danger">*</span></label>
-                                <select class="custom-select select2" name="divisi_id" style="width: 100%;"
+                                <select class="custom-select select2 @error('divisi_id') is-invalid @enderror" name="divisi_id" style="width: 100%;"
                                     id="divisi_id" required>
                                     <option value="">Pilih Divisi...</option>
                                     @foreach ($divisis as $divisi)
@@ -70,6 +73,7 @@
                                             {{ $divisi->name }}</option>
                                     @endforeach
                                 </select>
+                                <x-field-error name="divisi_id" />
                             </div>
                         </div>
 

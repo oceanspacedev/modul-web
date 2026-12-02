@@ -15,20 +15,20 @@
 
     <section class="content">
         <div class="container-fluid">
-            <x-flash />
+            <x-flash :with-errors="false" />
 
             <div class="card">
                 {{-- Pencarian dan pembagian halaman dijalankan server; mengetik langsung mencari (lihat layout.footer). --}}
                 <div class="card-header filter-toolbar">
-                    <form action="{{ route('area.index') }}" method="GET" class="w-100 m-0" role="search">
-                        <x-search-field placeholder="Cari area..." :clear-url="route('area.index')" style="max-width: 360px;" />
+                    <form action="{{ route('area.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
+                        <x-search-field placeholder="Cari area..." :clear-url="route('area.index')" />
                     </form>
                 </div>
                 <div class="card-body table-responsive p-0">
                     <table class="table table-head-fixed text-nowrap">
                         <thead>
                             <tr>
-                                <th style="width: 70px;">No</th>
+                                <th style="width: 60px;" class="text-center">No</th>
                                 <th>Nama Area</th>
                                 <th style="width: 160px;">Jumlah Karyawan</th>
                                 <th style="width: 140px;" class="text-right">Aksi</th>
@@ -37,13 +37,13 @@
                         <tbody>
                             @forelse ($areas as $area)
                                 <tr>
-                                    <td class="text-muted">{{ $areas->firstItem() + $loop->index }}</td>
+                                    <td class="text-center text-muted">{{ $areas->firstItem() + $loop->index }}</td>
                                     <td><strong>{{ $area->name }}</strong></td>
                                     <td>{{ $area->users_count }}</td>
                                     <td class="text-right">
                                         <div class="d-inline-flex align-items-center gap-1">
                                             <a href="{{ route('area.edit', $area) }}" class="btn btn-default btn-xs">Edit</a>
-                                            <form action="{{ route('area.destroy', $area) }}" method="POST" class="d-inline m-0" onsubmit="return confirm(@js('Hapus area '.$area->name.'?'))">
+                                            <form action="{{ route('area.destroy', $area) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus area '.$area->name.'?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
@@ -65,18 +65,15 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <span class="text-muted small">Total {{ $areas->total() }} area</span>
-                    {{ $areas->links('pagination::bootstrap-4') }}
-                </div>
+                <x-list-footer :items="$areas" noun="area" />
             </div>
         </div>
     </section>
 
     <!-- Modal -->
-    <form action="{{ route('area.store') }}" method="POST" enctype="multipart/form-data">
+    <form action="{{ route('area.store') }}" method="POST">
         @csrf
-        <div class="modal fade" id="addArea" tabindex="-1" aria-labelledby="addAreaLabel" aria-hidden="true">
+        <div class="modal fade" id="addArea" tabindex="-1" aria-labelledby="addAreaLabel" aria-hidden="true" @if ($errors->any()) data-show-on-load @endif>
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
@@ -85,8 +82,12 @@
                     </div>
                     <div class="modal-body">
                         <div class="form-group mb-0">
-                            <label for="name">Nama Area</label>
-                            <input class="form-control" type="text" id="name" name="name" placeholder="Contoh: PT Maju Bersama">
+                            <label for="name">Nama Area <span class="text-danger">*</span></label>
+                            <input class="form-control @error('name') is-invalid @enderror" type="text" id="name" name="name"
+                                value="{{ old('name') }}" placeholder="Contoh: PT Maju Bersama" maxlength="255" required>
+                            @error('name')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
                         </div>
                     </div>
                     <div class="modal-footer">

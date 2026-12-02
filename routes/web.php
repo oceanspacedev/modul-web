@@ -13,6 +13,7 @@ use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DocumentRequestFormController;
 use App\Http\Controllers\DocumentRequestRecipientController;
 use App\Http\Controllers\DokumenTypeController;
+use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HelpdeskSettingController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\LearningModuleController;
@@ -109,7 +110,7 @@ Route::middleware('auth')->group(function () {
     // # COMMON (EVERY SIGNED-IN USER)
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::delete('impersonate', [ImpersonationController::class, 'destroy'])->name('impersonate.leave');
-    Route::view('panduan', 'panduan.index', ['active' => 'panduan', 'title' => 'Panduan Penggunaan'])->name('panduan');
+    Route::get('panduan', [GuideController::class, 'index'])->name('panduan');
     Route::get('my-trainings', [TrainingPortalController::class, 'myTrainings'])->name('training.my-trainings');
     Route::get('permintaan-saya', [DocumentRequestController::class, 'mine'])->name('document-request.mine');
 

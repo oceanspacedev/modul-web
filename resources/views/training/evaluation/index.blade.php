@@ -130,7 +130,7 @@
                     <table class="table table-hover mb-0">
                         <thead>
                             <tr>
-                                <th class="text-center" style="width: 50px;">No</th>
+                                <th style="width: 60px;" class="text-center">No</th>
                                 <th style="width: 60%;">{{ $text['Noun'] }}</th>
                                 <th>Tipe</th>
                                 <th class="text-center">Wajib</th>
@@ -177,7 +177,7 @@
                                             Ubah
                                         </button>
                                         <form action="{{ route($routePrefix.'destroy', [$training, $q]) }}" method="POST" class="d-inline m-0"
-                                            onsubmit="return confirm(@js($answerCount > 0 ? 'Hapus '.$text['noun'].' ini? Jawaban peserta untuk '.$text['noun'].' ini ikut hilang dari rekap.' : 'Hapus '.$text['noun'].' ini?'))">
+                                            data-confirm="{{ $answerCount > 0 ? 'Hapus '.$text['noun'].' ini? Jawaban peserta untuk '.$text['noun'].' ini ikut hilang dari rekap.' : 'Hapus '.$text['noun'].' ini?' }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
