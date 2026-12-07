@@ -10,12 +10,11 @@ use App\Models\OdDocument;
 use App\Models\OdDocumentAttachment;
 use App\Services\DocumentRequestService;
 use App\Services\OdDocumentService;
+use App\Support\OdRequestTable;
 use App\Support\OdTeam;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -27,46 +26,19 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class OdRequestController extends Controller
 {
-    public const SORTS = ['new' => 'Terbaru', 'old' => 'Terlama', 'priority' => 'Prioritas tertinggi', 'progress' => 'Progres terendah', 'name' => 'Nama A-Z'];
-
+    /**
+     * Daftar pengajuan: satu kolom satu data, kolom yang tampil dipilih pengguna (lihat OdRequestTable).
+     */
     public function index(Request $request): View
     {
-        $all = DocumentRequest::query()->visibleTo($request->user())->with(['category.stages', 'processes.status'])->latest()->get();
-        $categories = DocumentCategory::ordered()->with('stages')->get();
-
-        $search = mb_strtolower(trim((string) $request->query('search')));
-        $filtered = $all
-            ->when($search !== '', fn (Collection $c) => $c->filter(fn (DocumentRequest $r) => str_contains(mb_strtolower(implode(' ', [
-                $r->code, $r->nama, $r->divisi, $r->departemen, $r->jabatan, $r->email, $r->whatsapp, $r->badan_usaha, ...$r->processes->pluck('title'),
-            ])), $search)))
-            ->when($request->filled('kategori'), fn (Collection $c) => $c->where('document_category_id', (int) $request->query('kategori')))
-            ->when($request->filled('departemen'), fn (Collection $c) => $c->where('departemen', $request->query('departemen')))
-            ->when($request->filled('prioritas'), fn (Collection $c) => $c->filter(fn (DocumentRequest $r) => $r->topPriority() === $request->query('prioritas')))
-            ->when($request->filled('tahap'), fn (Collection $c) => $c->filter(fn (DocumentRequest $r) => $r->processes->contains(fn (OdDocument $p) => $p->publicStage() === $request->query('tahap'))));
-
-        $sort = array_key_exists($request->query('sort'), self::SORTS) ? $request->query('sort') : 'new';
-        $priorityRank = fn (DocumentRequest $r) => ($i = array_search($r->topPriority(), OdDocument::PRIORITAS, true)) === false ? 9 : $i;
-        $sorted = match ($sort) {
-            'old' => $filtered->sortBy('created_at'),
-            'priority' => $filtered->sortBy([[$priorityRank, 'asc'], ['created_at', 'desc']]),
-            'progress' => $filtered->sortBy([[fn ($r) => $r->progress(), 'asc'], ['created_at', 'desc']]),
-            'name' => $filtered->sortBy(fn ($r) => mb_strtolower($r->nama)),
-            default => $filtered,
-        };
-
-        $page = LengthAwarePaginator::resolveCurrentPage();
-        $requests = new LengthAwarePaginator($sorted->forPage($page, 25)->values(), $sorted->count(), 25, $page, [
-            'path' => $request->url(),
-            'query' => $request->query(),
-        ]);
+        $all = DocumentRequest::query()->visibleTo($request->user())->with(['category', 'processes.status', 'processes.pic'])->latest()->get();
+        $table = new OdRequestTable($request, $all, DocumentCategory::ordered()->get());
 
         return view('od-report.requests.index', [
             'title' => 'Permintaan Masuk',
             'active' => 'od-requests',
-            'requests' => $requests,
-            'sort' => $sort,
-            'categories' => $categories,
-            'stageOptions' => [...OdDocument::REQUEST_STAGES, OdDocument::STAGE_CANCELLED],
+            'table' => $table,
+            'requests' => $table->rows(),
             'stats' => [
                 'total' => $all->count(),
                 'new' => $all->filter(fn ($r) => $r->stage() === OdDocument::STAGE_RECEIVED)->count(),

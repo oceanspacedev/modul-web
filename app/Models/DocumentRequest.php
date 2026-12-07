@@ -217,6 +217,18 @@ class DocumentRequest extends Model
         return $this->processes->isNotEmpty() && $this->activeProcesses()->every(fn (OdDocument $p) => $p->isReleased());
     }
 
+    /** Nama PIC semua prosesnya tanpa dobel, dipisah koma. Butuh relasi processes.pic. */
+    public function picNames(): string
+    {
+        return $this->processes->pluck('pic.nama_lengkap')->filter()->unique()->implode(', ');
+    }
+
+    /** Asal pengajuan: form Permintaan Dokumen di aplikasi ini atau API helpdesk. */
+    public function sourceLabel(): string
+    {
+        return $this->isFromHelpdesk() ? 'Helpdesk' : 'Form web';
+    }
+
     /** Nomor WhatsApp untuk link wa.me (0812… → 62812…). */
     public function whatsappLink(): string
     {
@@ -240,6 +252,17 @@ class DocumentRequest extends Model
         [$name, $domain] = array_pad(explode('@', $this->email, 2), 2, '');
 
         return Str::substr($name, 0, 2).'•••@'.$domain;
+    }
+
+    /** Warna badge status tiket (stage()) atau status satu dokumen (OdDocument::publicStage()). */
+    public static function stageBadgeClass(string $stage): string
+    {
+        return match ($stage) {
+            OdDocument::STAGE_DONE => 'badge-success',
+            OdDocument::STAGE_PROGRESS => 'badge-info',
+            OdDocument::STAGE_CANCELLED => 'badge-secondary',
+            default => 'badge-warning',
+        };
     }
 
     public static function priorityBadgeClass(?string $priority): string

@@ -1,6 +1,7 @@
 @props(['name' => 'search', 'placeholder' => 'Cari...', 'clearUrl' => null])
 
-@php($value = request($name))
+{{-- Nilai berupa array (mis. ?search[]=...) dianggap kosong, bukan membuat halaman error. --}}
+@php($value = is_string(request($name)) ? request($name) : '')
 
 <div {{ $attributes->class(['search-field']) }}>
     <i class="fas fa-search search-field-icon" aria-hidden="true"></i>

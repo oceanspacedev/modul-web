@@ -323,7 +323,7 @@ class UserModuleDndTest extends TestCase
         $this->assertSame($lead->id, (int) $staff->fresh()->approval_id);
     }
 
-    public function test_user_list_groups_related_data_so_the_actions_stay_in_view(): void
+    public function test_user_list_shows_one_field_per_column_and_keeps_the_actions_in_view(): void
     {
         $position = Position::create(['name' => 'KASIR']);
         User::factory()->staff()->create([
@@ -332,13 +332,25 @@ class UserModuleDndTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->superAdmin())->get('/user')->assertOk();
+        $html = $response->getContent();
 
-        $response->assertSeeInOrder(['Nama Lengkap', 'Kontak', 'Divisi / Area', 'Jabatan / Posisi', 'Approval Line', 'Terakhir Aktif', 'Aksi'])
+        $response->assertSeeInOrder(['Nama lengkap', 'Username', 'ID karyawan', 'No. HP', 'Email', 'Divisi', 'Area', 'Jabatan', 'Posisi', 'Approval line', 'Terakhir aktif', 'Aksi'])
             ->assertDontSee('Last Seen')
-            ->assertSeeInOrder(['KARYAWAN RINGKAS', 'ringkas · 25.02.001', '081234567890', 'ringkas@example.com', 'Test Division', 'TEST AREA', 'STAFF', 'KASIR'])
-            // Super admin: akses datanya tampil di bawah jabatan.
-            ->assertSee('Akses: Semua Badan Usaha')
+            ->assertDontSee('ringkas · 25.02.001')
             ->assertSee('col-sticky-end', false);
+
+        // Tiap data di selnya sendiri.
+        $this->assertMatchesRegularExpression('/<td data-col="username">\s*<span class="dt-truncate" title="ringkas">ringkas<\/span>/', $html);
+        $this->assertStringContainsString('<td data-col="id_karyawan" class="dt-num">25.02.001</td>', $html);
+        $this->assertStringContainsString('<td data-col="no_hp" class="dt-num">081234567890</td>', $html);
+        $this->assertMatchesRegularExpression('/<td data-col="email">\s*<a href="mailto:ringkas@example.com"/', $html);
+        $this->assertMatchesRegularExpression('/<td data-col="divisi">\s*<span[^>]*>Test Division<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<td data-col="area">\s*<span[^>]*>TEST AREA<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<td data-col="posisi">\s*<span[^>]*>KASIR<\/span>/', $html);
+
+        // Cakupan badan usaha hanya berarti untuk ADMIN, jadi kolomnya tersembunyi sampai dipilih dari tombol Kolom.
+        $this->assertMatchesRegularExpression('/<td data-col="cakupan">\s*<span[^>]*>Semua badan usaha<\/span>/', $html);
+        $this->assertStringContainsString('[data-table=user] table [data-col=cakupan]', $html);
     }
 
     public function test_archived_user_is_listed_in_archive_and_can_be_restored(): void
