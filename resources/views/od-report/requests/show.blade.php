@@ -11,12 +11,7 @@
     $stage = $r->stage();
     $priority = $r->topPriority();
     $canStart = $r->processes->contains(fn ($p) => $p->stage === App\Models\OdDocument::STAGE_RECEIVED && ! $p->status->isCancel() && $p->canBeEditedBy($user));
-    $stageBadge = fn (string $name) => match ($name) {
-        App\Models\OdDocument::STAGE_DONE => 'badge-success',
-        App\Models\OdDocument::STAGE_PROGRESS => 'badge-info',
-        App\Models\OdDocument::STAGE_CANCELLED => 'badge-secondary',
-        default => 'badge-warning',
-    };
+    $stageBadge = fn (string $name) => App\Models\DocumentRequest::stageBadgeClass($name);
 @endphp
 
 @section('content')
