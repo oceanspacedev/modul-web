@@ -17,6 +17,7 @@ use App\Services\ApprovalLineService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use App\Services\DndUserSyncService;
+use App\Support\UserTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,19 +40,24 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 #[Authorize('restore', 'user', only: ['restore'])]
 class UserController extends Controller
 {
+    /** Daftar user: satu kolom satu data, kolom yang tampil dipilih pengguna (lihat UserTable). */
     public function index(Request $request, ImpersonateManager $impersonate): View
     {
         $archived = $request->query('tab') === 'arsip';
+        $positions = Position::orderBy('name')->get();
 
-        $query = $this->visibleUsers($request->user())
-            ->with(['roles', 'area', 'divisi', 'position', 'approval'])
-            ->filter()
-            ->when($archived, fn (Builder $query) => $query->onlyTrashed(), fn (Builder $query) => $query->withoutTrashed())
-            ->when($request->filled('area_id'), fn (Builder $query) => $query->where('area_id', $request->integer('area_id')))
-            ->when($request->filled('divisi_id'), fn (Builder $query) => $query->where('divisi_id', $request->integer('divisi_id')))
-            ->when($request->filled('position_id'), fn (Builder $query) => $query->where('position_id', $request->integer('position_id')))
-            ->when($request->filled('approval_id'), fn (Builder $query) => $query->where('approval_id', $request->integer('approval_id')))
-            ->when($request->filled('role_id'), fn (Builder $query) => $query->whereHas('roles', fn (Builder $roles) => $roles->whereKey($request->integer('role_id'))));
+        $table = new UserTable(
+            $request,
+            $this->visibleUsers($request->user())
+                ->with(['roles', 'area', 'divisi', 'position', 'approval'])
+                ->when($archived, fn (Builder $query) => $query->onlyTrashed(), fn (Builder $query) => $query->withoutTrashed()),
+            areas: Area::orderBy('name')->get(),
+            divisis: Divisi::orderBy('name')->get(),
+            roles: Role::orderByDesc('level')->orderBy('name')->get(),
+            positions: $positions,
+            approvers: User::whereIn('id', $this->visibleUsers($request->user())->whereNotNull('approval_id')->select('approval_id'))
+                ->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
+        );
 
         $selectableApprovers = ApprovalLineService::selectableApproverIds($request->user(), false);
 
@@ -64,13 +70,9 @@ class UserController extends Controller
             'dndConfigured' => DndUserSyncService::isConfigured(),
             'bulkApprovers' => User::when($selectableApprovers !== null, fn (Builder $query) => $query->whereIn('id', $selectableApprovers))
                 ->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
-            'users' => $query->orderBy('nama_lengkap')->paginate(25)->withQueryString(),
-            'areas' => Area::orderBy('name')->get(),
-            'divisis' => Divisi::orderBy('name')->get(),
-            'positions' => Position::orderBy('name')->get(),
-            'roles' => Role::orderByDesc('level')->orderBy('name')->get(),
-            'approvers' => User::whereIn('id', $this->visibleUsers($request->user())->whereNotNull('approval_id')->select('approval_id'))
-                ->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
+            'table' => $table,
+            'users' => $table->rows(),
+            'positions' => $positions,
         ]);
     }
 

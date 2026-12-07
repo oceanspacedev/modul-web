@@ -1,5 +1,12 @@
 @extends('layout.main_template')
 
+{{-- Daftar User: satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\UserTable). --}}
+@php
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
+    $actor = auth()->user();
+@endphp
+
 @section('content')
     <section class="content-header">
         <div class="container-fluid">
@@ -46,134 +53,103 @@
                 </li>
             </ul>
 
-            <div class="card">
-                <div class="card-header filter-toolbar">
-                    @php($hasFilter = collect(request()->only(['search', 'area_id', 'divisi_id', 'role_id', 'position_id', 'approval_id']))->filter(fn ($v) => filled($v))->isNotEmpty())
-                    <form action="{{ route('user.index') }}" method="GET" class="user-filters w-100 m-0" role="search">
-                        @if (request('tab'))
-                            <input type="hidden" name="tab" value="{{ request('tab') }}">
-                        @endif
-                        <div class="filter-group">
-                            <div class="filter-group-icon"><i class="fas fa-map-marker-alt"></i></div>
-                            <select name="area_id" class="custom-select select2" aria-label="Area" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Area</option>
-                                @foreach ($areas as $area)
-                                    <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>{{ $area->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <div class="filter-group-icon"><i class="fas fa-building"></i></div>
-                            <select name="divisi_id" class="custom-select select2" aria-label="Divisi" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Divisi</option>
-                                @foreach ($divisis as $divisi)
-                                    <option value="{{ $divisi->id }}" @selected(request('divisi_id') == $divisi->id)>{{ $divisi->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <div class="filter-group-icon"><i class="fas fa-user-tag"></i></div>
-                            <select name="role_id" class="custom-select select2" aria-label="Jabatan" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Jabatan</option>
-                                @foreach ($roles as $role)
-                                    <option value="{{ $role->id }}" @selected(request('role_id') == $role->id)>{{ $role->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <div class="filter-group-icon"><i class="fas fa-briefcase"></i></div>
-                            <select name="position_id" class="custom-select select2" aria-label="Posisi" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Posisi</option>
-                                @foreach ($positions as $position)
-                                    <option value="{{ $position->id }}" @selected(request('position_id') == $position->id)>{{ $position->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <div class="filter-group-icon"><i class="fas fa-user-tie"></i></div>
-                            <select name="approval_id" class="custom-select select2" aria-label="Atasan" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Atasan</option>
-                                @foreach ($approvers as $approver)
-                                    <option value="{{ $approver->id }}" @selected(request('approval_id') == $approver->id)>{{ $approver->nama_lengkap }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="user-filters-search">
-                            <x-search-field placeholder="Cari nama, username, ID, No. HP..."
-                                :clear-url="route('user.index', request()->except(['search', 'page']))" />
-                            @if ($hasFilter)
-                                <a href="{{ route('user.index', request('tab') ? ['tab' => request('tab')] : []) }}" class="btn btn-default" title="Hapus semua filter">Reset</a>
-                            @endif
-                        </div>
+            <x-data-table :name="App\Support\UserTable::KEY" :columns="$columns" class="card">
+                <div class="card-header filter-toolbar data-table-toolbar">
+                    <form action="{{ route('user.index') }}" method="GET" class="data-table-search m-0" role="search">
+                        @foreach ($table->searchParams() as $name => $value)
+                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                        @endforeach
+                        <x-search-field placeholder="Cari nama, username, ID, No. HP..."
+                            :clear-url="route('user.index', request()->except(['search', 'page']))" />
                     </form>
-                </div>
-
-                @unless ($archived)
-                    <div class="d-flex align-items-center flex-wrap gap-2 px-3 py-2 border-bottom bg-light">
-                        <span class="text-muted small"><span id="selectedCount">0</span> dipilih</span>
-                        <button type="button" class="btn btn-xs btn-default bulk-action" data-toggle="modal" data-target="#bulkPosition" disabled>Ubah Posisi Massal</button>
-                        <button type="button" class="btn btn-xs btn-default bulk-action" data-toggle="modal" data-target="#bulkApproval" disabled>Ubah Approval Line Massal</button>
+                    <div class="data-table-actions">
+                        <x-data-table.filter-menu :filters="$table->filters()" />
+                        <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                        <x-data-table.column-menu :columns="$columns" />
                     </div>
-                @endunless
+                </div>
+                <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
 
-                <div class="card-body table-responsive p-0{{ $users->isEmpty() ? ' table-empty-wrap' : '' }}">
-                    <table class="table table-hover mb-0">
+                <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $users->isEmpty()])>
+                    <table class="table table-hover mb-0 data-table-grid">
                         <thead>
                             <tr>
                                 @unless ($archived)
-                                    <th style="width: 30px;"><input type="checkbox" id="checkAll"></th>
+                                    <th class="dt-col-select"><input type="checkbox" id="checkAll" aria-label="Pilih semua user di halaman ini"></th>
                                 @endunless
-                                {{-- Data yang berkaitan digabung per kolom (baris kedua kecil) supaya tabel muat di layar laptop. --}}
-                                <th>Nama Lengkap</th>
-                                <th>Kontak</th>
-                                <th>Divisi / Area</th>
-                                <th>Jabatan / Posisi</th>
-                                <th>Approval Line</th>
-                                <th>Terakhir Aktif</th>
-                                <th style="width: 100px;" class="text-right col-sticky-end">Aksi</th>
+                                @foreach ($columns as $column)
+                                    <x-data-table.th :column="$column" />
+                                @endforeach
+                                <th class="text-right col-sticky-end">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($users as $user)
                                 <tr>
                                     @unless ($archived)
-                                        <td><input type="checkbox" class="row-check" value="{{ $user->id }}"></td>
+                                        <td class="dt-col-select"><input type="checkbox" class="row-check" value="{{ $user->id }}" aria-label="Pilih {{ $user->nama_lengkap }}"></td>
                                     @endunless
-                                    <td>
-                                        <strong>{{ $user->nama_lengkap }}</strong>
-                                        <span class="d-block text-muted small">{{ $user->username }}@if ($user->employee_id) · {{ $user->employee_id }}@endif</span>
-                                    </td>
-                                    <td>
-                                        {{ $user->no_hp ?? '-' }}
-                                        @if ($user->email)
-                                            <span class="d-block text-muted small">{{ $user->email }}</span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        {{ $user->divisi->name ?? '-' }}
-                                        <span class="d-block text-muted small">{{ $user->area->name ?? '-' }}</span>
-                                    </td>
-                                    <td>
-                                        @if ($user->jabatan)
-                                            <span class="badge {{ $user->jabatan->name === 'ADMIN' ? 'badge-danger' : 'badge-primary' }}">{{ $user->jabatan->name }}</span>
-                                        @else
-                                            <span class="text-muted">-</span>
-                                        @endif
-                                        @if ($user->position)
-                                            <span class="d-block text-muted small">{{ $user->position->name }}</span>
-                                        @endif
-                                        @if ($user->isAdmin())
-                                            <span class="d-block text-muted small">Akses: {{ $user->data_access === 'selected' ? 'Badan Usaha Tertentu' : 'Semua Badan Usaha' }}</span>
-                                        @endif
-                                    </td>
-                                    <td>{{ $user->approval->nama_lengkap ?? '-' }}</td>
-                                    <td class="text-nowrap">
-                                        @if ($user->last_seen)
-                                            <span class="text-sm">{{ $user->last_seen->format('d M Y H:i') }}</span>
-                                        @else
-                                            <span class="text-muted text-sm">Tidak aktif</span>
-                                        @endif
-                                    </td>
+                                    @foreach ($columns as $column)
+                                        @php
+                                            $key = $column['key'];
+                                            // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
+                                            $text = match ($key) {
+                                                'username' => $user->username,
+                                                'divisi' => $user->divisi?->name,
+                                                'area' => $user->area?->name,
+                                                'posisi' => $user->position?->name,
+                                                'approval' => $user->approval?->nama_lengkap,
+                                                // Cakupan badan usaha hanya berlaku untuk ADMIN.
+                                                'cakupan' => $user->isAdmin()
+                                                    ? ($user->data_access === App\Models\User::DATA_ACCESS_SELECTED ? 'Badan usaha tertentu' : 'Semua badan usaha')
+                                                    : null,
+                                                default => null,
+                                            };
+                                        @endphp
+                                        @switch($key)
+                                            @case('nama')
+                                                <td data-col="nama" class="dt-col-primary">
+                                                    @if (! $user->trashed() && $actor->can('update', $user))
+                                                        <a href="{{ route('user.edit', $user) }}" class="dt-primary-link dt-truncate" title="{{ $user->nama_lengkap }}">{{ $user->nama_lengkap }}</a>
+                                                    @else
+                                                        <span class="dt-primary-text dt-truncate" title="{{ $user->nama_lengkap }}">{{ $user->nama_lengkap }}</span>
+                                                    @endif
+                                                </td>
+                                                @break
+                                            @case('id_karyawan')
+                                                <td data-col="id_karyawan" class="dt-num">{!! filled($user->employee_id) ? e($user->employee_id) : $emptyCell !!}</td>
+                                                @break
+                                            @case('no_hp')
+                                                <td data-col="no_hp" class="dt-num">{!! filled($user->no_hp) ? e($user->no_hp) : $emptyCell !!}</td>
+                                                @break
+                                            @case('email')
+                                                <td data-col="email">
+                                                    @if (filled($user->email))
+                                                        <a href="mailto:{{ $user->email }}" class="dt-truncate" title="{{ $user->email }}">{{ $user->email }}</a>
+                                                    @else{!! $emptyCell !!}@endif
+                                                </td>
+                                                @break
+                                            @case('jabatan')
+                                                <td data-col="jabatan">
+                                                    @if ($user->jabatan)
+                                                        <span class="badge {{ $user->jabatan->name === 'ADMIN' ? 'badge-danger' : 'badge-primary' }}">{{ $user->jabatan->name }}</span>
+                                                    @else{!! $emptyCell !!}@endif
+                                                </td>
+                                                @break
+                                            @case('terakhir_aktif')
+                                                <td data-col="terakhir_aktif" class="dt-num">
+                                                    @if ($user->last_seen){{ $user->last_seen->format('d/m/Y H:i') }}@else<span class="dt-empty">Tidak aktif</span>@endif
+                                                </td>
+                                                @break
+                                            @case('ditambahkan')
+                                                <td data-col="ditambahkan" class="dt-num">{!! $user->created_at ? e($user->created_at->format('d/m/Y H:i')) : $emptyCell !!}</td>
+                                                @break
+                                            @default
+                                                <td data-col="{{ $key }}">
+                                                    @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                                </td>
+                                        @endswitch
+                                    @endforeach
                                     <td class="text-right text-nowrap col-sticky-end">
                                         <div class="d-inline-flex align-items-center gap-1">
                                             @if ($user->trashed())
@@ -186,17 +162,17 @@
                                                     </form>
                                                 @endcan
                                             @else
-                                                @if (! $impersonating && auth()->user()->isNot($user) && auth()->user()->can('impersonate', $user))
+                                                @if (! $impersonating && $actor->isNot($user) && $actor->can('impersonate', $user))
                                                     <form action="{{ route('user.impersonate', $user) }}" method="POST" class="d-inline m-0"
                                                         data-confirm="{{ 'Masuk sebagai '.$user->nama_lengkap.'?' }}">
                                                         @csrf
-                                                        <button type="submit" class="btn btn-default btn-xs" title="Masuk sebagai user ini"><i class="fas fa-user-secret"></i></button>
+                                                        <button type="submit" class="btn btn-default btn-xs" title="Masuk sebagai user ini" aria-label="Masuk sebagai {{ $user->nama_lengkap }}"><i class="fas fa-user-secret"></i></button>
                                                     </form>
                                                 @endif
                                                 @can('update', $user)
                                                     <a href="{{ route('user.edit', $user) }}" class="btn btn-default btn-xs">Edit</a>
                                                 @endcan
-                                                @if (auth()->user()->isNot($user) && auth()->user()->can('delete', $user))
+                                                @if ($actor->isNot($user) && $actor->can('delete', $user))
                                                     <form action="{{ route('user.destroy', $user) }}" method="POST" class="d-inline m-0"
                                                         data-confirm="{{ 'Arsipkan user '.$user->nama_lengkap.'?' }}">
                                                         @csrf
@@ -210,9 +186,17 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ $archived ? 7 : 8 }}" class="text-wrap table-empty-cell">
+                                    <td colspan="{{ count($columns) + ($archived ? 1 : 2) }}" class="text-wrap table-empty-cell">
                                         <div class="table-empty-sticky">
-                                            <x-empty-state icon="fa-users" title="Tidak ada data user" text="Coba ubah filter atau tambahkan user baru." />
+                                            @if ($table->isNarrowed())
+                                                <x-empty-state icon="fa-search" title="Tidak ada user yang cocok" text="Ubah kata pencarian atau lepas filternya.">
+                                                    <a href="{{ route('user.index', $archived ? ['tab' => 'arsip'] : []) }}" class="btn btn-default btn-sm">Tampilkan semua user</a>
+                                                </x-empty-state>
+                                            @elseif ($archived)
+                                                <x-empty-state icon="fa-archive" title="Belum ada user yang diarsipkan" text="User yang diarsipkan muncul di sini dan bisa diaktifkan kembali." />
+                                            @else
+                                                <x-empty-state icon="fa-users" title="Tidak ada data user" text="Tambahkan user baru atau ambil dari DnD." />
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>
@@ -220,8 +204,23 @@
                         </tbody>
                     </table>
                 </div>
+
+                @unless ($archived)
+                    {{-- Muncul begitu ada user yang dipilih. --}}
+                    <div class="dt-selection" id="userSelection" hidden>
+                        <span class="dt-selection-count"><span id="selectedCount">0</span> user dipilih</span>
+                        <button type="button" class="btn btn-default btn-sm bulk-action" data-toggle="modal" data-target="#bulkPosition" disabled>
+                            <i class="fas fa-briefcase" aria-hidden="true"></i> Ubah Posisi Massal
+                        </button>
+                        <button type="button" class="btn btn-default btn-sm bulk-action" data-toggle="modal" data-target="#bulkApproval" disabled>
+                            <i class="fas fa-user-tie" aria-hidden="true"></i> Ubah Approval Line Massal
+                        </button>
+                        <button type="button" class="btn btn-link btn-sm text-muted" id="clearSelection">Batal pilih</button>
+                    </div>
+                @endunless
+
                 <x-list-footer :items="$users" noun="user" />
-            </div>
+            </x-data-table>
         </div>
     </section>
 
@@ -332,28 +331,38 @@
 @endsection
 
 @section('footer')
-<style>
-    .table-empty-wrap { container-type: inline-size; }
-    .table-empty-wrap .table tbody td.table-empty-cell { padding: 0 !important; }
-    .table-empty-sticky { position: sticky; left: 0; width: min(100%, 100vw); width: 100cqi; max-width: 100%; }
-</style>
+@unless ($archived)
 <script>
+    // Pilih user untuk aksi massal. Bar aksinya muncul begitu ada yang dipilih.
     $(function () {
+        const $rows = $('.row-check');
+        const $all = $('#checkAll');
+
         function selectedIds() {
-            return $('.row-check:checked').map(function () { return this.value; }).get();
+            return $rows.filter(':checked').map(function () { return this.value; }).get();
         }
 
         function refreshSelection() {
             const count = selectedIds().length;
             $('#selectedCount, .selected-count').text(count);
             $('.bulk-action').prop('disabled', count === 0);
+            $('#userSelection').prop('hidden', count === 0);
+            $all.prop({ checked: count > 0 && count === $rows.length, indeterminate: count > 0 && count < $rows.length });
+            $rows.each(function () {
+                $(this).closest('tr').toggleClass('is-selected', this.checked);
+            });
         }
 
-        $('#checkAll').on('change', function () {
-            $('.row-check').prop('checked', this.checked);
+        $all.on('change', function () {
+            $rows.prop('checked', this.checked);
             refreshSelection();
         });
-        $('.row-check').on('change', refreshSelection);
+        $rows.on('change', refreshSelection);
+        $('#clearSelection').on('click', function () {
+            $rows.prop('checked', false);
+            refreshSelection();
+            $all.trigger('focus');
+        });
 
         $('#bulkPositionForm, #bulkApprovalForm').on('submit', function () {
             const $form = $(this);
@@ -362,6 +371,10 @@
                 $form.append($('<input type="hidden" name="ids[]">').val(id));
             });
         });
+
+        // Browser bisa memulihkan centang saat halaman dibuka lagi lewat tombol kembali.
+        refreshSelection();
     });
 </script>
+@endunless
 @endsection
