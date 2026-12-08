@@ -30,11 +30,12 @@ class DocumentCategoryController extends Controller
             'active' => 'document-category',
             'categories' => DocumentCategory::ordered()
                 ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")))
-                ->with(['stages', 'pic'])->withCount(['documentRequests' => fn ($q) => $q->withTrashed()])->get(),
+                ->with(['stages', 'pics'])->withCount(['documentRequests' => fn ($q) => $q->withTrashed()])->get(),
             'documentCounts' => OdDocument::withTrashed()->selectRaw('jenis, count(*) as total')->groupBy('jenis')->pluck('total', 'jenis'),
             // Draf Dokumen Builder juga mengunci kategori; dihitung sekali di sini supaya daftarnya tidak N+1.
             'draftCounts' => DocumentDraft::withTrashed()->selectRaw('document_category_id, count(*) as total')->groupBy('document_category_id')->pluck('total', 'document_category_id'),
-            'recipients' => DocumentRequestRecipient::orderBy('name')->get(),
+            'recipients' => DocumentRequestRecipient::with('categories')->orderBy('name')->get(),
+            'allCategories' => DocumentCategory::ordered()->get(['id', 'code', 'name', 'is_active']),
             'fallbackWhatsapp' => config('od-report.admin_whatsapp'),
         ]);
     }
@@ -50,7 +51,7 @@ class DocumentCategoryController extends Controller
 
     public function edit(DocumentCategory $category): View
     {
-        $category->load('stages');
+        $category->load(['stages', 'pics']);
 
         return view('document-category.edit', [
             'title' => 'Edit Kategori Dokumen',

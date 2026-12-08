@@ -50,9 +50,10 @@ class DocumentCategoryService
         DB::transaction(function () use ($category, $data) {
             $rows = array_values($data['stages']);
             $category->update([
-                ...Arr::except($data, ['stages', 'example', 'remove_example', 'template', 'remove_template']),
+                ...Arr::except($data, ['stages', 'example', 'remove_example', 'template', 'remove_template', 'pic_user_ids']),
                 'sort' => $data['sort'] ?? $category->sort,
             ]);
+            $category->pics()->sync($data['pic_user_ids'] ?? []);
 
             $existing = $category->stages()->get()->keyBy('id');
 

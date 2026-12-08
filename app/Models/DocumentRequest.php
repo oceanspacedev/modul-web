@@ -143,13 +143,18 @@ class DocumentRequest extends Model
 
     /**
      * Status tiket: Selesai bila semua proses yang tidak dibatalkan sudah selesai, On Progress begitu ada proses yang
-     * mulai dikerjakan, selain itu Pengajuan diterima.
+     * mulai dikerjakan, selain itu Pengajuan diterima. Bila semua prosesnya batal: Ditolak kalau ada yang ditolak tim
+     * OD, selain itu Dibatalkan.
      */
     public function stage(): string
     {
         $active = $this->activeProcesses();
         if ($active->isEmpty()) {
-            return $this->processes->isEmpty() ? OdDocument::STAGE_RECEIVED : OdDocument::STAGE_CANCELLED;
+            if ($this->processes->isEmpty()) {
+                return OdDocument::STAGE_RECEIVED;
+            }
+
+            return $this->processes->contains(fn (OdDocument $p) => $p->isRejected()) ? OdDocument::STAGE_REJECTED : OdDocument::STAGE_CANCELLED;
         }
 
         if ($active->every(fn (OdDocument $p) => $p->isReleased())) {
@@ -261,6 +266,7 @@ class DocumentRequest extends Model
             OdDocument::STAGE_DONE => 'badge-success',
             OdDocument::STAGE_PROGRESS => 'badge-info',
             OdDocument::STAGE_CANCELLED => 'badge-secondary',
+            OdDocument::STAGE_REJECTED => 'badge-danger',
             default => 'badge-warning',
         };
     }

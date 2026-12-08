@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\OdDocumentRequest;
-use App\Jobs\SendHelpdeskWebhook;
 use App\Models\DocumentCategory;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
@@ -13,14 +12,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Approval Dokumen OD: dokumen yang ditangani tim OD, termasuk proses dari Permintaan Dokumen.
- * PIC tidak ditampilkan di sini: dokumen milik orang yang menambahkannya (proses dari permintaan mengikuti PIC yang
- * diatur di Permintaan Masuk). Staff hanya melihat dan mengubah dokumen miliknya; Leader semua dokumen.
+ * Approval Dokumen OD: dokumen yang dicatat manual oleh tim OD. Dokumen dari Permintaan Dokumen tidak tampil di sini;
+ * semuanya diurus di Permintaan Masuk (tautan lama ke dokumen itu dialihkan ke pengajuannya).
+ * PIC tidak ditampilkan di sini: dokumen milik orang yang menambahkannya. Staff hanya melihat dan mengubah dokumen
+ * miliknya; Leader semua dokumen.
  */
 class OdDocumentController extends Controller
 {
@@ -33,7 +32,7 @@ class OdDocumentController extends Controller
         $user = $request->user();
         $statuses = OdDocumentStatus::ordered()->get();
 
-        $base = OdDocument::query()->visibleTo($user)
+        $base = OdDocument::query()->manual()->visibleTo($user)
             ->when($request->filled('search'), fn (Builder $q) => $q->where('title', 'like', '%'.$request->string('search')->trim().'%'))
             ->when($request->filled('jenis'), fn (Builder $q) => $q->where('jenis', $request->string('jenis')));
 
@@ -42,7 +41,7 @@ class OdDocumentController extends Controller
         $sort = array_key_exists($request->query('sort'), self::SORTS) ? $request->query('sort') : 'new';
         $documents = $base
             ->when($request->filled('status'), fn (Builder $q) => $q->where('od_document_status_id', $request->integer('status')))
-            ->with(['status', 'documentRequest'])
+            ->with('status')
             ->withCount(['activities' => fn (Builder $q) => $q->reported()])
             ->when($sort === 'open', fn (Builder $q) => $q->orderByRaw(
                 'case when od_document_status_id in ('.$statuses->where('type', OdDocumentStatus::TYPE_OPEN)->pluck('id')->push(0)->implode(',').') then 0 else 1 end'
@@ -87,12 +86,15 @@ class OdDocumentController extends Controller
         return to_route('od-report.documents.index')->with('success', 'Dokumen ditambahkan.');
     }
 
-    public function edit(Request $request, OdDocument $document): View
+    public function edit(Request $request, OdDocument $document): View|RedirectResponse
     {
+        if ($document->isFromRequest()) {
+            return $this->toRequest($document);
+        }
         $this->authorizeEdit($request, $document);
 
         $document->load([
-            'status', 'documentRequest', 'category.stages',
+            'status',
             'activities' => fn ($q) => $q->reported()->with('user')->orderByDesc('date'),
         ]);
 
@@ -107,38 +109,23 @@ class OdDocumentController extends Controller
 
     public function update(OdDocumentRequest $request, OdDocument $document): RedirectResponse
     {
-        $user = $request->user();
+        if ($document->isFromRequest()) {
+            return $this->toRequest($document);
+        }
         $this->authorizeEdit($request, $document);
 
         $data = $request->safe()->only(['title', 'jenis', 'badan_usaha', 'catatan']);
-        if ($document->isFromRequest()) {
-            // Jenis dokumen dari permintaan mengikuti kategori pengajuannya (tahapannya bergantung pada kategori).
-            unset($data['jenis']);
-        }
         $document->fill([...$data, 'badan_usaha' => ($data['badan_usaha'] ?? null) ?: '-']);
 
-        $status = OdDocumentStatus::findOrFail($request->validated('od_document_status_id'));
-        $stage = $request->validated('stage');
-
-        if ($this->releasesWithoutFile($document, $document->isFromRequest() ? $stage : null, $status, $request->hasFile('file'))) {
-            throw ValidationException::withMessages(['file' => OdDocument::FILE_REQUIRED_MESSAGE]);
-        }
         if ($request->hasFile('file')) {
             $this->documents->attachFile($document, $request->file('file'));
         }
 
-        if ($document->isFromRequest() && $stage && $stage !== $document->stage) {
-            $changed = $this->documents->changeStage($document, $stage, $user);
-        } elseif ($status->isNot($document->status)) {
-            $changed = $this->documents->changeStatus($document, $status, $user);
+        $status = OdDocumentStatus::findOrFail($request->validated('od_document_status_id'));
+        if ($status->isNot($document->status)) {
+            $this->documents->changeStatus($document, $status, $request->user());
         } else {
             $document->save();
-            $changed = false;
-        }
-
-        // Tahap yang berubah sudah mengirim webhook; judul atau file item pengajuan helpdesk bisa berubah tanpa itu.
-        if (! $changed) {
-            SendHelpdeskWebhook::forDocument($document);
         }
 
         return to_route('od-report.documents.index')->with('success', 'Dokumen diperbarui.');
@@ -146,36 +133,26 @@ class OdDocumentController extends Controller
 
     public function updateStatus(Request $request, OdDocument $document): RedirectResponse
     {
+        if ($document->isFromRequest()) {
+            return $this->toRequest($document);
+        }
         $this->authorizeEdit($request, $document);
 
-        $validated = $request->validateWithBag('release', [
+        // Bag sendiri: error default membuka dialog Tambah Dokumen.
+        $validated = $request->validateWithBag('status', [
             'od_document_status_id' => ['required', 'integer', Rule::exists('od_document_statuses', 'id')],
-            'file' => ['nullable', ...OdDocument::FILE_RULES],
-        ], [], ['file' => 'file dokumen']);
-        $status = OdDocumentStatus::findOrFail($validated['od_document_status_id']);
-
-        if ($this->releasesWithoutFile($document, null, $status, $request->hasFile('file'))) {
-            throw ValidationException::withMessages(['file' => OdDocument::FILE_REQUIRED_MESSAGE." ({$document->title})"])->errorBag('release');
-        }
-        if ($request->hasFile('file')) {
-            $this->documents->attachFile($document, $request->file('file'));
-        }
-
-        if (! $this->documents->changeStatus($document, $status, $request->user())) {
-            // File baru tanpa perubahan tahap tetap dikabarkan ke helpdesk.
-            SendHelpdeskWebhook::forDocument($document);
-        }
+        ]);
+        $this->documents->changeStatus($document, OdDocumentStatus::findOrFail($validated['od_document_status_id']), $request->user());
 
         return back()->with('success', 'Status "'.$document->title.'" menjadi '.$document->status->name.'.');
     }
 
     public function destroy(Request $request, OdDocument $document): RedirectResponse
     {
-        $this->authorizeEdit($request, $document);
-
         if ($document->isFromRequest()) {
-            return back()->with('error', 'Dokumen dari permintaan tidak dihapus. Ubah statusnya menjadi batal.');
+            return $this->toRequest($document);
         }
+        $this->authorizeEdit($request, $document);
 
         $document->activities()->update(['od_document_id' => null]);
         $document->delete();
@@ -194,14 +171,11 @@ class OdDocumentController extends Controller
         return $this->documents->fileResponse($document);
     }
 
-    /**
-     * Dokumen dari permintaan baru akan dirilis lewat perubahan ini, tapi belum punya file dan tidak mengunggah.
-     */
-    private function releasesWithoutFile(OdDocument $document, ?string $stage, OdDocumentStatus $status, bool $uploading): bool
+    /** Dokumen dari Permintaan Dokumen diurus di Permintaan Masuk, bukan di Approval Dokumen. */
+    private function toRequest(OdDocument $document): RedirectResponse
     {
-        $alreadyReleased = $document->status?->isDone() || $document->isReleased();
-
-        return ! $uploading && ! $alreadyReleased && $document->needsFileToRelease() && $document->wouldRelease($stage, $status);
+        return to_route('od-report.requests.show', $document->document_request_id)
+            ->with('info', 'Dokumen dari permintaan diurus di Permintaan Masuk.');
     }
 
     /** Staff hanya boleh mengubah dokumen miliknya. */

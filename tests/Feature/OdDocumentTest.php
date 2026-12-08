@@ -86,7 +86,7 @@ class OdDocumentTest extends TestCase
     {
         $staff = $this->member(User::OD_STAFF, 'STAFF IK');
         $leader = $this->member(User::OD_LEADER, 'LEADER OD');
-        DocumentCategory::where('code', 'IK')->update(['pic_user_id' => $staff->id]);
+        DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
         $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
 
         $this->actingAs($leader)->post(route('od-report.documents.store'), [

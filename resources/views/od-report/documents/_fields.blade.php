@@ -12,14 +12,11 @@
 <div class="form-row">
     <div class="form-group col-sm-6">
         <label for="jenis">Jenis</label>
-        <select class="custom-select @error('jenis') is-invalid @enderror" id="jenis" name="jenis" required @disabled($document?->isFromRequest())>
+        <select class="custom-select @error('jenis') is-invalid @enderror" id="jenis" name="jenis" required>
             @foreach ($categories as $category)
                 <option value="{{ $category->code }}" @selected(old('jenis', $document?->jenis) === $category->code)>{{ $category->code }}</option>
             @endforeach
         </select>
-        @if ($document?->isFromRequest())
-            <input type="hidden" name="jenis" value="{{ $document->jenis }}">
-        @endif
         @error('jenis')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
     <div class="form-group col-sm-6">
@@ -53,9 +50,9 @@
     </div>
 @endif
 
-{{-- Muncul saat status selesai atau tahap terakhir dipilih (rilis). --}}
+{{-- Muncul saat status selesai dipilih (rilis). --}}
 <div class="form-group" id="releaseFileField" hidden>
-    <label for="file">File dokumen <span class="text-muted font-weight-normal">({{ $document?->hasFile() ? 'ganti, opsional' : ($document?->isFromRequest() ? 'wajib untuk rilis' : 'opsional') }})</span></label>
+    <label for="file">File dokumen <span class="text-muted font-weight-normal">({{ $document?->hasFile() ? 'ganti, opsional' : 'opsional' }})</span></label>
     <x-file-dropzone name="file" id="file" compact :max-mb="50"
         :extensions="['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']" types="PDF, Word, Excel, atau PowerPoint" />
 </div>
@@ -64,14 +61,10 @@
         const field = document.getElementById('releaseFileField');
         const form = field.closest('form');
         const status = form.querySelector('[name="od_document_status_id"]');
-        const stage = form.querySelector('select[name="stage"]');
         function sync() {
-            const done = status.options[status.selectedIndex]?.dataset.done === '1';
-            const final = !!stage && stage.value === stage.dataset.final;
-            field.hidden = !(done || final);
+            field.hidden = status.options[status.selectedIndex]?.dataset.done !== '1';
         }
         status.addEventListener('change', sync);
-        if (stage) { stage.addEventListener('change', sync); }
         sync();
     });
 </script>

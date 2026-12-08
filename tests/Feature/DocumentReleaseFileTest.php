@@ -15,7 +15,8 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * Dokumen dari Permintaan Dokumen wajib punya file saat dirilis, dan file itu dikirim ke pemohon lewat WhatsApp.
+ * Dokumen dari Permintaan Dokumen wajib punya file saat dirilis (di Permintaan Masuk), dan file itu dikirim ke pemohon
+ * lewat WhatsApp. Dokumen manual di Approval Dokumen boleh selesai tanpa file.
  */
 class DocumentReleaseFileTest extends TestCase
 {
@@ -127,54 +128,29 @@ class DocumentReleaseFileTest extends TestCase
         $this->get($document->fileLink())->assertRedirectContains($document->file_path);
     }
 
-    public function test_quick_status_and_edit_form_need_a_file_to_release(): void
+    public function test_release_file_type_rules_and_team_file_link(): void
     {
-        $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
-        $this->actingAs($this->leader)->get(route('od-report.documents.index'))->assertOk()->assertSee('id="releaseModal"', false);
+        $field = 'proses.'.$this->document->id.'.file';
+        $this->updateRequest(['stage' => 'Selesai', 'file' => UploadedFile::fake()->create('virus.exe', 10)])->assertSessionHasErrors($field);
+        $this->updateRequest(['stage' => 'Selesai', 'file' => UploadedFile::fake()->create('besar.pdf', 51201, 'application/pdf')])->assertSessionHasErrors($field);
+        $this->assertFalse($this->document->fresh()->isReleased());
 
-        $this->actingAs($this->leader)->patch(route('od-report.documents.status', $this->document), ['od_document_status_id' => $done->id])
-            ->assertSessionHasErrors('file', null, 'release');
-        $this->assertFalse($this->document->fresh()->status->isDone());
-
-        $form = fn (array $extra) => [
-            'title' => 'JD Admin Gudang', 'jenis' => 'JD', 'od_document_status_id' => $done->id, ...$extra,
-        ];
-        $this->actingAs($this->leader)->put(route('od-report.documents.update', $this->document), $form([]))->assertSessionHasErrors('file');
-        $this->assertFalse($this->document->fresh()->status->isDone());
-
-        $this->actingAs($this->leader)->put(route('od-report.documents.update', $this->document), $form(['file' => $this->pdf()]))
-            ->assertSessionHasNoErrors();
-        $document = $this->document->fresh();
-        $this->assertTrue($document->status->isDone());
-        $this->assertSame('Selesai', $document->stage);
-        $this->assertReleaseSentWithFile($document);
-
-        // Tim OD bisa membuka file dari Approval Dokumen.
-        $this->actingAs($this->leader)->get(route('od-report.documents.file', $document))->assertRedirectContains($document->file_path);
-    }
-
-    public function test_quick_status_release_with_file_and_file_type_rules(): void
-    {
-        $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
-
-        $this->actingAs($this->leader)->patch(route('od-report.documents.status', $this->document), [
-            'od_document_status_id' => $done->id, 'file' => UploadedFile::fake()->create('virus.exe', 10),
-        ])->assertSessionHasErrors('file', null, 'release');
-        $this->actingAs($this->leader)->patch(route('od-report.documents.status', $this->document), [
-            'od_document_status_id' => $done->id, 'file' => UploadedFile::fake()->create('besar.pdf', 51201, 'application/pdf'),
-        ])->assertSessionHasErrors('file', null, 'release');
-
-        $this->actingAs($this->leader)->patch(route('od-report.documents.status', $this->document), [
-            'od_document_status_id' => $done->id,
+        $this->updateRequest([
+            'stage' => 'Selesai',
             'file' => UploadedFile::fake()->create('jd.docx', 100, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
         ])->assertSessionHas('success');
-        $this->assertTrue($this->document->fresh()->isReleased());
+        $document = $this->document->fresh();
+        $this->assertTrue($document->isReleased());
 
         // File Word dikirim sebagai dokumen dengan jenis yang sesuai.
         $this->assertSame([
             'filename' => 'jd.docx',
             'mime_type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         ], collect(last($this->messagesToRequester())['attachment'])->only(['filename', 'mime_type'])->all());
+
+        // Tim OD membuka file dari Permintaan Masuk.
+        $this->actingAs($this->leader)->get(route('od-report.requests.show', $this->request))->assertSee(route('od-report.documents.file', $document), false);
+        $this->actingAs($this->leader)->get(route('od-report.documents.file', $document))->assertRedirectContains($document->file_path);
     }
 
     public function test_manual_documents_can_finish_without_a_file(): void
