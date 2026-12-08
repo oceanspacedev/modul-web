@@ -8,6 +8,7 @@ use App\Models\DocumentRequest;
 use App\Models\DocumentRequestComment;
 use App\Models\OdDocument;
 use App\Models\OdDocumentAttachment;
+use App\Models\OdDocumentStatus;
 use App\Services\DocumentRequestService;
 use App\Services\OdDocumentService;
 use App\Support\OdRequestTable;
@@ -22,7 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Permintaan Masuk (tim OD): daftar pengajuan dokumen dan halaman untuk memproses tiap proses (status, prioritas, PIC,
- * file rilis), jadwal observasi, catatan internal, komentar untuk pemohon, dan lampiran dari pemohon.
+ * file rilis, tolak dan buka kembali), jadwal observasi, catatan internal, komentar untuk pemohon, dan lampiran dari
+ * pemohon. Dokumen dari pengajuan hanya diurus di sini; Approval Dokumen untuk dokumen manual.
  */
 class OdRequestController extends Controller
 {
@@ -108,6 +110,58 @@ class OdRequestController extends Controller
         $service->update($documentRequest, $data, $request->user());
 
         return to_route('od-report.requests.show', $documentRequest)->with('success', 'Perubahan disimpan.');
+    }
+
+    /**
+     * Tolak pengajuan (atau sebagian dokumennya) dengan alasan yang dikirim ke pemohon.
+     */
+    public function reject(Request $request, DocumentRequest $documentRequest, DocumentRequestService $service): RedirectResponse
+    {
+        $this->authorizeView($request, $documentRequest);
+
+        $data = $request->validateWithBag('reject', [
+            'alasan' => ['required', 'string', 'max:'.OdDocument::REJECT_REASON_MAX],
+            // Selalu dikirim form (centang, atau satu input tersembunyi): tanpa centang berarti tidak ada yang ditolak.
+            'dokumen' => ['required', 'array', 'min:1'],
+            'dokumen.*' => ['integer'],
+        ], ['dokumen.required' => 'Pilih minimal satu dokumen yang ditolak.'], ['alasan' => 'alasan penolakan']);
+
+        $count = $service->reject($documentRequest, array_map('intval', $data['dokumen']), trim($data['alasan']), $request->user());
+
+        if ($count === 0) {
+            return back()->with('error', 'Tidak ada dokumen yang bisa ditolak: dokumen sudah selesai, sudah batal, atau bukan bagian Anda.');
+        }
+
+        $documentRequest->load('processes.status');
+        $message = $documentRequest->stage() === OdDocument::STAGE_REJECTED
+            ? "Pengajuan {$documentRequest->code} ditolak dan pemohon sudah dikabari."
+            : "{$count} dokumen ditolak dan pemohon sudah dikabari.";
+
+        return to_route('od-report.requests.show', $documentRequest)->with('success', $message);
+    }
+
+    /**
+     * Proses lagi dokumen yang ditolak atau dibatalkan: statusnya kembali berjalan dan pemohon dikabari tahapnya.
+     */
+    public function reopen(Request $request, DocumentRequest $documentRequest, OdDocument $process, OdDocumentService $documents): RedirectResponse
+    {
+        $this->authorizeView($request, $documentRequest);
+        abort_unless($process->document_request_id === $documentRequest->getKey(), 404);
+        throw_unless($process->canBeEditedBy($request->user()), AuthorizationException::class);
+
+        if (! $process->canBeReopened()) {
+            return back()->with('error', "\"{$process->title}\" tidak sedang ditolak atau dibatalkan.");
+        }
+
+        $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
+        if (! $open) {
+            return back()->with('error', 'Belum ada status dokumen bertipe berjalan. Tambahkan dulu di Pengaturan.');
+        }
+
+        $process->setRelation('documentRequest', $documentRequest);
+        $documents->changeStatus($process, $open, $request->user());
+
+        return to_route('od-report.requests.show', $documentRequest)->with('success', "\"{$process->title}\" diproses kembali dan pemohon sudah dikabari.");
     }
 
     public function comment(Request $request, DocumentRequest $documentRequest, DocumentRequestService $service): RedirectResponse

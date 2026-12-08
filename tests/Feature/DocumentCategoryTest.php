@@ -53,7 +53,7 @@ class DocumentCategoryTest extends TestCase
             'description' => $category->description,
             'needs_observation' => $category->needs_observation ? '1' : null,
             'is_active' => $category->is_active ? '1' : null,
-            'pic_user_id' => $category->pic_user_id,
+            'pic_user_ids' => $category->pics()->pluck('users.id')->all(),
             'sort' => $category->sort,
             'stages' => $category->stages->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->all(),
             ...$overrides,
@@ -161,7 +161,7 @@ class DocumentCategoryTest extends TestCase
         $this->actingAs($leader)->get(route('document-category.edit', $ba))->assertOk()->assertSee('Drafting');
 
         $this->actingAs($leader)->put(route('document-category.update', $ba), $this->form($ba, [
-            'pic_user_id' => $leader->id,
+            'pic_user_ids' => [$leader->id],
             'stages' => [
                 ['name' => 'Diterima', 'description' => 'Pengajuan diterima.'],
                 ['id' => $ba->stages->firstWhere('name', 'Drafting')->id, 'name' => 'Penyusunan'],
@@ -171,7 +171,7 @@ class DocumentCategoryTest extends TestCase
 
         $ba = $this->category('BA');
         $this->assertSame(['Diterima', 'Penyusunan', 'Selesai'], $ba->stageNames());
-        $this->assertSame($leader->id, $ba->picUser()->id);
+        $this->assertSame($leader->id, $ba->nextPic()->id);
 
         // Validasi: minimal 2 tahap, nama tidak kembar, "Dibatalkan" dipakai sistem.
         $this->actingAs($leader)->put(route('document-category.update', $ba), $this->form($ba, ['stages' => [['name' => 'Satu']]]))
@@ -189,7 +189,7 @@ class DocumentCategoryTest extends TestCase
     public function test_request_for_category_without_observation_uses_its_code_pic_and_the_request_statuses(): void
     {
         $staff = $this->member(User::OD_STAFF, 'STAFF JD');
-        DocumentCategory::where('code', 'JD')->update(['pic_user_id' => $staff->id]);
+        DocumentCategory::where('code', 'JD')->sole()->pics()->sync([$staff->id]);
 
         $this->get(route('document-request.create', ['kategori' => 'jd']))->assertOk()->assertSee('Job Description');
 
@@ -222,6 +222,48 @@ class DocumentCategoryTest extends TestCase
         $this->actingAs($leader)->put(route('od-report.requests.update', $request), $form(OdDocument::STAGE_DONE))->assertSessionHas('success');
         $this->assertTrue($document->fresh()->status->isDone());
         $this->assertSame(100, $request->fresh()->load('category.stages', 'processes.status')->progress());
+    }
+
+    public function test_category_with_several_pics_assigns_new_requests_in_turn(): void
+    {
+        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $rizal = $this->member(User::OD_STAFF, 'Rizal');
+        $sekar = $this->member(User::OD_STAFF, 'Sekar');
+        $lainnya = $this->category('Dokumen Lainnya');
+
+        $this->actingAs($leader)->put(route('document-category.update', $lainnya), $this->form($lainnya, ['pic_user_ids' => [$sekar->id, $rizal->id]]))
+            ->assertSessionHas('success');
+        $this->assertEqualsCanonicalizing([$rizal->id, $sekar->id], $lainnya->pics()->pluck('users.id')->all());
+        $this->actingAs($leader)->get(route('document-category.index'))->assertOk()->assertSee('Rizal, Sekar');
+        $this->actingAs($leader)->get(route('document-category.edit', $lainnya))->assertOk()
+            ->assertSee('id="pic-'.$rizal->id.'" name="pic_user_ids[]" value="'.$rizal->id.'" checked', false);
+        auth()->logout();
+
+        $submit = function (string $key, int $count = 1): DocumentRequest {
+            $processes = array_map(fn ($i) => ['judul' => "Dokumen {$key} {$i}", 'tujuan' => 'Perlu dokumen baru.', 'prioritas' => 'High'], range(1, $count));
+            $this->post(route('document-request.store'), $this->requestPayload('Dokumen Lainnya', ['idempotency_key' => $key, 'proses' => $processes]))->assertRedirect();
+
+            return DocumentRequest::where('idempotency_key', $key)->sole();
+        };
+
+        // Beban sama (nol): yang belum pernah dapat duluan, urut nama. Satu pengajuan = satu PIC untuk semua prosesnya.
+        $first = $submit('lain-1', 2);
+        $this->assertSame([$rizal->id], $first->processes()->pluck('pic_user_id')->unique()->values()->all());
+
+        // Rizal sudah memegang 2 dokumen berjalan, jadi berikutnya ke Sekar, lalu tetap ke Sekar sampai bebannya sama.
+        $this->assertSame($sekar->id, $submit('lain-2')->processes()->value('pic_user_id'));
+        $this->assertSame($sekar->id, $submit('lain-3')->processes()->value('pic_user_id'));
+
+        // Beban sama lagi (2-2): giliran yang paling lama tidak dapat pengajuan, yaitu Rizal.
+        $this->assertSame($rizal->id, $submit('lain-4')->processes()->value('pic_user_id'));
+
+        // Dokumen yang selesai tidak dihitung sebagai beban.
+        OdDocument::where('pic_user_id', $rizal->id)->update(['od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE)->id]);
+        $this->assertSame($rizal->id, $submit('lain-5')->processes()->value('pic_user_id'));
+
+        // PIC yang kehilangan akses OD Report dilewati.
+        $rizal->setOdReportAccess(null);
+        $this->assertSame($sekar->id, $submit('lain-6')->processes()->value('pic_user_id'));
     }
 
     public function test_a_category_used_only_by_builder_drafts_is_locked_and_says_so(): void

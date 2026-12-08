@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Support\DocumentRequestForm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -82,10 +82,24 @@ class DocumentCategory extends Model
         return $this->hasMany(DocumentBuilderQuestion::class)->orderBy('sort')->orderBy('id');
     }
 
-    /** @return BelongsTo<User, $this> */
-    public function pic(): BelongsTo
+    /**
+     * PIC bawaan: pengajuan baru kategori ini otomatis di-plot ke salah satunya (lihat nextPic()).
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function pics(): BelongsToMany
     {
-        return $this->belongsTo(User::class, 'pic_user_id');
+        return $this->belongsToMany(User::class, 'document_category_pics')->orderBy('nama_lengkap')->orderBy('users.id');
+    }
+
+    /**
+     * Nomor WhatsApp pengelola yang dikabari pengajuan baru kategori ini (selain nomor tanpa kategori).
+     *
+     * @return BelongsToMany<DocumentRequestRecipient, $this>
+     */
+    public function recipients(): BelongsToMany
+    {
+        return $this->belongsToMany(DocumentRequestRecipient::class, 'document_category_recipients');
     }
 
     /** @return HasMany<DocumentRequest, $this> */
@@ -133,13 +147,33 @@ class DocumentCategory extends Model
     }
 
     /**
-     * PIC bawaan, selama orangnya masih punya akses OD Report.
+     * PIC untuk pengajuan baru: PIC bawaan yang masih punya akses OD Report. Bila lebih dari satu, bergiliran: yang
+     * dokumen berjalannya paling sedikit, lalu yang paling lama tidak mendapat pengajuan.
      */
-    public function picUser(): ?User
+    public function nextPic(): ?User
     {
-        $user = $this->pic;
+        $pics = $this->loadMissing('pics')->pics->filter(fn (User $user) => $user->can('access-od-report'))->values();
+        if ($pics->count() < 2) {
+            return $pics->first();
+        }
 
-        return $user && $user->can('access-od-report') ? $user : null;
+        $ids = $pics->modelKeys();
+        $open = OdDocument::query()->whereIn('pic_user_id', $ids)
+            ->whereHas('status', fn (Builder $q) => $q->where('type', OdDocumentStatus::TYPE_OPEN))
+            ->selectRaw('pic_user_id, count(*) as total')->groupBy('pic_user_id')->pluck('total', 'pic_user_id');
+        $lastAssigned = OdDocument::withTrashed()->whereIn('pic_user_id', $ids)->whereNotNull('document_request_id')
+            ->selectRaw('pic_user_id, max(id) as last_id')->groupBy('pic_user_id')->pluck('last_id', 'pic_user_id');
+
+        return $pics->sortBy([
+            fn (User $a, User $b) => ($open[$a->id] ?? 0) <=> ($open[$b->id] ?? 0),
+            fn (User $a, User $b) => ($lastAssigned[$a->id] ?? 0) <=> ($lastAssigned[$b->id] ?? 0),
+        ])->first();
+    }
+
+    /** Nama PIC bawaan untuk tampilan, mis. "Rizal, Sekar". */
+    public function picNames(): string
+    {
+        return $this->pics->pluck('nama_lengkap')->implode(', ');
     }
 
     /** Awalan kode tiket: kode kategori bila pendek dan alfanumerik (IK, JD, MEMO), selain itu DOK. */

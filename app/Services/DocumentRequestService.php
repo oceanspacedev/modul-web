@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 
 /**
  * Membuat dan memproses Permintaan Dokumen. Setiap item menjadi OdDocument dengan jenis dan PIC bawaan dari Kategori
- * Dokumen yang dipilih pemohon, berstatus awal Pengajuan diterima, beserta isian dan file dari Form Pengajuan kategori.
+ * Dokumen yang dipilih pemohon (bergiliran bila PIC bawaannya lebih dari satu), berstatus awal Pengajuan diterima, beserta isian dan file dari Form Pengajuan kategori.
  */
 class DocumentRequestService
 {
@@ -65,7 +65,8 @@ class DocumentRequestService
                 ]);
 
                 $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
-                $pic = $category->picUser();
+                // Satu pengajuan satu PIC; bila kategorinya punya beberapa PIC bawaan, bergiliran.
+                $pic = $category->nextPic();
 
                 foreach (array_values($data['proses']) as $index => $process) {
                     $document = $request->processes()->create([
@@ -178,6 +179,47 @@ class DocumentRequestService
 
         // PIC, prioritas, tahap, dan jadwal bisa berubah tanpa kabar ke pemohon; helpdesk tetap butuh snapshot baru.
         SendHelpdeskWebhook::forRequest($request);
+    }
+
+    /**
+     * Tolak dokumen di satu pengajuan beserta alasannya. Hanya dokumen yang masih berjalan dan boleh diubah user ini
+     * yang ditolak; pemohon dikabari sekali untuk semuanya.
+     *
+     * @param  list<int>  $processIds  dokumen yang dipilih; yang tidak bisa ditolak dilewati
+     * @return int jumlah dokumen yang ditolak
+     */
+    public function reject(DocumentRequest $request, array $processIds, string $reason, User $by): int
+    {
+        $rejected = DB::transaction(function () use ($request, $processIds, $reason, $by) {
+            $request->load('processes.status');
+            $rejected = [];
+
+            foreach ($request->processes as $process) {
+                $process->setRelation('documentRequest', $request);
+                if (! in_array($process->getKey(), $processIds, true) || ! $process->canBeRejected() || ! $process->canBeEditedBy($by)) {
+                    continue;
+                }
+
+                $process->reject($reason);
+                $process->save();
+                $this->history($request, $by, OdDocument::STAGE_REJECTED, "Alasan: {$reason}", $process);
+                $rejected[] = $process->title;
+            }
+
+            if ($rejected) {
+                $request->touch();
+            }
+
+            return $rejected;
+        });
+
+        if ($rejected) {
+            $titles = collect($rejected)->map(fn (string $title) => "• {$title}")->implode("\n");
+            DocumentRequestUpdated::send($request, "Mohon maaf, pengajuan berikut ditolak:\n{$titles}\n\nAlasan: {$reason}");
+            SendHelpdeskWebhook::forRequest($request);
+        }
+
+        return count($rejected);
     }
 
     /**

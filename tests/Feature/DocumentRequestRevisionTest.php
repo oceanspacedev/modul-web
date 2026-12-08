@@ -144,7 +144,7 @@ class DocumentRequestRevisionTest extends TestCase
     {
         $staff = $this->member(User::OD_STAFF, 'STAFF SOP');
         $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
-        DocumentCategory::where('code', 'SOP')->update(['pic_user_id' => $staff->id]);
+        DocumentCategory::where('code', 'SOP')->sole()->pics()->sync([$staff->id]);
         $this->submit($this->payload(process: ['lampiran' => [UploadedFile::fake()->create('alur.pdf', 50, 'application/pdf')]]));
         $request = DocumentRequest::sole();
         $attachment = OdDocumentAttachment::sole();

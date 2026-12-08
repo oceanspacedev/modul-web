@@ -11,6 +11,8 @@
     $stage = $r->stage();
     $priority = $r->topPriority();
     $canStart = $r->processes->contains(fn ($p) => $p->stage === App\Models\OdDocument::STAGE_RECEIVED && ! $p->status->isCancel() && $p->canBeEditedBy($user));
+    // Dokumen yang masih berjalan dan boleh diubah user ini bisa ditolak (dengan alasan untuk pemohon).
+    $rejectable = $r->processes->filter(fn ($p) => $p->canBeRejected() && $p->canBeEditedBy($user))->values();
     $stageBadge = fn (string $name) => App\Models\DocumentRequest::stageBadgeClass($name);
 @endphp
 
@@ -22,6 +24,9 @@
             <x-slot:actions>
                 @if ($canStart)
                     <button type="submit" form="requestForm" name="aksi" value="proses" class="btn btn-primary"><i class="fas fa-play"></i> Proses</button>
+                @endif
+                @if ($rejectable->isNotEmpty())
+                    <button type="button" class="btn btn-default text-danger" data-toggle="modal" data-target="#rejectRequest"><i class="fas fa-ban"></i> Tolak</button>
                 @endif
                 <a href="{{ route('document-request.track', ['kode' => $r->code]) }}" class="btn btn-default" target="_blank"><i class="fas fa-eye"></i> Tampilan pemohon</a>
                 @if ($isLeader)
@@ -41,6 +46,11 @@
         <x-flash />
 
         <form action="{{ route('od-report.requests.comment', $r) }}" method="POST" id="commentForm">@csrf</form>
+        {{-- Buka kembali dokumen yang ditolak/dibatalkan; tombolnya di dalam form utama, jadi formnya di luar. --}}
+        @foreach ($r->processes->filter(fn ($p) => $p->canBeReopened() && $p->canBeEditedBy($user)) as $process)
+            <form action="{{ route('od-report.requests.reopen', [$r, $process]) }}" method="POST" id="reopenForm{{ $process->id }}"
+                data-confirm="Proses kembali &quot;{{ $process->title }}&quot;? Pemohon akan dikabari.">@csrf</form>
+        @endforeach
 
         <form action="{{ route('od-report.requests.update', $r) }}" method="POST" enctype="multipart/form-data" id="requestForm">
             @csrf
@@ -85,6 +95,22 @@
                                         <span class="badge flex-shrink-0 {{ $stageBadge($process->publicStage()) }}">{{ $process->publicStage() }}</span>
                                     </div>
 
+                                    @if ($process->status->isCancel())
+                                        <div class="alert {{ $process->isRejected() ? 'alert-danger' : 'alert-secondary' }} small py-2 mb-3 d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                            <div class="min-w-0">
+                                                @if ($process->isRejected())
+                                                    <strong>Ditolak {{ $process->rejected_at->format('d/m/Y H:i') }}.</strong>
+                                                    <span class="text-break" style="white-space: pre-line;">Alasan: {{ $process->reject_reason }}</span>
+                                                @else
+                                                    <strong>Dibatalkan.</strong>
+                                                @endif
+                                            </div>
+                                            @if ($editable)
+                                                <button type="submit" form="reopenForm{{ $process->id }}" class="btn btn-default btn-xs flex-shrink-0"><i class="fas fa-undo"></i> Buka kembali</button>
+                                            @endif
+                                        </div>
+                                    @endif
+
                                     @if ($process->jenis_pengajuan)
                                         <div class="ticket-field-label">Keterangan</div>
                                         <div class="ticket-field-value mb-3">{{ $r->category->name }} {{ strtolower($process->jenis_pengajuan) }}</div>
@@ -122,7 +148,7 @@
                                     <div class="form-row">
                                         <div class="col-md-4 mb-2">
                                             <label class="ticket-field-label" for="stage-{{ $process->id }}">Status</label>
-                                            <select class="custom-select custom-select-sm" id="stage-{{ $process->id }}" name="proses[{{ $process->id }}][stage]" data-stage data-current="{{ $process->stage }}" @disabled(! $editable)>
+                                            <select class="custom-select custom-select-sm" id="stage-{{ $process->id }}" name="proses[{{ $process->id }}][stage]" data-stage data-current="{{ $process->stage }}" @disabled(! $editable || $process->status->isCancel())>
                                                 @foreach ($stageNames as $name)
                                                     <option value="{{ $name }}" @selected(old("proses.{$process->id}.stage", $process->stage) === $name)>{{ $name }}</option>
                                                 @endforeach
@@ -277,6 +303,53 @@
                 </div>
             </div>
         </form>
+
+        @if ($rejectable->isNotEmpty())
+            <form action="{{ route('od-report.requests.reject', $r) }}" method="POST">
+                @csrf
+                <div class="modal fade" id="rejectRequest" tabindex="-1" aria-labelledby="rejectRequestLabel" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="rejectRequestLabel">Tolak pengajuan {{ $r->code }}</h5>
+                                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
+                            </div>
+                            <div class="modal-body">
+                                @if ($rejectable->count() > 1)
+                                    {{-- Awalnya semua tercentang; setelah gagal validasi, pilihan terakhir dipertahankan (bisa kosong). --}}
+                                    @php($rejectChecked = array_map('intval', $errors->reject->any() ? (array) old('dokumen', []) : $rejectable->pluck('id')->all()))
+                                    <div class="form-group">
+                                        <div class="ticket-field-label">Dokumen yang ditolak</div>
+                                        @foreach ($rejectable as $process)
+                                            <div class="custom-control custom-checkbox">
+                                                <input type="checkbox" class="custom-control-input @error('dokumen', 'reject') is-invalid @enderror" id="reject-{{ $process->id }}" name="dokumen[]" value="{{ $process->id }}"
+                                                    @checked(in_array($process->id, $rejectChecked, true))>
+                                                <label class="custom-control-label text-break" for="reject-{{ $process->id }}">{{ $process->title }}</label>
+                                            </div>
+                                        @endforeach
+                                        @error('dokumen', 'reject')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                                    </div>
+                                @else
+                                    <input type="hidden" name="dokumen[]" value="{{ $rejectable->first()->id }}">
+                                    <p class="text-break">Dokumen: <strong>{{ $rejectable->first()->title }}</strong></p>
+                                @endif
+                                <div class="form-group mb-0">
+                                    <label for="rejectReason">Alasan penolakan</label>
+                                    <textarea class="form-control @error('alasan', 'reject') is-invalid @enderror" id="rejectReason" name="alasan" rows="3" maxlength="{{ App\Models\OdDocument::REJECT_REASON_MAX }}" required
+                                        placeholder="Contoh: dokumen ini sudah ada, silakan pakai IK Penerimaan Barang yang berlaku.">{{ old('alasan') }}</textarea>
+                                    @error('alasan', 'reject')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    <small class="form-text text-muted">Alasan ini tampil di halaman lacak dan dikirim ke WhatsApp pemohon.</small>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
+                                <button type="submit" class="btn btn-danger"><i class="fas fa-ban"></i> Tolak</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        @endif
     </div>
 </section>
 @endsection
@@ -304,6 +377,10 @@
             syncFile(select);
         });
     });
+    // Alasan penolakan yang gagal divalidasi: buka lagi dialognya.
+    @if ($errors->reject->any())
+        if (window.jQuery) { $('#rejectRequest').modal('show'); }
+    @endif
     document.querySelectorAll('[data-use-date]').forEach(button => button.addEventListener('click', () => {
         document.getElementById('jadwal_observasi').value = button.dataset.useDate;
     }));

@@ -168,6 +168,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('{documentRequest}', 'show')->whereNumber('documentRequest')->name('show');
             Route::put('{documentRequest}', 'update')->whereNumber('documentRequest')->name('update');
+            Route::post('{documentRequest}/tolak', 'reject')->whereNumber('documentRequest')->name('reject');
+            Route::post('{documentRequest}/dokumen/{process}/buka-kembali', 'reopen')->whereNumber(['documentRequest', 'process'])->name('reopen');
             Route::post('{documentRequest}/komentar', 'comment')->whereNumber('documentRequest')->name('comment');
             Route::get('{documentRequest}/lampiran/{attachment}', 'attachment')->whereNumber(['documentRequest', 'attachment'])->name('attachment');
             Route::delete('{documentRequest}', 'destroy')->whereNumber('documentRequest')->name('destroy');
@@ -218,6 +220,7 @@ Route::middleware('auth')->group(function () {
         Route::put('{category}/langkah-builder', [DocumentBuilderStepController::class, 'update'])->whereNumber('category')->name('builder-steps.update');
         Route::delete('{category}/langkah-builder', [DocumentBuilderStepController::class, 'reset'])->whereNumber('category')->name('builder-steps.reset');
         Route::post('penerima', [DocumentRequestRecipientController::class, 'store'])->name('recipients.store');
+        Route::put('penerima/{recipient}', [DocumentRequestRecipientController::class, 'update'])->whereNumber('recipient')->name('recipients.update');
         Route::delete('penerima/{recipient}', [DocumentRequestRecipientController::class, 'destroy'])->whereNumber('recipient')->name('recipients.destroy');
     });
 
