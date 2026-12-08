@@ -60,7 +60,7 @@ class DocumentRequestTest extends TestCase
     public function test_public_request_creates_ik_documents_for_the_default_pic(): void
     {
         $staff = $this->member(User::OD_STAFF, 'STAFF IK');
-        DocumentCategory::where('code', 'IK')->update(['pic_user_id' => $staff->id]);
+        DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
 
         $this->get(route('document-request.create'))->assertOk()->assertSee('Permintaan Dokumen')->assertSee('Instruksi Kerja');
         $response = $this->post(route('document-request.store'), $this->payload());
@@ -321,7 +321,7 @@ class DocumentRequestTest extends TestCase
     {
         $staff = $this->member(User::OD_STAFF, 'STAFF OD');
         $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
-        DocumentCategory::where('code', 'IK')->update(['pic_user_id' => $staff->id]);
+        DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
         $this->post(route('document-request.store'), $this->payload());
         $request = DocumentRequest::sole();
 

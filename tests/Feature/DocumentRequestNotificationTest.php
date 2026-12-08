@@ -90,6 +90,75 @@ class DocumentRequestNotificationTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_managers_only_get_new_requests_of_their_categories(): void
+    {
+        $ids = DocumentCategory::pluck('id', 'code');
+        $rizal = DocumentRequestRecipient::create(['name' => 'RIZAL', 'whatsapp' => '6288971717983']);
+        $rizal->categories()->sync([$ids['IK'], $ids['JD'], $ids['Dokumen Lainnya']]);
+        $sekar = DocumentRequestRecipient::create(['name' => 'SEKAR', 'whatsapp' => '6281380249801']);
+        $sekar->categories()->sync([$ids['SE'], $ids['MEMO'], $ids['SOP'], $ids['Dokumen Lainnya']]);
+        // Tanpa kategori = dikabari semua pengajuan.
+        DocumentRequestRecipient::create(['name' => 'Leader OD', 'whatsapp' => '6282222222222']);
+
+        $managersFor = function (string $code): array {
+            $before = Http::recorded()->count();
+            $this->post(route('document-request.store'), $this->payload($code, ['idempotency_key' => "kunci-{$code}"]))->assertRedirect();
+
+            $numbers = Http::recorded()->slice($before)->map(fn (array $pair) => $pair[0]['recipient']['value'])
+                ->reject(fn (string $number) => $number === '081234567890')->sort()->values()->all();
+
+            return $numbers;
+        };
+
+        $this->assertSame(['082222222222', '088971717983'], $managersFor('IK'));
+        $this->assertSame(['082222222222', '088971717983'], $managersFor('JD'));
+        $this->assertSame(['081380249801', '082222222222'], $managersFor('SE'));
+        $this->assertSame(['081380249801', '082222222222'], $managersFor('MEMO'));
+        $this->assertSame(['081380249801', '082222222222'], $managersFor('SOP'));
+        $this->assertSame(['081380249801', '082222222222', '088971717983'], $managersFor('Dokumen Lainnya'));
+    }
+
+    public function test_od_admin_number_is_used_when_no_manager_holds_the_category(): void
+    {
+        config(['od-report.admin_whatsapp' => '6289999999999']);
+        DocumentRequestRecipient::create(['name' => 'SEKAR', 'whatsapp' => '6281380249801'])
+            ->categories()->sync([DocumentCategory::where('code', 'SE')->value('id')]);
+
+        $this->post(route('document-request.store'), $this->payload('JD'));
+
+        $this->assertSame(['081234567890', '089999999999'], array_keys($this->sentMessages()));
+    }
+
+    public function test_leader_sets_the_categories_of_a_manager_number(): void
+    {
+        $leader = $this->member(User::OD_LEADER);
+        $ids = DocumentCategory::pluck('id', 'code');
+
+        $this->actingAs($leader)->post(route('document-category.recipients.store'), [
+            'recipient_name' => 'SEKAR', 'whatsapp' => '081380249801', 'category_ids' => [$ids['SE'], $ids['MEMO']],
+        ])->assertSessionHas('success');
+        $recipient = DocumentRequestRecipient::sole();
+        $this->assertSame(['SE', 'MEMO'], $recipient->categories->pluck('code')->all());
+
+        $this->actingAs($leader)->put(route('document-category.recipients.update', $recipient), ['category_ids' => [$ids['SOP'], $ids['SE'], $ids['MEMO']]])
+            ->assertSessionHas('success');
+        $this->assertSame(['SOP', 'SE', 'MEMO'], $recipient->fresh()->categories->pluck('code')->all());
+        $this->actingAs($leader)->get(route('document-category.index'))->assertOk()
+            ->assertSee('Kategori untuk SEKAR')->assertSeeInOrder(['SEKAR', '081380249801', 'SOP', 'SE', 'MEMO']);
+
+        // Tanpa centang: kembali ke semua kategori.
+        $this->actingAs($leader)->put(route('document-category.recipients.update', $recipient), [])->assertSessionHas('success');
+        $this->assertCount(0, $recipient->fresh()->categories);
+        $this->actingAs($leader)->get(route('document-category.index'))->assertSee('Semua kategori');
+
+        $this->actingAs($leader)->put(route('document-category.recipients.update', $recipient), ['category_ids' => [999]])
+            ->assertSessionHasErrors('category_ids.0');
+
+        $staff = $this->member(User::OD_STAFF);
+        $this->actingAs($staff)->put(route('document-category.recipients.update', $recipient), ['category_ids' => [$ids['IK']]])->assertRedirect();
+        $this->assertCount(0, $recipient->fresh()->categories);
+    }
+
     public function test_without_managers_the_od_admin_number_is_used_when_set(): void
     {
         $this->post(route('document-request.store'), $this->payload('JD'));

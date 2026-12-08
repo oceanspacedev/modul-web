@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 
 /**
  * Membuat dan memproses Permintaan Dokumen. Setiap item menjadi OdDocument dengan jenis dan PIC bawaan dari Kategori
- * Dokumen yang dipilih pemohon, berstatus awal Pengajuan diterima, beserta isian dan file dari Form Pengajuan kategori.
+ * Dokumen yang dipilih pemohon (bergiliran bila PIC bawaannya lebih dari satu), berstatus awal Pengajuan diterima, beserta isian dan file dari Form Pengajuan kategori.
  */
 class DocumentRequestService
 {
@@ -65,7 +65,8 @@ class DocumentRequestService
                 ]);
 
                 $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
-                $pic = $category->picUser();
+                // Satu pengajuan satu PIC; bila kategorinya punya beberapa PIC bawaan, bergiliran.
+                $pic = $category->nextPic();
 
                 foreach (array_values($data['proses']) as $index => $process) {
                     $document = $request->processes()->create([

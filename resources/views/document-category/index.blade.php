@@ -53,7 +53,7 @@
                                     <div class="small text-muted">{{ $category->name }}</div>
                                 </td>
                                 <td style="white-space: normal; min-width: 260px;" class="small">{{ implode(' → ', $category->stageNames()) }}</td>
-                                <td>{{ $category->pic?->nama_lengkap ?? '-' }}</td>
+                                <td>{{ $category->picNames() ?: '-' }}</td>
                                 <td class="text-right small">
                                     @forelse ($usage as $label => $count)
                                         <div>{{ $count }} {{ $label }}</div>
@@ -97,7 +97,7 @@
                     @disabled($recipients->count() >= App\Models\DocumentRequestRecipient::MAX)><i class="fas fa-plus"></i> Tambah nomor</button>
             </div>
             <div class="card-body p-0">
-                <p class="small text-muted px-3 pt-3 mb-2">Setiap pengajuan baru dikirim ke nomor ini.</p>
+                <p class="small text-muted px-3 pt-3 mb-2">Pengajuan baru dikirim ke nomor yang memegang kategorinya. Nomor tanpa kategori menerima semua pengajuan.</p>
                 <div class="table-responsive">
                     <table class="table mb-0">
                         <tbody>
@@ -105,7 +105,15 @@
                                 <tr>
                                     <td><strong>{{ $recipient->name }}</strong></td>
                                     <td>{{ App\Support\WhatsAppNumber::toLocal($recipient->whatsapp) ?? $recipient->whatsapp }}</td>
+                                    <td class="small">
+                                        @forelse ($recipient->categories as $recipientCategory)
+                                            <span class="badge badge-light">{{ $recipientCategory->code }}</span>
+                                        @empty
+                                            <span class="text-muted">Semua kategori</span>
+                                        @endforelse
+                                    </td>
                                     <td class="text-right text-nowrap">
+                                        <button type="button" class="btn btn-default btn-xs" data-toggle="modal" data-target="#recipientCategories{{ $recipient->id }}">Kategori</button>
                                         <form action="{{ route('document-category.recipients.destroy', $recipient) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus nomor '.$recipient->name.'?' }}">
                                             @csrf
                                             @method('DELETE')
@@ -115,7 +123,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="3" class="small text-muted">
+                                    <td colspan="4" class="small text-muted">
                                         Belum ada nomor.
                                         @if ($fallbackWhatsapp)
                                             Sementara dikirim ke nomor admin OD ({{ App\Support\WhatsAppNumber::toLocal($fallbackWhatsapp) ?? $fallbackWhatsapp }}).
@@ -177,10 +185,13 @@
                         <input type="text" class="form-control @error('recipient_name', 'recipient') is-invalid @enderror" id="recipient-name" name="recipient_name" maxlength="60" required placeholder="Contoh: Admin OD" value="{{ old('recipient_name') }}">
                         @error('recipient_name', 'recipient')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
-                    <div class="form-group mb-0">
+                    <div class="form-group">
                         <label for="recipient-whatsapp">Nomor WhatsApp</label>
                         <input type="tel" class="form-control @error('whatsapp', 'recipient') is-invalid @enderror" id="recipient-whatsapp" name="whatsapp" maxlength="30" required inputmode="tel" placeholder="081234567890" value="{{ old('whatsapp') }}">
                         @error('whatsapp', 'recipient')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="form-group mb-0">
+                        @include('document-category._recipient-categories', ['prefix' => 'new-recipient', 'selected' => array_map('intval', (array) old('category_ids', []))])
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -191,6 +202,30 @@
         </div>
     </div>
 </form>
+
+@foreach ($recipients as $recipient)
+    <form action="{{ route('document-category.recipients.update', $recipient) }}" method="POST">
+        @csrf
+        @method('PUT')
+        <div class="modal fade" id="recipientCategories{{ $recipient->id }}" tabindex="-1" aria-labelledby="recipientCategoriesLabel{{ $recipient->id }}" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="recipientCategoriesLabel{{ $recipient->id }}">Kategori untuk {{ $recipient->name }}</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        @include('document-category._recipient-categories', ['prefix' => 'recipient-'.$recipient->id, 'selected' => $recipient->categories->modelKeys()])
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary">Simpan</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+@endforeach
 @endsection
 
 @if ($errors->recipient->isNotEmpty() || $errors->has('code') || $errors->has('name'))

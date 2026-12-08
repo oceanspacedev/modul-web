@@ -219,6 +219,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('{category}/langkah-builder', [DocumentBuilderStepController::class, 'reset'])->whereNumber('category')->name('builder-steps.reset');
         Route::post('penerima', [DocumentRequestRecipientController::class, 'store'])->name('recipients.store');
         Route::delete('penerima/{recipient}', [DocumentRequestRecipientController::class, 'destroy'])->whereNumber('recipient')->name('recipients.destroy');
+        Route::put('penerima/{recipient}', [DocumentRequestRecipientController::class, 'update'])->whereNumber('recipient')->name('recipients.update');
     });
 
     // # DASHBOARD
