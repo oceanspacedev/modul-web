@@ -27,7 +27,8 @@ return new class extends Migration
         });
 
         Schema::create('document_category_recipients', function (Blueprint $table) {
-            $table->foreignId('document_request_recipient_id')->constrained('document_request_recipients')->cascadeOnDelete();
+            // Nama bawaan foreign key-nya 66 karakter, melebihi batas 64 MySQL.
+            $table->foreignId('document_request_recipient_id')->constrained('document_request_recipients', indexName: 'document_category_recipients_recipient_id_foreign')->cascadeOnDelete();
             $table->foreignId('document_category_id')->constrained('document_categories')->cascadeOnDelete();
             $table->primary(['document_request_recipient_id', 'document_category_id'], 'document_category_recipients_primary');
         });
