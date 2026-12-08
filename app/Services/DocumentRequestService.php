@@ -182,6 +182,47 @@ class DocumentRequestService
     }
 
     /**
+     * Tolak dokumen di satu pengajuan beserta alasannya. Hanya dokumen yang masih berjalan dan boleh diubah user ini
+     * yang ditolak; pemohon dikabari sekali untuk semuanya.
+     *
+     * @param  list<int>  $processIds  dokumen yang dipilih; yang tidak bisa ditolak dilewati
+     * @return int jumlah dokumen yang ditolak
+     */
+    public function reject(DocumentRequest $request, array $processIds, string $reason, User $by): int
+    {
+        $rejected = DB::transaction(function () use ($request, $processIds, $reason, $by) {
+            $request->load('processes.status');
+            $rejected = [];
+
+            foreach ($request->processes as $process) {
+                $process->setRelation('documentRequest', $request);
+                if (! in_array($process->getKey(), $processIds, true) || ! $process->canBeRejected() || ! $process->canBeEditedBy($by)) {
+                    continue;
+                }
+
+                $process->reject($reason);
+                $process->save();
+                $this->history($request, $by, OdDocument::STAGE_REJECTED, "Alasan: {$reason}", $process);
+                $rejected[] = $process->title;
+            }
+
+            if ($rejected) {
+                $request->touch();
+            }
+
+            return $rejected;
+        });
+
+        if ($rejected) {
+            $titles = collect($rejected)->map(fn (string $title) => "• {$title}")->implode("\n");
+            DocumentRequestUpdated::send($request, "Mohon maaf, pengajuan berikut ditolak:\n{$titles}\n\nAlasan: {$reason}");
+            SendHelpdeskWebhook::forRequest($request);
+        }
+
+        return count($rejected);
+    }
+
+    /**
      * Komentar tim OD untuk pemohon: tampil di halaman lacak dan dikirim ke WhatsApp pemohon.
      */
     public function comment(DocumentRequest $request, string $body, User $by): DocumentRequestComment

@@ -129,7 +129,8 @@ class OdReportService
         $lastWeek = $activities->filter(fn ($a) => $a->date->betweenIncluded($weekStart->subWeek(), $weekStart->subDay()))->count();
         $month = $this->stats($activities->filter(fn ($a) => $a->date->betweenIncluded($monthStart, $monthEnd)));
 
-        $documents = OdDocument::query()->visibleTo($user)->with('status')->get(['id', 'od_document_status_id']);
+        // Kartu "Dokumen berjalan" menaut ke Approval Dokumen, jadi hanya menghitung dokumen manual seperti halaman itu.
+        $documents = OdDocument::query()->manual()->visibleTo($user)->with('status')->get(['id', 'od_document_status_id']);
         $team = $user->can('manage-od-report') ? OdTeam::members() : collect([$user]);
         $savedToday = OdActivity::reported()->whereDate('date', $today)->distinct()->pluck('user_id');
 

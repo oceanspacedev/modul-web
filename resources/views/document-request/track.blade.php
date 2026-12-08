@@ -94,17 +94,21 @@
 
             @foreach ($documentRequest->processes as $process)
                 @php($stage = $process->publicStage())
+                @php($stopped = in_array($stage, [App\Models\OdDocument::STAGE_CANCELLED, App\Models\OdDocument::STAGE_REJECTED], true))
                 <div class="card">
                     <div class="card-body">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                             <strong class="min-w-0 text-break">{{ $loop->iteration }}. {{ $process->title }}</strong>
-                            <span class="badge flex-shrink-0 {{ $process->isReleased() ? 'badge-success' : ($stage === App\Models\OdDocument::STAGE_CANCELLED ? 'badge-secondary' : 'badge-info') }}">{{ $stage }}</span>
+                            <span class="badge flex-shrink-0 {{ $process->isReleased() ? 'badge-success' : ($stopped ? App\Models\DocumentRequest::stageBadgeClass($stage) : 'badge-info') }}">{{ $stage }}</span>
                         </div>
                         <div class="d-flex gap-1 mt-2" aria-hidden="true">
                             @foreach ($stageNames as $index => $name)
-                                <div class="flex-fill rounded {{ $stage !== App\Models\OdDocument::STAGE_CANCELLED && $index <= $process->stageIndex() ? 'bg-success' : 'bg-gray-100' }}" style="height: 6px;" title="{{ $name }}"></div>
+                                <div class="flex-fill rounded {{ ! $stopped && $index <= $process->stageIndex() ? 'bg-success' : 'bg-gray-100' }}" style="height: 6px;" title="{{ $name }}"></div>
                             @endforeach
                         </div>
+                        @if ($process->isRejected())
+                            <div class="small text-danger mt-2 text-break" style="white-space: pre-line;"><strong>Alasan penolakan:</strong> {{ $process->reject_reason }}</div>
+                        @endif
                         @if ($process->jenis_pengajuan)
                             <div class="small text-muted mt-2 text-break">{{ $category?->name }} {{ strtolower($process->jenis_pengajuan) }}</div>
                         @endif

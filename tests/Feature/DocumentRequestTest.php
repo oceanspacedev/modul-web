@@ -7,6 +7,7 @@ use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
 use App\Models\User;
+use App\Services\OdReportService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -86,8 +87,16 @@ class DocumentRequestTest extends TestCase
         $this->post(route('document-request.store'), $this->payload());
         $this->assertSame(1, DocumentRequest::count());
 
-        // Dokumen langsung muncul di Approval Dokumen PIC-nya.
-        $this->actingAs($staff)->get(route('od-report.documents.index'))->assertSee('Retur barang')->assertSee($request->code);
+        // Pengajuan langsung muncul di Permintaan Masuk PIC-nya, bukan di Approval Dokumen (khusus dokumen manual).
+        $this->actingAs($staff)->get(route('od-report.requests.index'))->assertSee($request->code);
+        $this->actingAs($staff)->get(route('od-report.documents.index'))->assertOk()->assertDontSee('Retur barang');
+
+        // Kartu "Dokumen berjalan" di Dashboard menaut ke Approval Dokumen, jadi juga hanya menghitung dokumen manual.
+        OdDocument::create([
+            'title' => 'SOP Manual', 'jenis' => 'SOP', 'pic_user_id' => $staff->id, 'submitted_at' => today(), 'month' => '2026-11',
+            'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN)->id,
+        ]);
+        $this->assertSame(1, app(OdReportService::class)->dashboard($staff)['openDocs']);
     }
 
     public function test_request_validation_and_honeypot(): void
@@ -299,22 +308,28 @@ class DocumentRequestTest extends TestCase
         // (selain pesan saat pengajuan dibuat).
         Http::assertSentCount(3);
 
-        // Batal di Approval Dokumen terlihat pemohon sebagai Dibatalkan.
-        $cancel = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_CANCEL);
-        $this->actingAs($leader)->patch(route('od-report.documents.status', $second), ['od_document_status_id' => $cancel->id]);
-        $this->get(route('document-request.track', ['kode' => $request->code]))->assertSee('Dibatalkan');
-
-        // Status selesai di Approval Dokumen = status Selesai.
+        // Approval Dokumen tidak mengurus dokumen dari permintaan: semua jalurnya diarahkan ke Permintaan Masuk.
+        $show = route('od-report.requests.show', $request);
         $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
-        $this->actingAs($leader)->patch(route('od-report.documents.status', $second), [
-            'od_document_status_id' => $done->id, 'file' => UploadedFile::fake()->create('ik-retur.pdf', 100, 'application/pdf'),
-        ]);
-        $this->assertSame('Selesai', $second->fresh()->stage);
-        $this->assertTrue($request->fresh()->load('processes.status')->isFinished());
-
-        // Dokumen dari permintaan tidak bisa dihapus dari Approval Dokumen.
-        $this->actingAs($leader)->delete(route('od-report.documents.destroy', $second))->assertSessionHas('error');
+        $this->actingAs($leader)->get(route('od-report.documents.index'))->assertOk()->assertDontSee('Retur barang');
+        $this->actingAs($leader)->get(route('od-report.documents.edit', $second))->assertRedirect($show);
+        $this->actingAs($leader)->patch(route('od-report.documents.status', $second), ['od_document_status_id' => $done->id])
+            ->assertRedirect($show)->assertSessionHas('info');
+        $this->actingAs($leader)->put(route('od-report.documents.update', $second), [
+            'title' => 'Judul lain', 'jenis' => 'IK', 'od_document_status_id' => $done->id,
+        ])->assertRedirect($show);
+        $this->actingAs($leader)->delete(route('od-report.documents.destroy', $second))->assertRedirect($show);
+        $second->refresh();
+        $this->assertSame(['Retur barang', 'On Progress'], [$second->title, $second->stage]);
+        $this->assertTrue($second->status->isOpen());
         $this->assertNotSoftDeleted($second);
+
+        // Rilis dokumen terakhir di Permintaan Masuk menyelesaikan pengajuan.
+        $this->actingAs($leader)->put(route('od-report.requests.update', $request), [
+            'updated_at' => $request->fresh()->updated_at->toIso8601String(),
+            'proses' => [$second->id => ['stage' => 'Selesai', 'file' => UploadedFile::fake()->create('ik-retur.pdf', 100, 'application/pdf')]],
+        ])->assertSessionHas('success');
+        $this->assertTrue($request->fresh()->load('processes.status')->isFinished());
     }
 
     public function test_stale_form_does_not_overwrite_and_staff_only_see_their_requests(): void

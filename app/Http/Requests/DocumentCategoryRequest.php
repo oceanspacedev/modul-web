@@ -52,7 +52,7 @@ class DocumentCategoryRequest extends FormRequest
             'remove_template' => ['boolean'],
             'stages' => ['required', 'array', 'min:'.DocumentCategory::MIN_STAGES, 'max:'.DocumentCategory::MAX_STAGES],
             'stages.*.id' => ['nullable', 'integer', Rule::exists('document_category_stages', 'id')->where('document_category_id', $category->getKey())],
-            'stages.*.name' => ['required', 'string', 'max:40', 'distinct:ignore_case', Rule::notIn([OdDocument::STAGE_CANCELLED])],
+            'stages.*.name' => ['required', 'string', 'max:40', 'distinct:ignore_case', Rule::notIn([OdDocument::STAGE_CANCELLED, OdDocument::STAGE_REJECTED])],
         ];
     }
 
@@ -124,7 +124,7 @@ class DocumentCategoryRequest extends FormRequest
             'code.regex' => 'Kode hanya boleh huruf, angka, spasi, titik, garis miring, & dan tanda hubung.',
             'stages.min' => 'Minimal :min tahap.',
             'stages.*.name.distinct' => 'Judul tahap tidak boleh sama.',
-            'stages.*.name.not_in' => 'Judul tahap "Dibatalkan" dipakai sistem untuk dokumen yang batal.',
+            'stages.*.name.not_in' => 'Judul tahap "Dibatalkan" dan "Ditolak" dipakai sistem untuk dokumen yang batal atau ditolak.',
         ];
     }
 
