@@ -7463,21 +7463,21 @@ tr.camera-row[data-status=""] .camera-status-picker {
 
 /* ---------- Detail pelatihan: info sesi, ringkasan, kontrol sesi, materi ---------- */
 .training-session-meta {
-    gap: 6px 16px;
+    gap: 4px 16px;
     margin-top: 2px;
 }
 
 .training-session-meta > span > i,
 .training-session-meta > a > i:first-child {
-    width: 14px;
-    margin-right: 6px;
+    width: 16px;
+    margin-right: 4px;
     color: var(--gray-500);
     text-align: center;
 }
 
 .training-session-meta .training-meta-external {
     margin-left: 2px;
-    font-size: 10px;
+    font-size: 12px;
 }
 
 .training-setup-notice {
@@ -7487,13 +7487,12 @@ tr.camera-row[data-status=""] .camera-status-picker {
 }
 
 .training-setup-notice > i {
-    margin-top: 3px;
+    margin-top: 2px;
     color: var(--warning-600);
 }
 
 .training-setup-notice strong {
     display: block;
-    font-weight: 600;
 }
 
 .training-setup-notice .training-panel-actions {
@@ -7505,32 +7504,16 @@ tr.camera-row[data-status=""] .camera-status-picker {
     grid-template-columns: repeat(min(var(--stat-count, 4), 5), minmax(0, 1fr));
 }
 
-.training-totals > div {
-    position: relative;
+.training-total-value,
+.training-total-meta {
+    font-variant-numeric: tabular-nums;
 }
 
-.training-total-icon {
-    position: absolute;
-    top: 14px;
-    right: 16px;
-    color: var(--gray-400);
-    font-size: 14px;
-}
-
-.training-total-bar {
-    height: 4px;
-    margin: 6px 0 8px !important;
-    border-radius: 999px;
-    background: var(--gray-100);
-    overflow: hidden;
-}
-
-.training-total-bar > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--primary-500);
-    transition: width 0.4s ease;
+.training-setup-notice strong,
+.training-material-empty strong,
+.training-material-item a,
+.training-material-heading {
+    font-weight: 500;
 }
 
 .training-status-form {
@@ -7546,7 +7529,7 @@ tr.camera-row[data-status=""] .camera-status-picker {
     align-items: flex-start;
     flex-wrap: wrap;
     gap: 12px;
-    padding: 14px 20px !important;
+    padding: 12px 20px !important;
 }
 
 .training-step-icon {
@@ -7561,17 +7544,6 @@ tr.camera-row[data-status=""] .camera-status-picker {
     font-size: 14px;
 }
 
-.training-step[data-phase-state="open"] .training-step-icon {
-    background: var(--success-50);
-    color: var(--success-700);
-}
-
-.training-step[data-phase-state="scheduled"] .training-step-icon,
-.training-step[data-phase-state="empty"] .training-step-icon {
-    background: var(--warning-50);
-    color: var(--warning-700);
-}
-
 .training-step-body {
     flex: 1 1 240px;
     min-width: 0;
@@ -7584,7 +7556,7 @@ tr.camera-row[data-status=""] .camera-status-picker {
     gap: 4px 8px;
     color: var(--gray-950);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 20px;
 }
 
@@ -7593,7 +7565,7 @@ tr.camera-row[data-status=""] .camera-status-picker {
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin-left: auto;
 }
 
@@ -7601,7 +7573,7 @@ tr.camera-row[data-status=""] .camera-status-picker {
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
 }
 
 .training-step-more {
@@ -7619,12 +7591,13 @@ tr.camera-row[data-status=""] .camera-status-picker {
 }
 
 .training-rules > summary {
-    padding: 14px 20px;
+    padding: 12px 20px;
+    font-weight: 500;
     color: var(--gray-700);
 }
 
 .training-rules > summary i {
-    margin: 0 6px 0 4px;
+    margin: 0 8px 0 4px;
     color: var(--gray-500);
 }
 
@@ -7641,7 +7614,6 @@ tr.camera-row[data-status=""] .camera-status-picker {
     margin: 0 0 8px;
     color: var(--gray-950);
     font-size: 14px;
-    font-weight: 600;
 }
 
 .training-material-item,
@@ -7674,13 +7646,8 @@ ul + .training-material-heading {
     flex: 0 0 40px;
     height: 40px;
     border-radius: var(--radius-lg);
-    background: var(--primary-50);
-    color: var(--primary-700);
-}
-
-.training-material-icon.is-video {
-    background: var(--danger-50);
-    color: var(--danger-700);
+    background: var(--gray-100);
+    color: var(--gray-600);
 }
 
 .training-material-item > .min-w-0,
@@ -7753,7 +7720,7 @@ ul + .training-material-heading {
     }
 
     .training-totals > div {
-        padding: 10px 12px;
+        padding: 12px;
     }
 
     #kontrol-sesi .list-group-item {

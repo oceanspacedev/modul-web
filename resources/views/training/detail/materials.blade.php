@@ -21,18 +21,18 @@
         <h3 class="training-material-heading">Rekaman video</h3>
         @if($training->video)
             <div class="training-material-item">
-                <span class="training-material-icon is-video" aria-hidden="true"><i class="fas fa-play"></i></span>
+                <span class="training-material-icon" aria-hidden="true"><i class="fas fa-play"></i></span>
                 <div class="min-w-0">
-                    <a href="{{ route('video.show', $training->video) }}" class="d-block text-break font-weight-bold">{{ $training->video->title }}</a>
+                    <a href="{{ route('video.show', $training->video) }}" class="d-block text-break">{{ $training->video->title }}</a>
                     <span class="text-muted text-sm">{{ $training->video->views_count }} kali ditonton · {{ $training->video->created_at->format('d M Y') }}</span>
                 </div>
                 <button type="button" class="btn btn-sm btn-default ml-auto" data-toggle="modal" data-target="#uploadTrainingVideoModal">Ganti Video</button>
             </div>
         @else
             <div class="training-material-empty">
-                <span class="training-material-icon is-video" aria-hidden="true"><i class="fas fa-video"></i></span>
+                <span class="training-material-icon" aria-hidden="true"><i class="fas fa-video"></i></span>
                 <div class="min-w-0">
-                    <strong>Belum ada rekaman.</strong>
+                    <strong>Belum ada rekaman</strong>
                     <span class="text-muted text-sm d-block">Unggah rekaman sesi atau tempel tautannya supaya peserta bisa menonton ulang.</span>
                 </div>
                 <button type="button" class="btn btn-sm btn-default ml-auto" data-toggle="modal" data-target="#uploadTrainingVideoModal">Unggah Video</button>
@@ -44,7 +44,7 @@
             <div class="training-material-empty">
                 <span class="training-material-icon" aria-hidden="true"><i class="fas fa-file-alt"></i></span>
                 <div class="min-w-0">
-                    <strong>Belum ada dokumen terlampir.</strong>
+                    <strong>Belum ada dokumen terlampir</strong>
                     <span class="text-muted text-sm d-block">Lampirkan materi dari Dokumen agar peserta bisa membukanya dari portal.</span>
                 </div>
                 <button type="button" class="btn btn-sm btn-default ml-auto" data-toggle="modal" data-target="#attachDocumentModal">Lampirkan Dokumen</button>
@@ -59,7 +59,7 @@
                     <li class="training-material-item">
                         <span class="training-material-icon" aria-hidden="true"><i class="fas fa-file-alt"></i></span>
                         <div class="min-w-0">
-                            <a href="{{ $fileUrl }}" target="_blank" rel="noopener" class="d-block text-break font-weight-bold">{{ $doc->name }}</a>
+                            <a href="{{ $fileUrl }}" target="_blank" rel="noopener" class="d-block text-break">{{ $doc->name }}</a>
                             <span class="text-muted text-sm">{{ $doc->dokumentype->name ?? 'Dokumen' }} · v{{ $doc->version ?? $latestVersion?->version_number ?? 1 }}</span>
                         </div>
                         <div class="d-flex align-items-center flex-wrap gap-2 ml-auto">

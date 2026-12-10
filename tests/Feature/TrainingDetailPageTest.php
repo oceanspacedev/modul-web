@@ -282,7 +282,7 @@ class TrainingDetailPageTest extends TestCase
 
         // Tab tetap menghitung semua status saat salah satunya dipilih, tetapi mengikuti pencarian.
         $page(['wa' => 'gagal'])->assertViewHas('waCounts', fn (array $counts) => $counts['total'] === 4 && $counts['terkirim'] === 1);
-        $page(['search' => 'BUDI'])->assertViewHas('waCounts', ['total' => 1, 'gagal' => 1, 'antrean' => 0, 'terkirim' => 0, 'belum' => 0]);
+        $page(['search' => 'BUDI GAGAL'])->assertViewHas('waCounts', ['total' => 1, 'gagal' => 1, 'antrean' => 0, 'terkirim' => 0, 'belum' => 0]);
 
         // Urutan menurut waktu terkirim: terbaru dulu, yang belum pernah terkirim di bawah.
         $this->assertSame([$sent->id, $failed->id, $queued->id, $none->id], $ids(['sort' => 'wa_terkirim', 'arah' => 'desc']));

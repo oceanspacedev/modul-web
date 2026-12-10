@@ -136,36 +136,30 @@
             </div>
         @endif
 
-        {{-- Ringkasan angka tampil di atas tab, sesuai fitur yang dipakai pelatihan ini. Garis di tiap kotak adalah
-             bagian peserta yang sudah selesai; polling live stats ikut memperbaruinya (data-training-bar). --}}
+        {{-- Ringkasan angka tampil di atas tab, sesuai fitur yang dipakai pelatihan ini. --}}
         @php
-            $share = fn (int $done) => $stats['total'] > 0 ? round($done / $stats['total'] * 100) : 0;
             $waUnsent = $waTotals['total'] - $waTotals['terkirim'];
         @endphp
         <dl class="training-totals" style="--stat-count: {{ 1 + (int) $training->has_attendance + count($quizStats) + (int) $showsEvaluation }}">
             @if($training->has_attendance)
                 <div>
-                    <i class="fas fa-user-check training-total-icon" aria-hidden="true"></i>
                     <dt>Kehadiran</dt>
                     <dd class="training-total-value">
                         <strong id="statAttended">{{ $stats['attended'] }}</strong>
                         <span aria-hidden="true">/</span><span class="sr-only">hadir dari</span>
                         <span data-training-stat="total">{{ $stats['total'] }}</span>
                     </dd>
-                    <dd class="training-total-bar" aria-hidden="true"><span data-training-bar="attended" style="width: {{ $share($stats['attended']) }}%"></span></dd>
                     <dd class="training-total-meta"><span id="statPending">{{ $stats['pending'] }}</span> belum absen · <span id="statAbsent">{{ $stats['absent'] }}</span> tidak hadir</dd>
                 </div>
             @endif
             @foreach($quizStats as $label => $keys)
                 <div>
-                    <i class="fas fa-pen training-total-icon" aria-hidden="true"></i>
                     <dt>{{ $label }}</dt>
                     <dd class="training-total-value">
                         <strong data-training-stat="{{ $keys['submitted'] }}">{{ $stats[$keys['submitted']] }}</strong>
                         <span aria-hidden="true">/</span><span class="sr-only">selesai dari</span>
                         <span data-training-stat="total">{{ $stats['total'] }}</span>
                     </dd>
-                    <dd class="training-total-bar" aria-hidden="true"><span data-training-bar="{{ $keys['submitted'] }}" style="width: {{ $share($stats[$keys['submitted']]) }}%"></span></dd>
                     {{-- Diperbarui polling live stats: rata-rata baru muncul setelah ada yang mengerjakan. --}}
                     <dd class="training-total-meta" data-training-average="{{ $keys['average'] }}" data-training-count="{{ $keys['submitted'] }}">
                         @if($stats[$keys['submitted']] > 0)
@@ -178,14 +172,12 @@
             @endforeach
             @if($showsEvaluation)
                 <div>
-                    <i class="fas fa-star training-total-icon" aria-hidden="true"></i>
                     <dt>Evaluasi</dt>
                     <dd class="training-total-value">
                         <strong>{{ $evaluation['count'] }}</strong>
                         <span aria-hidden="true">/</span><span class="sr-only">mengisi dari</span>
                         <span>{{ $stats['total'] }}</span>
                     </dd>
-                    <dd class="training-total-bar" aria-hidden="true"><span style="width: {{ $share($evaluation['count']) }}%"></span></dd>
                     <dd class="training-total-meta">
                         @if($evaluation['average'] !== null)
                             Rata-rata <span class="text-nowrap"><b>{{ number_format($evaluation['average'], 2, ',', '.') }}</b> / {{ \App\Support\TrainingEvaluationForm::SCALE_MAX }}</span>
@@ -198,14 +190,12 @@
                 </div>
             @endif
             <div>
-                <i class="fab fa-whatsapp training-total-icon" aria-hidden="true"></i>
                 <dt>Undangan WA</dt>
                 <dd class="training-total-value">
                     <strong>{{ $waTotals['terkirim'] }}</strong>
                     <span aria-hidden="true">/</span><span class="sr-only">terkirim dari</span>
                     <span>{{ $waTotals['total'] }}</span>
                 </dd>
-                <dd class="training-total-bar" aria-hidden="true"><span style="width: {{ $share($waTotals['terkirim']) }}%"></span></dd>
                 <dd class="training-total-meta">
                     @if($waTotals['total'] === 0)
                         Belum ada peserta
@@ -1346,9 +1336,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 updateStat(document.getElementById('statAbsent'), data.absent);
                 updateStat(document.getElementById('statPending'), data.pending);
 
-                document.querySelectorAll('[data-training-bar]').forEach(el => {
-                    el.style.width = (data.total > 0 ? Math.round(data[el.dataset.trainingBar] / data.total * 100) : 0) + '%';
-                });
                 document.querySelectorAll('[data-training-stat]').forEach(el => {
                     if (!(el.dataset.trainingStat in averageKeys)) updateStat(el, data[el.dataset.trainingStat]);
                 });

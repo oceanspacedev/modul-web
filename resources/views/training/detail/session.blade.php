@@ -21,7 +21,7 @@
     </div>
 
     <details class="border-top training-rules">
-        <summary class="text-sm font-weight-bold"><i class="fas fa-sliders-h" aria-hidden="true"></i> Urutan peserta dan aturan kuis</summary>
+        <summary class="text-sm"><i class="fas fa-sliders-h" aria-hidden="true"></i> Urutan peserta dan aturan kuis</summary>
         <div class="list-group list-group-flush">
             <div class="list-group-item training-step">
                 <span class="training-step-icon" aria-hidden="true"><i class="fas fa-list-ol"></i></span>
