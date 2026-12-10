@@ -31,15 +31,6 @@ class PositionController extends Controller
         return to_route('position.index')->with('success', 'Berhasil menambahkan posisi');
     }
 
-    public function edit(Position $position): View
-    {
-        return view('setting.position.edit', [
-            'title' => 'Posisi',
-            'active' => 'setting',
-            'position' => $position,
-        ]);
-    }
-
     public function update(PositionRequest $request, Position $position): RedirectResponse
     {
         $position->update($request->validated());

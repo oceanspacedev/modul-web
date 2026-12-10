@@ -31,15 +31,6 @@ class AreaController extends Controller
         return to_route('area.index')->with('success', 'Berhasil menambahkan area');
     }
 
-    public function edit(Area $area): View
-    {
-        return view('setting.area.edit', [
-            'title' => 'Area',
-            'active' => 'setting',
-            'area' => $area,
-        ]);
-    }
-
     public function update(AreaRequest $request, Area $area): RedirectResponse
     {
         $area->update($request->validated());

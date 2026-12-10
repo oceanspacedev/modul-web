@@ -74,14 +74,14 @@ class TrainingDetailPageTest extends TestCase
             ->assertViewHas('participants', fn ($participants) => $participants->count() === 10 && $participants->total() === 55)
             ->assertViewHas('zoomParticipants', fn ($list) => $list->count() === 55 && $list->last()['name'] === 'PESERTA 055')
             ->assertSee('(55 orang)')
-            ->assertSee('Menampilkan 1-10 dari 55 peserta')
-            ->assertSeeInOrder(['<dt>Kehadiran</dt>', 'aria-label="Bagian pelatihan"', 'Tampilkan', 'per halaman'], false)
+            ->assertSee('Total 55 peserta')
+            ->assertSeeInOrder(['<dt>Kehadiran</dt>', 'aria-label="Bagian pelatihan"', 'data-table="peserta-pelatihan"', 'Baris per halaman'], false)
             ->assertSee('page=2#peserta', false);
 
         $this->actingAs($this->admin)->get(route('training.show', [$this->training, 'page' => 6]))
             ->assertOk()
             ->assertViewHas('participants', fn ($participants) => $participants->pluck('user.nama_lengkap')->all() === ['PESERTA 051', 'PESERTA 052', 'PESERTA 053', 'PESERTA 054', 'PESERTA 055'])
-            ->assertSee('Menampilkan 51-55 dari 55 peserta');
+            ->assertSee('Total 55 peserta');
     }
 
     public function test_trainer_picks_how_many_participants_a_page_shows(): void
@@ -92,25 +92,26 @@ class TrainingDetailPageTest extends TestCase
         $page = fn (array $query) => $this->actingAs($this->admin)->get(route('training.show', [$this->training, ...$query]))->assertOk();
 
         // Pilihan jumlah per halaman dibawa ke tautan halaman, ke pencarian, dan ke tab lain.
-        $page([])->assertSee('<option value="10" selected>10</option>', false)
-            ->assertSee('<option value="20"', false)->assertSee('<option value="100"', false);
-        $page(['per_halaman' => 20])
-            ->assertViewHas('participants', fn ($participants) => $participants->count() === 20 && $participants->lastPage() === 2)
-            ->assertSee('<option value="20" selected>20</option>', false)
-            ->assertSee('per_halaman=20&amp;page=2#peserta', false)
-            ->assertSee('<input type="hidden" name="per_halaman" value="20">', false)
+        $page([])->assertSee('aria-label="Jumlah baris per halaman: 10"', false)
+            ->assertSee('data-per-page="25"', false)->assertSee('data-per-page="100"', false);
+        $page(['per_page' => 25])
+            ->assertViewHas('participants', fn ($participants) => $participants->count() === 25 && $participants->lastPage() === 2)
+            ->assertSee('aria-label="Jumlah baris per halaman: 25"', false)
+            ->assertSee('per_page=25&amp;page=2#peserta', false)
+            ->assertSee('<input type="hidden" name="per_page" value="25">', false)
             ->assertSee('bagian=kontrol-sesi', false);
-        $page(['per_halaman' => 20, 'peserta' => 'PESERTA 01'])
+        $page(['per_page' => 25, 'search' => 'PESERTA 01'])
             ->assertViewHas('participants', fn ($participants) => $participants->total() === 10)
-            ->assertSee('Menampilkan 1-10 dari 10 peserta yang cocok')
+            ->assertSee('Total 10 peserta')
             ->assertDontSee('page=2#peserta', false);
-        $page(['per_halaman' => 50])->assertViewHas('participants', fn ($participants) => $participants->count() === 30 && ! $participants->hasPages());
-        $page(['per_halaman' => 100])->assertViewHas('perPage', 100);
+        $page(['per_page' => 50])->assertViewHas('participants', fn ($participants) => $participants->count() === 30 && ! $participants->hasPages());
 
-        // Nilai di luar pilihan kembali ke bawaan, dan bawaan tidak ditulis di tautan.
-        $page(['per_halaman' => 1000])
-            ->assertViewHas('perPage', 10)
+        // Nilai di luar pilihan diabaikan.
+        $page(['per_page' => 1000])
             ->assertViewHas('participants', fn ($participants) => $participants->count() === 10)
+            ->assertSee('aria-label="Jumlah baris per halaman: 10"', false);
+        // Tanpa pilihan, tautan halaman dan tab lain tidak membawa parameter tambahan.
+        $page([])
             ->assertSee('?page=2#peserta', false)
             ->assertSee('href="'.route('training.show', [$this->training, 'bagian' => 'kontrol-sesi']).'"', false);
     }
@@ -123,7 +124,7 @@ class TrainingDetailPageTest extends TestCase
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
             ->assertSee('Daftar Peserta')->assertDontSee('Daftar Peserta &amp; Nilai', false)
             ->assertDontSee('class="training-totals"', false)
-            ->assertDontSee('<th scope="col">Presensi</th>', false)->assertDontSee('<th scope="col">Kamera</th>', false)
+            ->assertDontSee('<th data-col="presensi"', false)->assertDontSee('<th data-col="kamera"', false)
             ->assertDontSee('training-participant-score">', false)
             ->assertDontSee('data-training-average="', false)
             ->assertDontSee('Atur Presensi Manual')->assertDontSee('editAttendanceModal_', false)
@@ -147,7 +148,7 @@ class TrainingDetailPageTest extends TestCase
             // Sebelum ada yang mengerjakan, ringkasan tidak menampilkan rata-rata kosong.
             ->assertSee('Belum ada yang mengerjakan')->assertSee('Belum ada yang mengisi')
             ->assertDontSee('Rata-rata <b', false)
-            ->assertSeeInOrder(['<th scope="col">Presensi</th>', '>Pretest</th>', '>Posttest</th>', '>Evaluasi</th>'], false)
+            ->assertSeeInOrder(['<th data-col="presensi"', '<th data-col="pretest"', '<th data-col="posttest"', '<th data-col="evaluasi"'], false)
             ->assertSee('Atur Presensi Manual')->assertSee('editAttendanceModal_', false)
             ->assertDontSee('tidak dipakai di pelatihan ini');
     }
@@ -167,7 +168,7 @@ class TrainingDetailPageTest extends TestCase
         $this->addParticipant(['nama_lengkap' => 'ANDI']);
 
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertSee('<th scope="col">Kamera</th>', false)->assertDontSee('<th scope="col">Presensi</th>', false)
+            ->assertSee('<th data-col="kamera"', false)->assertDontSee('<th data-col="presensi"', false)
             ->assertSee('On Cam (90% on cam)')
             ->assertSee('Rekap Kamera');
 
@@ -175,7 +176,7 @@ class TrainingDetailPageTest extends TestCase
         $this->training->update(['meeting_monitoring_enabled' => false]);
         $this->training->participants()->update(['camera_status' => null, 'camera_on_percent' => null]);
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertDontSee('<th scope="col">Kamera</th>', false)
+            ->assertDontSee('<th data-col="kamera"', false)
             ->assertSee('Rekap Kamera');
     }
 
@@ -184,7 +185,7 @@ class TrainingDetailPageTest extends TestCase
         $this->addParticipant(['nama_lengkap' => 'BUDI SANTOSO', 'employee_id' => 'EMP-777']);
         $this->addParticipant(['nama_lengkap' => 'SITI AMINAH', 'no_hp' => '081299990000']);
 
-        $names = fn (string $search) => $this->actingAs($this->admin)->get(route('training.show', [$this->training, 'peserta' => $search]))
+        $names = fn (string $search) => $this->actingAs($this->admin)->get(route('training.show', [$this->training, 'search' => $search]))
             ->assertOk()
             ->viewData('participants')->pluck('user.nama_lengkap')->all();
 
@@ -194,8 +195,8 @@ class TrainingDetailPageTest extends TestCase
         $this->assertSame(['BUDI SANTOSO', 'SITI AMINAH'], $names('Test Division'));
         $this->assertSame([], $names('tidak ada'));
 
-        $this->actingAs($this->admin)->get(route('training.show', [$this->training, 'peserta' => 'tidak ada']))
-            ->assertSee('Peserta tidak ditemukan')
+        $this->actingAs($this->admin)->get(route('training.show', [$this->training, 'search' => 'tidak ada']))
+            ->assertSee('Tidak ada peserta yang cocok')
             ->assertSee('(2 orang)');
     }
 
@@ -247,5 +248,64 @@ class TrainingDetailPageTest extends TestCase
         $this->actingAs($staff)->get(route('training.answer-sheet', [$this->training, $result]))
             ->assertRedirect()
             ->assertDontSee('Lewat tangga darurat');
+    }
+
+    public function test_whatsapp_invitation_status_has_its_own_column_tabs_and_filter(): void
+    {
+        $sent = $this->addParticipant(['nama_lengkap' => 'ANDI TERKIRIM']);
+        $sent->update(['wa_status' => 'Terkirim', 'wa_sent_at' => now()->setTime(9, 30)]);
+        $failed = $this->addParticipant(['nama_lengkap' => 'BUDI GAGAL']);
+        $failed->update(['wa_status' => 'Gagal: Nomor WA kosong', 'wa_sent_at' => now()->subDay()]);
+        $queued = $this->addParticipant(['nama_lengkap' => 'CITRA ANTRE']);
+        $queued->update(['wa_status' => 'Dalam antrean']);
+        $none = $this->addParticipant(['nama_lengkap' => 'DEDI BELUM']);
+
+        $page = fn (array $query = []) => $this->actingAs($this->admin)->get(route('training.show', [$this->training, ...$query]))->assertOk();
+        $ids = fn (array $query) => $page($query)->viewData('participants')->pluck('id')->all();
+
+        // Setiap baris menyebut status undangannya, dan tab menghitung tiap status.
+        $page()
+            ->assertSee('<th data-col="wa"', false)
+            ->assertSeeInOrder(['data-wa-state="terkirim"', 'badge-success', 'Terkirim', $sent->wa_sent_at->format('d/m/Y H:i')], false)
+            ->assertSeeInOrder(['data-wa-state="gagal"', 'badge-danger', 'Gagal kirim'], false)
+            ->assertSeeInOrder(['data-wa-state="antrean"', 'badge-warning', 'Dalam antrean'], false)
+            ->assertSeeInOrder(['data-wa-state="belum"', 'badge-secondary', 'Belum dikirim'], false)
+            ->assertViewHas('waCounts', ['total' => 4, 'gagal' => 1, 'antrean' => 1, 'terkirim' => 1, 'belum' => 1])
+            ->assertSee('data-tab="gagal" data-count="1"', false);
+
+        $this->assertSame([$sent->id], $ids(['wa' => 'terkirim']));
+        $this->assertSame([$failed->id], $ids(['wa' => 'gagal']));
+        $this->assertSame([$queued->id], $ids(['wa' => 'antrean']));
+        $this->assertSame([$none->id], $ids(['wa' => 'belum']));
+
+        // Tab tetap menghitung semua status saat salah satunya dipilih, tetapi mengikuti pencarian.
+        $page(['wa' => 'gagal'])->assertViewHas('waCounts', fn (array $counts) => $counts['total'] === 4 && $counts['terkirim'] === 1);
+        $page(['search' => 'BUDI'])->assertViewHas('waCounts', ['total' => 1, 'gagal' => 1, 'antrean' => 0, 'terkirim' => 0, 'belum' => 0]);
+
+        // Urutan menurut waktu terkirim: terbaru dulu, yang belum pernah terkirim di bawah.
+        $this->assertSame([$sent->id, $failed->id, $queued->id, $none->id], $ids(['sort' => 'wa_terkirim', 'arah' => 'desc']));
+        $this->assertSame(['DEDI BELUM', 'CITRA ANTRE', 'BUDI GAGAL', 'ANDI TERKIRIM'], $page(['sort' => 'nama', 'arah' => 'desc'])->viewData('participants')->pluck('user.nama_lengkap')->all());
+    }
+
+    public function test_live_stats_report_the_invitation_status_of_the_rows_the_page_asks_about(): void
+    {
+        $queued = $this->addParticipant(['nama_lengkap' => 'CITRA ANTRE']);
+        $queued->update(['wa_status' => 'Dalam antrean']);
+        $other = $this->addParticipant(['nama_lengkap' => 'DEDI BELUM']);
+        $url = route('training.live-stats', $this->training);
+
+        $this->actingAs($this->admin)->getJson($url)->assertOk()->assertJsonPath('total', 2)->assertJsonPath('waRows', []);
+        $this->actingAs($this->admin)->getJson($url.'?wa='.$queued->id)
+            ->assertJsonPath("waRows.{$queued->id}.state", 'antrean')
+            ->assertJsonMissingPath("waRows.{$other->id}");
+
+        // Antrean selesai: baris yang sama kini dilaporkan gagal beserta alasannya.
+        $queued->update(['wa_status' => 'Gagal: Nomor WA kosong']);
+        $this->actingAs($this->admin)->getJson($url.'?wa='.$queued->id.',abc,999999')
+            ->assertJsonCount(1, 'waRows')
+            ->assertJsonPath("waRows.{$queued->id}.state", 'gagal')
+            ->assertJsonPath("waRows.{$queued->id}.label", 'Gagal kirim')
+            ->assertJsonPath("waRows.{$queued->id}.badge", 'badge-danger')
+            ->assertJsonPath("waRows.{$queued->id}.detail", 'Nomor WA kosong');
     }
 }

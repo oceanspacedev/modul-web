@@ -11,7 +11,7 @@
         <div class="container-fluid">
             <x-page-header title="Divisi" subtitle="Divisi per area, kepala divisi, dan jumlah karyawannya." eyebrow="Pengaturan / Master Data">
                 <x-slot:actions>
-                    <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addDivisi">
+                    <button type="button" class="btn btn-primary" data-record-add="#divisiPanel">
                         <i class="fas fa-plus"></i> Tambah Divisi
                     </button>
                 </x-slot:actions>
@@ -66,7 +66,7 @@
                                         @switch($key)
                                             @case('nama')
                                                 <td data-col="nama" class="dt-col-primary">
-                                                    <a href="{{ route('divisi.edit', $divisi) }}" class="dt-primary-link dt-truncate" title="{{ $divisi->name }}">{{ $divisi->name }}</a>
+                                                    <a href="#" class="dt-primary-link dt-truncate" title="{{ $divisi->name }}" data-record-edit="#divisiPanel" data-record="{{ json_encode(['id' => $divisi->id, 'name' => $divisi->name, 'area_id' => $divisi->area_id, 'manager_id' => $divisi->manager_id]) }}">{{ $divisi->name }}</a>
                                                 </td>
                                                 @break
                                             @case('karyawan')
@@ -83,7 +83,7 @@
                                     @endforeach
                                     <td class="text-right text-nowrap col-sticky-end">
                                         <div class="d-inline-flex align-items-center gap-1">
-                                            <a href="{{ route('divisi.edit', $divisi) }}" class="btn btn-default btn-xs">Edit</a>
+                                            <button type="button" class="btn btn-default btn-xs" data-record-edit="#divisiPanel" data-record="{{ json_encode(['id' => $divisi->id, 'name' => $divisi->name, 'area_id' => $divisi->area_id, 'manager_id' => $divisi->manager_id]) }}">Edit</button>
                                             <form action="{{ route('divisi.destroy', $divisi) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus divisi '.$divisi->name.'?' }}">
                                                 @csrf
                                                 @method('DELETE')
@@ -101,7 +101,7 @@
                                                     <a href="{{ route('divisi.index') }}" class="btn btn-default btn-sm">Tampilkan semua divisi</a>
                                                 </x-empty-state>
                                             @else
-                                                <x-empty-state icon="fa-sitemap" title="Belum ada divisi" text="Tambahkan divisi pertama untuk mengelompokkan karyawan."><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addDivisi">Tambah Divisi</button></x-empty-state>
+                                                <x-empty-state icon="fa-sitemap" title="Belum ada divisi" text="Tambahkan divisi pertama untuk mengelompokkan karyawan."><button type="button" class="btn btn-primary btn-sm" data-record-add="#divisiPanel">Tambah Divisi</button></x-empty-state>
                                             @endif
                                         </div>
                                     </td>
@@ -115,59 +115,41 @@
         </div>
     </section>
 
-    <!-- Modal -->
-    <form action="{{ route('divisi.store') }}" method="POST">
-        @csrf
-        <div class="modal fade" id="addDivisi" tabindex="-1" aria-labelledby="addDivisiLabel" aria-hidden="true" @if ($errors->any()) data-show-on-load @endif>
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="addDivisiLabel">Tambah Divisi</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="form-group">
-                            <label for="name">Nama Divisi <span class="text-danger">*</span></label>
-                            <input class="form-control @error('name') is-invalid @enderror" type="text" id="name" name="name"
-                                value="{{ old('name') }}" placeholder="Contoh: Human Capital" maxlength="255" required>
-                            @error('name')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="form-group">
-                            <label for="area_id">Area</label>
-                            <select class="custom-select select2 @error('area_id') is-invalid @enderror" id="area_id" name="area_id" style="width: 100%;">
-                                <option value="">-- Tanpa Area --</option>
-                                @foreach ($areas as $area)
-                                    <option value="{{ $area->id }}" @selected((string) old('area_id') === (string) $area->id)>{{ $area->name }}</option>
-                                @endforeach
-                            </select>
-                            @error('area_id')
-                                <div class="invalid-feedback d-block">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="form-group mb-0">
-                            <label for="manager_id">Kepala Divisi</label>
-                            <select class="custom-select select2 @error('manager_id') is-invalid @enderror" id="manager_id" name="manager_id" style="width: 100%;">
-                                <option value="">-- Belum Ada --</option>
-                                @foreach ($managers as $manager)
-                                    <option value="{{ $manager->id }}" @selected((string) old('manager_id') === (string) $manager->id)>{{ $manager->nama_lengkap }}</option>
-                                @endforeach
-                            </select>
-                            @error('manager_id')
-                                <div class="invalid-feedback d-block">{{ $message }}</div>
-                            @enderror
-                            <small class="form-text text-muted">Disarankan sebagai approval line default karyawan divisi ini.</small>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-primary">Simpan</button>
-                    </div>
-                </div>
-            </div>
+    <x-record-panel id="divisiPanel" noun="Divisi" :store-url="route('divisi.store')" :update-url="route('divisi.update', '__ID__')">
+        <div class="form-group">
+            <label for="name">Nama Divisi <span class="text-danger">*</span></label>
+            <input class="form-control @error('name') is-invalid @enderror" type="text" id="name" name="name"
+                value="{{ old('name') }}" placeholder="Contoh: Human Capital" maxlength="255" required>
+            @error('name')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
         </div>
-    </form>
+        <div class="form-group">
+            <label for="area_id">Area</label>
+            <select class="custom-select select2 @error('area_id') is-invalid @enderror" id="area_id" name="area_id" style="width: 100%;">
+                <option value="">-- Tanpa Area --</option>
+                @foreach ($areas as $area)
+                    <option value="{{ $area->id }}" @selected((string) old('area_id') === (string) $area->id)>{{ $area->name }}</option>
+                @endforeach
+            </select>
+            @error('area_id')
+                <div class="invalid-feedback d-block">{{ $message }}</div>
+            @enderror
+        </div>
+        <div class="form-group mb-0">
+            <label for="manager_id">Kepala Divisi</label>
+            <select class="custom-select select2 @error('manager_id') is-invalid @enderror" id="manager_id" name="manager_id" style="width: 100%;">
+                <option value="">-- Belum Ada --</option>
+                @foreach ($managers as $manager)
+                    <option value="{{ $manager->id }}" @selected((string) old('manager_id') === (string) $manager->id)>{{ $manager->nama_lengkap }}</option>
+                @endforeach
+            </select>
+            @error('manager_id')
+                <div class="invalid-feedback d-block">{{ $message }}</div>
+            @enderror
+            <small class="form-text text-muted">Disarankan sebagai approval line default karyawan divisi ini.</small>
+        </div>
+    </x-record-panel>
 <style>
     .table-empty-wrap { container-type: inline-size; }
     .table-empty-wrap .table tbody td.table-empty-cell { padding: 0 !important; }

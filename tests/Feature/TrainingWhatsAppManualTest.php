@@ -74,7 +74,8 @@ class TrainingWhatsAppManualTest extends TestCase
             ->assertOk()
             // Daftar Zoom di halaman yang sama tetap memuat semua peserta, jadi yang dicek isi tabelnya.
             ->assertViewHas('participants', fn ($participants) => $participants->pluck('id')->all() === [$failed->id])
-            ->assertSee('Tampilkan semua peserta');
+            // Tab Semua membawa kembali ke seluruh peserta.
+            ->assertSee('href="'.route('training.show', $this->training).'#peserta" class="dt-tab" data-tab="semua" data-count="2"', false);
     }
 
     public function test_participant_without_a_valid_number_gets_no_manual_link(): void
@@ -195,7 +196,7 @@ class TrainingWhatsAppManualTest extends TestCase
         $failed->update(['wa_status' => 'Terkirim', 'wa_sent_at' => now()]);
         $this->actingAs($this->admin)->get(route('training.show', [$this->training, 'wa' => 'gagal']))
             ->assertOk()
-            ->assertSee('Tidak ada undangan WhatsApp yang gagal')
+            ->assertSee('Tidak ada peserta yang cocok')
             ->assertSee('Tampilkan semua peserta')
             ->assertDontSee('Daftarkan peserta agar mereka bisa presensi');
     }

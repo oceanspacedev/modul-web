@@ -76,7 +76,8 @@ class TrainingLiveStatsTest extends TestCase
         $this->actingAs($admin)
             ->getJson(route('training.live-stats', $training))
             ->assertOk()
-            ->assertExactJson($expected);
+            // waRows: status undangan WhatsApp baris yang diminta halaman; kosong bila tidak diminta.
+            ->assertExactJson([...$expected, 'waRows' => []]);
 
         $this->actingAs($admin)
             ->get(route('training.show', $training))
