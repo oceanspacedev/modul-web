@@ -243,10 +243,10 @@ Route::middleware('auth')->group(function () {
 
     // # MASTER DATA
     Route::middleware('can:manage-master-data')->group(function () {
-        Route::resource('divisi', DivisiController::class)->except(['create', 'show'])->parameters(['divisi' => 'divisi']);
-        Route::resource('area', AreaController::class)->except(['create', 'show']);
-        Route::resource('position', PositionController::class)->except(['create', 'show']);
-        Route::resource('dokumentype', DokumenTypeController::class)->except(['create', 'show'])->parameters(['dokumentype' => 'dokumentype']);
+        Route::resource('divisi', DivisiController::class)->except(['create', 'show', 'edit'])->parameters(['divisi' => 'divisi']);
+        Route::resource('area', AreaController::class)->except(['create', 'show', 'edit']);
+        Route::resource('position', PositionController::class)->except(['create', 'show', 'edit']);
+        Route::resource('dokumentype', DokumenTypeController::class)->except(['create', 'show', 'edit'])->parameters(['dokumentype' => 'dokumentype']);
     });
 
     // # USERS (authorized by UserPolicy)

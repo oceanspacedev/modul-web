@@ -379,6 +379,41 @@ $(function () {
     $(".modal[data-show-on-load]").first().modal("show");
 });
 
+// Panel tambah/edit (x-record-panel): satu form di halaman daftar untuk menambah dan mengedit data.
+// [data-record-add="#panel"] mengosongkan form; [data-record-edit="#panel"] mengisinya dari data-record (JSON yang
+// kuncinya sama dengan atribut name kolom form) dan mengarahkan form ke alamat update data itu.
+$(document).on("click", "[data-record-add], [data-record-edit]", function (e) {
+    e.preventDefault();
+
+    var editing = this.hasAttribute("data-record-edit");
+    var $panel = $(this.getAttribute(editing ? "data-record-edit" : "data-record-add"));
+    var $form = $panel.closest("form[data-record-form]");
+    var record = editing ? $(this).data("record") : null;
+    if (!$form.length || (editing && !record)) {
+        return;
+    }
+
+    $form.attr("action", editing ? String($form.data("updateUrl")).replace("__ID__", record.id) : $form.data("storeUrl"));
+    $form.find('input[name="_method"]').prop("disabled", !editing);
+    $form.find('input[name="_record_id"]').val(editing ? record.id : "");
+    $form.find("[data-record-title]").text((editing ? "Edit " : "Tambah ") + $form.data("noun"));
+    $form.find("[data-record-submit]").text(editing ? "Simpan Perubahan" : "Simpan");
+
+    // Pesan error dari percobaan sebelumnya tidak berlaku untuk data yang baru dibuka.
+    $form.find(".is-invalid").removeClass("is-invalid");
+    $form.find(".invalid-feedback").remove();
+    $form.find("[name]").not('[type="hidden"]').each(function () {
+        var value = record ? record[this.name] : "";
+        $(this).val(value === null || value === undefined ? "" : String(value)).trigger("change");
+    });
+
+    $panel.modal("show");
+});
+
+$(document).on("shown.bs.modal", "form[data-record-form] .modal", function () {
+    $(this).find("input:visible, textarea:visible").not('[type="hidden"]').first().trigger("focus");
+});
+
 // Konfirmasi bergaya aplikasi untuk aksi yang perlu dicek dulu (hapus, arsipkan, kirim ulang, ...).
 // Pakai atribut data-confirm="Pesan?" pada <form> atau pada tombol submit-nya. Tombol "OK" memakai teks tombol yang
 // diklik (mis. "Arsipkan"), dan berwarna merah untuk form DELETE atau tombol .text-danger.

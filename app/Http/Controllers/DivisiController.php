@@ -35,17 +35,6 @@ class DivisiController extends Controller
         return to_route('divisi.index')->with('success', 'Berhasil menambahkan divisi');
     }
 
-    public function edit(Divisi $divisi): View
-    {
-        return view('setting.divisi.edit', [
-            'title' => 'Divisi',
-            'active' => 'setting',
-            'divisi' => $divisi,
-            'areas' => Area::orderBy('name')->get(),
-            'managers' => User::orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
-        ]);
-    }
-
     public function update(DivisiRequest $request, Divisi $divisi): RedirectResponse
     {
         $divisi->update($request->validated());
