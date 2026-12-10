@@ -38,32 +38,13 @@ class ListPageLayoutTest extends TestCase
             ->assertDontSee('Daftar Modul');
     }
 
-    public function test_search_box_sits_on_the_right_of_the_toolbar(): void
-    {
-        $admin = User::where('username', 'admin')->first();
-
-        foreach (['/area', '/position', '/dokumentype'] as $url) {
-            $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
-            $this->assertMatchesRegularExpression('/<form[^>]*class="ml-auto m-0" role="search"/', $html, "Kotak cari di {$url} harus di kanan toolbar.");
-        }
-    }
-
-    public function test_plain_lists_number_their_rows_in_a_centered_column(): void
-    {
-        $admin = User::where('username', 'admin')->first();
-
-        foreach (['/area', '/position', '/dokumentype'] as $url) {
-            $this->actingAs($admin)->get($url)->assertSee('<th style="width: 60px;" class="text-center">No</th>', false);
-        }
-    }
-
     // Daftar yang datanya banyak memakai x-data-table: kotak cari di kiri toolbar, tombol Filter/Urutkan/Kolom di
     // kanan, tanpa kolom No, dan pilihan jumlah baris di bawah tabel.
     public function test_large_lists_share_the_data_table_layout(): void
     {
         $admin = User::where('username', 'admin')->first();
 
-        foreach (['/user', '/divisi', '/training', '/learning-module', '/document', '/od-report/permintaan', '/od-report/dokumen', '/dokumen-builder', '/kategori-dokumen'] as $url) {
+        foreach (['/user', '/divisi', '/training', '/learning-module', '/document', '/od-report/permintaan', '/od-report/dokumen', '/dokumen-builder', '/kategori-dokumen', '/area', '/position', '/dokumentype'] as $url) {
             $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
 
             $this->assertMatchesRegularExpression('/<form[^>]*class="data-table-search m-0" role="search"/', $html, "Kotak cari di {$url} harus memakai toolbar x-data-table.");

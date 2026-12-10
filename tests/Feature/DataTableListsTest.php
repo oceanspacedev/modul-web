@@ -373,4 +373,29 @@ class DataTableListsTest extends TestCase
         $this->assertSame(['ZNT'], $codes(['pemakaian' => 'belum']));
         $this->assertSame(['ZKB'], $codes(['search' => 'pic kebijakan']));
     }
+
+    public function test_master_lists_filter_by_use_and_sort_by_their_counts(): void
+    {
+        $used = Area::create(['name' => 'ZZ PT TERPAKAI']);
+        Area::create(['name' => 'ZZ PT KOSONG']);
+        User::factory()->staff()->count(2)->create(['area_id' => $used->id]);
+        Divisi::create(['name' => 'ZZ Gudang', 'area_id' => $used->id]);
+
+        $names = fn (array $query = []) => array_values(array_intersect($this->primary('area.index', 'nama', $query), ['ZZ PT TERPAKAI', 'ZZ PT KOSONG']));
+
+        $this->page('area.index', ['search' => 'terpakai'])->assertSee('data-table="area"', false)
+            ->assertSee('<td data-col="karyawan" class="dt-num">2</td>', false)
+            ->assertSee('<td data-col="divisi" class="dt-num">1</td>', false);
+
+        $this->assertSame(['ZZ PT KOSONG', 'ZZ PT TERPAKAI'], $names());
+        $this->assertSame(['ZZ PT TERPAKAI', 'ZZ PT KOSONG'], $names(['sort' => 'nama', 'arah' => 'desc']));
+        $this->assertSame(['ZZ PT TERPAKAI', 'ZZ PT KOSONG'], $names(['sort' => 'karyawan', 'arah' => 'desc', 'search' => 'ZZ PT']));
+        $this->assertSame(['ZZ PT TERPAKAI'], $names(['karyawan' => 'ada']));
+        $this->assertSame(['ZZ PT KOSONG'], $names(['divisi' => 'kosong', 'search' => 'ZZ PT']));
+
+        // Posisi dan Tipe Dokumen memakai tabel yang sama dengan hitungannya sendiri.
+        $this->page('position.index')->assertSee('data-table="posisi"', false)->assertSee('data-col="karyawan"', false);
+        $this->page('dokumentype.index', ['dokumen' => 'kosong'])->assertSee('data-table="tipe-dokumen"', false)
+            ->assertSee('Belum dipakai dokumen');
+    }
 }

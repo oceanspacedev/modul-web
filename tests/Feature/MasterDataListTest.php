@@ -55,10 +55,6 @@ class MasterDataListTest extends TestCase
         $second = $this->actingAs($this->admin)->get(route($route, ['page' => 2]))->assertOk();
         $this->assertSame($total - 25, substr_count($second->getContent(), 'btn btn-default btn-xs text-danger">Hapus'));
         $second->assertSee('ZZ DATA 030');
-        // Divisi memakai x-data-table (tanpa kolom No); daftar lain menomori barisnya.
-        if ($model !== Divisi::class) {
-            $second->assertSee('<td class="text-center text-muted">26</td>', false);
-        }
 
         // Pencarian dijalankan server di seluruh data, bukan hanya halaman yang tampil, dan ikut di tautan halaman.
         $found = $this->actingAs($this->admin)->get(route($route, ['search' => 'data 03']))->assertOk();
