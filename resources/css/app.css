@@ -7461,6 +7461,234 @@ tr.camera-row[data-status=""] .camera-status-picker {
     cursor: pointer;
 }
 
+/* ---------- Detail pelatihan: info sesi, ringkasan, kontrol sesi, materi ---------- */
+.training-session-meta {
+    gap: 6px 16px;
+    margin-top: 2px;
+}
+
+.training-session-meta > span > i,
+.training-session-meta > a > i:first-child {
+    width: 14px;
+    margin-right: 6px;
+    color: var(--gray-500);
+    text-align: center;
+}
+
+.training-session-meta .training-meta-external {
+    margin-left: 2px;
+    font-size: 10px;
+}
+
+.training-setup-notice {
+    align-items: flex-start;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+}
+
+.training-setup-notice > i {
+    margin-top: 3px;
+    color: var(--warning-600);
+}
+
+.training-setup-notice strong {
+    display: block;
+    font-weight: 600;
+}
+
+.training-setup-notice .training-panel-actions {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.training-totals {
+    grid-template-columns: repeat(min(var(--stat-count, 4), 5), minmax(0, 1fr));
+}
+
+.training-totals > div {
+    position: relative;
+}
+
+.training-total-icon {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    color: var(--gray-400);
+    font-size: 14px;
+}
+
+.training-total-bar {
+    height: 4px;
+    margin: 6px 0 8px !important;
+    border-radius: 999px;
+    background: var(--gray-100);
+    overflow: hidden;
+}
+
+.training-total-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary-500);
+    transition: width 0.4s ease;
+}
+
+.training-section-hint {
+    margin: 2px 0 0;
+    color: var(--gray-600);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.training-status-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+.training-step {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 20px !important;
+}
+
+.training-step-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    height: 36px;
+    border-radius: var(--radius-lg);
+    background: var(--gray-100);
+    color: var(--gray-600);
+    font-size: 14px;
+}
+
+.training-step[data-phase-state="open"] .training-step-icon {
+    background: var(--success-50);
+    color: var(--success-700);
+}
+
+.training-step[data-phase-state="scheduled"] .training-step-icon,
+.training-step[data-phase-state="empty"] .training-step-icon {
+    background: var(--warning-50);
+    color: var(--warning-700);
+}
+
+.training-step-body {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.training-step-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    color: var(--gray-950);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+}
+
+.training-step-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.training-rules > summary {
+    padding: 14px 20px;
+    color: var(--gray-700);
+}
+
+.training-rules > summary i {
+    margin: 0 6px 0 4px;
+    color: var(--gray-500);
+}
+
+.training-material-description {
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    border-left: 3px solid var(--primary-500);
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    background: var(--gray-50);
+    white-space: pre-line;
+}
+
+.training-material-heading {
+    margin: 0 0 8px;
+    color: var(--gray-950);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.training-material-item,
+.training-material-empty {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+    margin-bottom: 8px;
+    border: 1px solid var(--ring);
+    border-radius: var(--radius-lg);
+}
+
+.training-material-empty {
+    border-style: dashed;
+    background: var(--gray-50);
+}
+
+.training-material-item + .training-material-heading,
+.training-material-empty + .training-material-heading,
+ul + .training-material-heading {
+    margin-top: 20px;
+}
+
+.training-material-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 40px;
+    height: 40px;
+    border-radius: var(--radius-lg);
+    background: var(--primary-50);
+    color: var(--primary-700);
+}
+
+.training-material-icon.is-video {
+    background: var(--danger-50);
+    color: var(--danger-700);
+}
+
+.training-material-item > .min-w-0,
+.training-material-empty > .min-w-0 {
+    flex: 1 1 220px;
+}
+
+@media (max-width: 575.98px) {
+    .training-setup-notice {
+        flex-wrap: wrap;
+    }
+
+    .training-step {
+        padding-inline: 12px !important;
+    }
+
+    .training-step-actions {
+        width: 100%;
+        justify-content: flex-start;
+        margin-left: 48px;
+    }
+}
+
 /* Tabel peserta (x-data-table di dalam panel): status undangan WhatsApp membuka riwayatnya. */
 .training-roster .dt-tabs {
     border-top: 1px solid var(--ring);

@@ -61,15 +61,16 @@
                 <h1 class="training-title">{{ $training->title }}</h1>
                 {{-- Satu baris info sesi: jadwal, status, pemateri, dan tempat (link meeting atau tatap muka). --}}
                 <p class="training-session-meta">
-                    <span>{{ $training->training_date->translatedFormat('j F Y') }} · {{ substr($training->start_time, 0, 5) }}–{{ substr($training->end_time, 0, 5) }} WIB</span>
                     <x-training-status-badge :status="$training->status" />
+                    <span><i class="far fa-calendar-alt" aria-hidden="true"></i>{{ $training->training_date->translatedFormat('l, j F Y') }}</span>
+                    <span><i class="far fa-clock" aria-hidden="true"></i>{{ substr($training->start_time, 0, 5) }}–{{ substr($training->end_time, 0, 5) }} WIB</span>
                     @if($training->trainer)
-                        <span class="min-w-0 text-break">Pemateri <strong>{{ $training->trainer->nama_lengkap }}</strong>@if($training->trainer->divisi) · {{ $training->trainer->divisi->name }}@endif</span>
+                        <span class="min-w-0 text-break"><i class="far fa-user" aria-hidden="true"></i>Pemateri <strong>{{ $training->trainer->nama_lengkap }}</strong>@if($training->trainer->divisi) · {{ $training->trainer->divisi->name }}@endif</span>
                     @endif
                     @if($training->meeting_link)
-                        <a href="{{ $training->meeting_link }}" target="_blank" rel="noopener">Buka {{ $training->meetingPlatformLabel() }} <i class="fas fa-external-link-alt" aria-hidden="true"></i></a>
+                        <a href="{{ $training->meeting_link }}" target="_blank" rel="noopener"><i class="fas fa-video" aria-hidden="true"></i>Buka {{ $training->meetingPlatformLabel() }} <i class="fas fa-external-link-alt training-meta-external" aria-hidden="true"></i></a>
                     @else
-                        <span>Tatap muka</span>
+                        <span><i class="fas fa-map-marker-alt" aria-hidden="true"></i>Tatap muka</span>
                     @endif
                 </p>
             </div>
@@ -113,72 +114,111 @@
         @endif
 
         @if($needsQuizQuestions || $needsTrainingSetup)
-            <div class="training-notice training-notice-warning">
-                <span>Persiapan sesi belum lengkap</span>
+            <div class="training-notice training-notice-warning training-setup-notice" role="status">
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                <div class="min-w-0">
+                    <strong>Persiapan sesi belum lengkap</strong>
+                    <span>
+                        {{ ucfirst(implode(' dan ', array_filter([
+                            $needsQuizQuestions ? 'soal kuis belum dibuat' : null,
+                            $needsTrainingSetup ? 'pengaturan sesi belum dipilih' : null,
+                        ]))) }}. Peserta belum bisa menjalani langkah itu.
+                    </span>
+                </div>
                 <div class="training-panel-actions">
                     @if($needsQuizQuestions)
-                        <a href="{{ route('training.questions.index', $training) }}">Siapkan soal kuis</a>
+                        <a href="{{ route('training.questions.index', $training) }}" class="btn btn-default btn-sm">Siapkan soal kuis</a>
                     @endif
                     @if($needsTrainingSetup)
-                        <a href="{{ route('training.setup', $training) }}">Lengkapi pengaturan</a>
+                        <a href="{{ route('training.setup', $training) }}" class="btn btn-default btn-sm">Lengkapi pengaturan</a>
                     @endif
                 </div>
             </div>
         @endif
 
-        {{-- Ringkasan angka tampil di atas tab, sesuai fitur yang dipakai pelatihan ini. --}}
-        @if($training->has_attendance || $quizStats || $showsEvaluation)
-            <dl class="training-totals" style="--stat-count: {{ (int) $training->has_attendance + count($quizStats) + (int) $showsEvaluation }}">
-                @if($training->has_attendance)
-                    <div>
-                        <dt>Kehadiran</dt>
-                        <dd class="training-total-value">
-                            <strong id="statAttended">{{ $stats['attended'] }}</strong>
-                            <span aria-hidden="true">/</span><span class="sr-only">hadir dari</span>
-                            <span data-training-stat="total">{{ $stats['total'] }}</span>
-                        </dd>
-                        <dd class="training-total-meta"><span id="statPending">{{ $stats['pending'] }}</span> belum absen · <span id="statAbsent">{{ $stats['absent'] }}</span> tidak hadir</dd>
-                    </div>
-                @endif
-                @foreach($quizStats as $label => $keys)
-                    <div>
-                        <dt>{{ $label }}</dt>
-                        <dd class="training-total-value">
-                            <strong data-training-stat="{{ $keys['submitted'] }}">{{ $stats[$keys['submitted']] }}</strong>
-                            <span aria-hidden="true">/</span><span class="sr-only">selesai dari</span>
-                            <span data-training-stat="total">{{ $stats['total'] }}</span>
-                        </dd>
-                        {{-- Diperbarui polling live stats: rata-rata baru muncul setelah ada yang mengerjakan. --}}
-                        <dd class="training-total-meta" data-training-average="{{ $keys['average'] }}" data-training-count="{{ $keys['submitted'] }}">
-                            @if($stats[$keys['submitted']] > 0)
-                                Rata-rata <b data-training-stat="{{ $keys['average'] }}">{{ number_format($stats[$keys['average']], 1, ',', '.') }}</b>
-                            @else
-                                Belum ada yang mengerjakan
-                            @endif
-                        </dd>
-                    </div>
-                @endforeach
-                @if($showsEvaluation)
-                    <div>
-                        <dt>Evaluasi</dt>
-                        <dd class="training-total-value">
-                            <strong>{{ $evaluation['count'] }}</strong>
-                            <span aria-hidden="true">/</span><span class="sr-only">mengisi dari</span>
-                            <span>{{ $stats['total'] }}</span>
-                        </dd>
-                        <dd class="training-total-meta">
-                            @if($evaluation['average'] !== null)
-                                Rata-rata <span class="text-nowrap"><b>{{ number_format($evaluation['average'], 2, ',', '.') }}</b> / {{ \App\Support\TrainingEvaluationForm::SCALE_MAX }}</span>
-                            @elseif($evaluation['questionCount'] === 0)
-                                Belum ada pertanyaan
-                            @else
-                                Belum ada yang mengisi
-                            @endif
-                        </dd>
-                    </div>
-                @endif
-            </dl>
-        @endif
+        {{-- Ringkasan angka tampil di atas tab, sesuai fitur yang dipakai pelatihan ini. Garis di tiap kotak adalah
+             bagian peserta yang sudah selesai; polling live stats ikut memperbaruinya (data-training-bar). --}}
+        @php
+            $share = fn (int $done) => $stats['total'] > 0 ? round($done / $stats['total'] * 100) : 0;
+            $waUnsent = $waTotals['total'] - $waTotals['terkirim'];
+        @endphp
+        <dl class="training-totals" style="--stat-count: {{ 1 + (int) $training->has_attendance + count($quizStats) + (int) $showsEvaluation }}">
+            @if($training->has_attendance)
+                <div>
+                    <i class="fas fa-user-check training-total-icon" aria-hidden="true"></i>
+                    <dt>Kehadiran</dt>
+                    <dd class="training-total-value">
+                        <strong id="statAttended">{{ $stats['attended'] }}</strong>
+                        <span aria-hidden="true">/</span><span class="sr-only">hadir dari</span>
+                        <span data-training-stat="total">{{ $stats['total'] }}</span>
+                    </dd>
+                    <dd class="training-total-bar" aria-hidden="true"><span data-training-bar="attended" style="width: {{ $share($stats['attended']) }}%"></span></dd>
+                    <dd class="training-total-meta"><span id="statPending">{{ $stats['pending'] }}</span> belum absen · <span id="statAbsent">{{ $stats['absent'] }}</span> tidak hadir</dd>
+                </div>
+            @endif
+            @foreach($quizStats as $label => $keys)
+                <div>
+                    <i class="fas fa-pen training-total-icon" aria-hidden="true"></i>
+                    <dt>{{ $label }}</dt>
+                    <dd class="training-total-value">
+                        <strong data-training-stat="{{ $keys['submitted'] }}">{{ $stats[$keys['submitted']] }}</strong>
+                        <span aria-hidden="true">/</span><span class="sr-only">selesai dari</span>
+                        <span data-training-stat="total">{{ $stats['total'] }}</span>
+                    </dd>
+                    <dd class="training-total-bar" aria-hidden="true"><span data-training-bar="{{ $keys['submitted'] }}" style="width: {{ $share($stats[$keys['submitted']]) }}%"></span></dd>
+                    {{-- Diperbarui polling live stats: rata-rata baru muncul setelah ada yang mengerjakan. --}}
+                    <dd class="training-total-meta" data-training-average="{{ $keys['average'] }}" data-training-count="{{ $keys['submitted'] }}">
+                        @if($stats[$keys['submitted']] > 0)
+                            Rata-rata <b data-training-stat="{{ $keys['average'] }}">{{ number_format($stats[$keys['average']], 1, ',', '.') }}</b>
+                        @else
+                            Belum ada yang mengerjakan
+                        @endif
+                    </dd>
+                </div>
+            @endforeach
+            @if($showsEvaluation)
+                <div>
+                    <i class="fas fa-star training-total-icon" aria-hidden="true"></i>
+                    <dt>Evaluasi</dt>
+                    <dd class="training-total-value">
+                        <strong>{{ $evaluation['count'] }}</strong>
+                        <span aria-hidden="true">/</span><span class="sr-only">mengisi dari</span>
+                        <span>{{ $stats['total'] }}</span>
+                    </dd>
+                    <dd class="training-total-bar" aria-hidden="true"><span style="width: {{ $share($evaluation['count']) }}%"></span></dd>
+                    <dd class="training-total-meta">
+                        @if($evaluation['average'] !== null)
+                            Rata-rata <span class="text-nowrap"><b>{{ number_format($evaluation['average'], 2, ',', '.') }}</b> / {{ \App\Support\TrainingEvaluationForm::SCALE_MAX }}</span>
+                        @elseif($evaluation['questionCount'] === 0)
+                            Belum ada pertanyaan
+                        @else
+                            Belum ada yang mengisi
+                        @endif
+                    </dd>
+                </div>
+            @endif
+            <div>
+                <i class="fab fa-whatsapp training-total-icon" aria-hidden="true"></i>
+                <dt>Undangan WA</dt>
+                <dd class="training-total-value">
+                    <strong>{{ $waTotals['terkirim'] }}</strong>
+                    <span aria-hidden="true">/</span><span class="sr-only">terkirim dari</span>
+                    <span>{{ $waTotals['total'] }}</span>
+                </dd>
+                <dd class="training-total-bar" aria-hidden="true"><span style="width: {{ $share($waTotals['terkirim']) }}%"></span></dd>
+                <dd class="training-total-meta">
+                    @if($waTotals['total'] === 0)
+                        Belum ada peserta
+                    @elseif($waUnsent === 0)
+                        Semua peserta sudah menerima
+                    @else
+                        @if($waTotals['gagal'] > 0)<a href="{{ $table->waUrl($waTable::WA_FAILED) }}" class="text-danger">{{ $waTotals['gagal'] }} gagal</a>@endif
+                        @if($waTotals['gagal'] > 0 && $waTotals['belum'] + $waTotals['antrean'] > 0) · @endif
+                        @if($waTotals['belum'] + $waTotals['antrean'] > 0){{ $waTotals['belum'] + $waTotals['antrean'] }} belum terkirim @endif
+                    @endif
+                </dd>
+            </div>
+        </dl>
 
         <nav class="training-sections" aria-label="Bagian pelatihan">
             @foreach($sectionLinks as $section => $label)
@@ -1306,6 +1346,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 updateStat(document.getElementById('statAbsent'), data.absent);
                 updateStat(document.getElementById('statPending'), data.pending);
 
+                document.querySelectorAll('[data-training-bar]').forEach(el => {
+                    el.style.width = (data.total > 0 ? Math.round(data[el.dataset.trainingBar] / data.total * 100) : 0) + '%';
+                });
                 document.querySelectorAll('[data-training-stat]').forEach(el => {
                     if (!(el.dataset.trainingStat in averageKeys)) updateStat(el, data[el.dataset.trainingStat]);
                 });
@@ -1414,6 +1457,15 @@ document.addEventListener('DOMContentLoaded', function() {
 // HITUNG MUNDUR pretest/posttest berbatas waktu di Kontrol Sesi. Saat habis, barisnya berganti ke "waktu habis"
 // dan tombolnya kembali menjadi "Buka"; server sudah menganggap fase itu tertutup.
 // ---------------------------------------------------------------
+// Badge status langkah (Dibuka / Ditutup) ikut berganti saat waktunya habis atau jadwal bukanya tiba.
+function setPhaseBadge(row, state) {
+    const badge = row.querySelector('[data-phase-badge]');
+    if (!badge) return;
+    badge.className = 'badge ' + (state === 'open' ? 'badge-success' : 'badge-secondary');
+    badge.textContent = state === 'open' ? 'Dibuka' : 'Ditutup';
+    row.dataset.phaseState = state;
+}
+
 document.querySelectorAll('[data-phase-timer]').forEach(function (row) {
     const endsAt = Date.now() + Number(row.dataset.phaseTimer) * 1000;
     const countdown = row.querySelector('[data-phase-countdown]');
@@ -1426,8 +1478,8 @@ document.querySelectorAll('[data-phase-timer]').forEach(function (row) {
         }
 
         clearInterval(timer);
-        row.classList.remove('flex-wrap');
         row.querySelector('[data-phase-status]').textContent = row.dataset.timeoutText;
+        setPhaseBadge(row, 'closed');
         row.querySelector('[data-phase-open-controls]').classList.replace('d-flex', 'd-none');
         row.querySelector('[data-phase-closed-controls]').classList.replace('d-none', 'd-flex');
     }, 1000);
@@ -1437,6 +1489,7 @@ document.querySelectorAll('[data-phase-timer]').forEach(function (row) {
 document.querySelectorAll('[data-phase-starts]').forEach(function (row) {
     setTimeout(function () {
         row.querySelector('[data-phase-status]').textContent = row.dataset.openedText;
+        setPhaseBadge(row, 'open');
         row.querySelector('[data-phase-lock]').textContent = row.dataset.lockLabel;
     }, Number(row.dataset.phaseStarts) * 1000);
 });

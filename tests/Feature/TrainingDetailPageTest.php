@@ -123,7 +123,9 @@ class TrainingDetailPageTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
             ->assertSee('Daftar Peserta')->assertDontSee('Daftar Peserta &amp; Nilai', false)
-            ->assertDontSee('class="training-totals"', false)
+            // Ringkasan hanya memuat kotak Undangan WA; kotak kehadiran, kuis, dan evaluasi tidak ada.
+            ->assertSee('<dt>Undangan WA</dt>', false)->assertSee('--stat-count: 1', false)
+            ->assertDontSee('<dt>Kehadiran</dt>', false)->assertDontSee('<dt>Kuis</dt>', false)
             ->assertDontSee('<th data-col="presensi"', false)->assertDontSee('<th data-col="kamera"', false)
             ->assertDontSee('training-participant-score">', false)
             ->assertDontSee('data-training-average="', false)

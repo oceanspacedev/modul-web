@@ -145,7 +145,27 @@ final class TrainingParticipantTable extends DataTable
      */
     public function waCounts(): array
     {
-        $row = $this->filtered(withWa: false)->toBase()
+        return self::countWa($this->filtered(withWa: false));
+    }
+
+    /**
+     * Jumlah seluruh peserta pelatihan per status undangan WhatsApp, tanpa pencarian dan filter, untuk ringkasan di
+     * atas halaman detail.
+     *
+     * @return array<string, int>
+     */
+    public static function waTotals(Training $training): array
+    {
+        return self::countWa(TrainingParticipant::query()->where('training_participants.training_id', $training->getKey()));
+    }
+
+    /**
+     * @param  Builder<TrainingParticipant>  $query
+     * @return array<string, int>
+     */
+    private static function countWa(Builder $query): array
+    {
+        $row = $query->toBase()
             ->selectRaw('count(*) as total')
             ->selectRaw('sum(case when '.self::waSql(self::WA_FAILED).' then 1 else 0 end) as gagal')
             ->selectRaw('sum(case when '.self::waSql(self::WA_QUEUED).' then 1 else 0 end) as antrean')

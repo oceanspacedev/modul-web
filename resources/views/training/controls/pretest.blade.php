@@ -4,7 +4,7 @@
 <!-- AKSES PRETEST -->
 @if($training->has_pretest)
     @include('training.partials.phase-access', [
-        'phase' => 'pretest', 'heading' => 'Akses Pretest', 'noun' => 'Pretest',
+        'phase' => 'pretest', 'icon' => 'fas fa-pen', 'heading' => 'Akses Pretest', 'noun' => 'Pretest',
         'questionCount' => $pretestQuestionCount, 'emptyText' => 'Belum ada soal untuk pretest',
         'toggleUrl' => route('training.toggle-pretest', $training),
     ])

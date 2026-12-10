@@ -236,6 +236,7 @@ class TrainingController extends Controller
             'table' => $table,
             'participants' => $table->rows(),
             'waCounts' => $table->waCounts(),
+            'waTotals' => TrainingParticipantTable::waTotals($training),
             'hasCameraStatus' => $hasCameraStatus,
             'zoomParticipants' => $this->zoomParticipants($training),
             'showMeetingActivity' => $showMeetingActivity,
