@@ -2,7 +2,9 @@
 
 @php
     $isLeader = auth()->user()->can('manage-od-report');
-    $chipUrl = fn ($status) => route('od-report.documents.index', array_filter([...request()->except(['status', 'page']), 'status' => $status]));
+    // Satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\OdDocumentTable).
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
 @endphp
 
 @section('content')
@@ -25,93 +27,118 @@
             <div class="alert alert-danger">{{ $message }}</div>
         @endforeach
 
-        <div class="card">
-            <div class="card-header filter-toolbar">
+        <x-data-table :name="App\Support\OdDocumentTable::KEY" :columns="$columns" class="card">
+            <div class="card-header filter-toolbar data-table-toolbar">
                 <div class="btn-group btn-group-sm filter-tabs flex-wrap">
-                    <a href="{{ $chipUrl(null) }}" class="btn {{ request('status') ? 'btn-default' : 'btn-secondary active' }}">Semua ({{ $counts->sum() }})</a>
+                    <a href="{{ $table->statusUrl(null) }}" class="btn {{ $table->activeStatus() === null ? 'btn-secondary active' : 'btn-default' }}">Semua ({{ $counts->sum() }})</a>
                     @foreach ($statuses as $status)
-                        <a href="{{ $chipUrl($status->id) }}" class="btn {{ (int) request('status') === $status->id ? 'btn-secondary active' : 'btn-default' }}">{{ $status->name }} ({{ $counts[$status->id] ?? 0 }})</a>
+                        <a href="{{ $table->statusUrl($status->id) }}" class="btn {{ $table->activeStatus() === $status->id ? 'btn-secondary active' : 'btn-default' }}">{{ $status->name }} ({{ $counts[$status->id] ?? 0 }})</a>
                     @endforeach
                 </div>
-                <form action="{{ route('od-report.documents.index') }}" method="GET" class="d-flex flex-wrap align-items-center gap-2 ml-auto m-0">
-                    @if (request('status'))
-                        <input type="hidden" name="status" value="{{ request('status') }}">
-                    @endif
-                    <select name="jenis" class="custom-select custom-select-sm" style="width: 150px;" onchange="this.form.submit()" aria-label="Jenis">
-                        <option value="">Semua jenis</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category->code }}" @selected(request('jenis') === $category->code)>{{ $category->code }}</option>
-                        @endforeach
-                    </select>
-                    <select name="sort" class="custom-select custom-select-sm" style="width: 170px;" onchange="this.form.submit()" aria-label="Urutkan">
-                        @foreach (App\Http\Controllers\OdDocumentController::SORTS as $value => $label)
-                            <option value="{{ $value }}" @selected($sort === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <x-search-field placeholder="Cari judul..." style="width: 220px; max-width: 100%;"
+                <form action="{{ route('od-report.documents.index') }}" method="GET" class="data-table-search m-0" role="search">
+                    @foreach ($table->searchParams() as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    <x-search-field placeholder="Cari judul..."
                         :clear-url="route('od-report.documents.index', request()->except(['search', 'page']))" />
                 </form>
+                <div class="data-table-actions">
+                    <x-data-table.filter-menu :filters="$table->filters()" />
+                    <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                    <x-data-table.column-menu :columns="$columns" />
+                </div>
             </div>
+            <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
 
-            <div class="card-body table-responsive p-0">
-                <table class="table table-hover mb-0">
+            <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $documents->isEmpty()])>
+                <table class="table table-hover mb-0 data-table-grid">
                     <thead>
                         <tr>
-                            <th>Dokumen</th>
-                            <th>Jenis</th>
-                            <th>Badan Usaha</th>
-                            <th>Diajukan</th>
-                            <th>Catatan</th>
-                            <th style="width: 170px;">Status</th>
-                            <th class="text-right">Aksi</th>
+                            @foreach ($columns as $column)
+                                <x-data-table.th :column="$column" />
+                            @endforeach
+                            <th class="text-right col-sticky-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($documents as $document)
-                            @php($canEdit = $document->canBeEditedBy(auth()->user()))
+                            @php
+                                $canEdit = $document->canBeEditedBy(auth()->user());
+                            @endphp
                             <tr>
-                                <td style="white-space: normal; min-width: 240px;">
-                                    <strong>{{ $document->title }}</strong>
-                                    @if ($document->hasFile())
-                                        <a href="{{ route('od-report.documents.file', $document) }}" target="_blank" class="ml-1" title="{{ $document->file_name }}"><i class="fas fa-paperclip"></i></a>
-                                    @endif
-                                    <div class="small text-muted">
-                                        @if ($document->documentRequest)
-                                            <span class="badge badge-info">{{ $document->documentRequest->code }}</span>
-                                            <span>{{ $document->stage }}</span>
-                                        @endif
-                                        @if ($document->activities_count)
-                                            <span class="ml-1"><i class="fas fa-tasks"></i> {{ $document->activities_count }} aktivitas</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>{{ $document->jenis }}</td>
-                                <td>{{ $document->badan_usaha }}</td>
-                                <td>
-                                    {{ $document->submitted_at->format('d/m/Y') }}
-                                    @if ($document->received_at)
-                                        <div class="small text-muted">Selesai {{ $document->received_at->format('d/m/Y') }}</div>
-                                    @endif
-                                </td>
-                                <td class="small text-break" style="white-space: pre-line; min-width: 180px; max-width: 280px;">{{ $document->catatan ?: '-' }}</td>
-                                <td>
-                                    @if ($canEdit)
-                                        <form action="{{ route('od-report.documents.status', $document) }}" method="POST" class="m-0">
-                                            @csrf
-                                            @method('PATCH')
-                                            <select name="od_document_status_id" class="custom-select custom-select-sm" aria-label="Status {{ $document->title }}"
-                                                data-status-select data-current="{{ $document->od_document_status_id }}" data-title="{{ $document->title }}"
-                                                data-needs-file="{{ $document->needsFileToRelease() && ! $document->status->isDone() ? 1 : 0 }}">
-                                                @foreach ($statuses as $status)
-                                                    <option value="{{ $status->id }}" data-done="{{ $status->isDone() ? 1 : 0 }}" @selected($status->id === $document->od_document_status_id)>{{ $status->name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </form>
-                                    @else
-                                        <span class="badge {{ $document->status->badgeClass() }}">{{ $document->status->name }}</span>
-                                    @endif
-                                </td>
-                                <td class="text-right text-nowrap">
+                                @foreach ($columns as $column)
+                                    @php
+                                        $key = $column['key'];
+                                        // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
+                                        $text = match ($key) {
+                                            'jenis' => $document->jenis,
+                                            'badan_usaha' => $document->badan_usaha === '-' ? null : $document->badan_usaha,
+                                            'tahap' => $document->stage,
+                                            'catatan' => $document->catatan,
+                                            default => null,
+                                        };
+                                        $date = match ($key) {
+                                            'diajukan' => $document->submitted_at?->format('d/m/Y'),
+                                            'selesai' => $document->received_at?->format('d/m/Y'),
+                                            'diperbarui' => $document->updated_at?->format('d/m/Y H:i'),
+                                            default => null,
+                                        };
+                                    @endphp
+                                    @switch($key)
+                                        @case('judul')
+                                            <td data-col="judul" class="dt-col-primary">
+                                                <div class="dt-cell-flex">
+                                                    <span class="dt-primary-text dt-truncate dt-truncate-wide" title="{{ $document->title }}">{{ $document->title }}</span>
+                                                    @if ($document->hasFile())
+                                                        <a href="{{ route('od-report.documents.file', $document) }}" target="_blank" title="{{ $document->file_name }}" aria-label="Buka file {{ $document->file_name }}"><i class="fas fa-paperclip" aria-hidden="true"></i></a>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                            @break
+                                        @case('permintaan')
+                                            <td data-col="permintaan">
+                                                @if ($document->documentRequest)<span class="badge badge-info">{{ $document->documentRequest->code }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
+                                        @case('prioritas')
+                                            <td data-col="prioritas">
+                                                @if ($document->prioritas)<span class="badge {{ App\Models\DocumentRequest::priorityBadgeClass($document->prioritas) }}">{{ $document->prioritas }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
+                                        @case('diajukan')
+                                        @case('selesai')
+                                        @case('diperbarui')
+                                            <td data-col="{{ $key }}" class="dt-num">{!! $date ? e($date) : $emptyCell !!}</td>
+                                            @break
+                                        @case('aktivitas')
+                                            <td data-col="aktivitas" class="dt-num">{{ $document->activities_count }}</td>
+                                            @break
+                                        @case('status')
+                                            <td data-col="status">
+                                                @if ($canEdit)
+                                                    <form action="{{ route('od-report.documents.status', $document) }}" method="POST" class="m-0">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <select name="od_document_status_id" class="custom-select custom-select-sm dt-status-select" aria-label="Status {{ $document->title }}"
+                                                            data-status-select data-current="{{ $document->od_document_status_id }}" data-title="{{ $document->title }}"
+                                                            data-needs-file="{{ $document->needsFileToRelease() && ! $document->status->isDone() ? 1 : 0 }}">
+                                                            @foreach ($statuses as $status)
+                                                                <option value="{{ $status->id }}" data-done="{{ $status->isDone() ? 1 : 0 }}" @selected($status->id === $document->od_document_status_id)>{{ $status->name }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    </form>
+                                                @else
+                                                    <span class="badge {{ $document->status->badgeClass() }}">{{ $document->status->name }}</span>
+                                                @endif
+                                            </td>
+                                            @break
+                                        @default
+                                            <td data-col="{{ $key }}">
+                                                @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                    @endswitch
+                                @endforeach
+                                <td class="text-right text-nowrap col-sticky-end">
                                     @if ($canEdit)
                                         <div class="d-inline-flex align-items-center gap-1">
                                             <a href="{{ route('od-report.documents.edit', $document) }}" class="btn btn-default btn-xs">Edit</a>
@@ -128,16 +155,24 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7">
-                                    <x-empty-state icon="fa-file-signature" title="Belum ada dokumen" text="Tambah dokumen atau ubah filter." />
+                                <td colspan="{{ count($columns) + 1 }}" class="text-wrap table-empty-cell">
+                                    <div class="table-empty-sticky">
+                                        @if ($table->isNarrowed())
+                                            <x-empty-state icon="fa-search" title="Tidak ada dokumen yang cocok" text="Ubah kata pencarian atau lepas filternya.">
+                                                <a href="{{ route('od-report.documents.index') }}" class="btn btn-default btn-sm">Tampilkan semua dokumen</a>
+                                            </x-empty-state>
+                                        @else
+                                            <x-empty-state icon="fa-file-signature" title="Belum ada dokumen" text="Tambah dokumen untuk mulai mencatat approval-nya." />
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <x-list-footer :items="$documents" noun="dokumen" />
-        </div>
+            <x-data-table.footer :items="$documents" noun="dokumen" :table="$table" />
+        </x-data-table>
     </div>
 </section>
 

@@ -2,9 +2,13 @@
 
 namespace App\Support;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cookie;
 
 /**
  * Dasar tabel daftar yang kolomnya diatur pengguna (komponen x-data-table, mis. Permintaan Masuk dan User). Satu kolom
@@ -15,6 +19,9 @@ use Illuminate\Support\Arr;
  * Pencarian (search), filter (satu parameter per filter), dan urutan (sort dan arah) berjalan di server lewat query
  * string, jadi hasilnya sama saat halaman dimuat ulang atau tautannya dibagikan. Kelas turunan menentukan kolom,
  * filter, pilihan filternya, dan cara mengambil datanya (rows()).
+ *
+ * Jumlah baris per halaman (per_page) juga dipilih pengguna dari bagian bawah tabel (x-data-table.footer) dan diingat
+ * per tabel lewat cookie, jadi pilihan itu tetap berlaku saat halaman dibuka lagi tanpa parameternya.
  */
 abstract class DataTable
 {
@@ -22,6 +29,9 @@ abstract class DataTable
     public const KEY = '';
 
     public const PER_PAGE = 25;
+
+    /** Pilihan jumlah baris per halaman. */
+    public const PER_PAGE_OPTIONS = [10, 25, 50, 100];
 
     /** Kolom dan arah urutan bawaan. */
     protected const DEFAULT_SORT = '';
@@ -35,7 +45,11 @@ abstract class DataTable
      */
     protected const COLUMNS = [];
 
-    /** Filter dari tombol Filter: parameter query => [label, column (kolom yang difilternya, untuk ikonnya)]. */
+    /**
+     * Filter dari tombol Filter: parameter query => [label, column (kolom yang difilternya, untuk ikonnya), type].
+     * type bawaan adalah pilihan tunggal (nilainya harus ada di pilihan filter itu). type 'date' adalah rentang tanggal
+     * dengan dua parameter, <parameter>_dari dan <parameter>_sampai (Y-m-d), yang masing-masing boleh kosong.
+     */
     protected const FILTERS = [];
 
     /** Nilai sort versi lama => [kolom, arah], supaya tautan yang sudah tersimpan tetap menghasilkan urutan yang sama. */
@@ -56,6 +70,11 @@ abstract class DataTable
     /** @var array<string, string> filter yang aktif: parameter → nilai yang valid */
     protected array $active = [];
 
+    /** @var array<string, array{dari: ?string, sampai: ?string}> rentang tanggal yang aktif: parameter → batasnya (Y-m-d) */
+    protected array $ranges = [];
+
+    protected int $perPage;
+
     protected string $sort;
 
     protected string $direction;
@@ -70,7 +89,16 @@ abstract class DataTable
     {
         // Hanya nilai yang ada di pilihannya yang dipakai, jadi tautan lama atau yang diubah tangan tidak memunculkan
         // filter yang tidak bisa dilepas dari panel.
-        foreach (array_keys(static::FILTERS) as $param) {
+        foreach (static::FILTERS as $param => $filter) {
+            if (($filter['type'] ?? null) === 'date') {
+                $range = ['dari' => $this->dateParam($param.'_dari'), 'sampai' => $this->dateParam($param.'_sampai')];
+                if ($range['dari'] !== null || $range['sampai'] !== null) {
+                    $this->ranges[$param] = $range;
+                }
+
+                continue;
+            }
+
             $value = $this->param($param);
             if ($value !== null && array_key_exists($value, $options[$param] ?? [])) {
                 $this->active[$param] = $value;
@@ -85,6 +113,7 @@ abstract class DataTable
         $this->sort = static::isSortable((string) $sort) ? $sort : static::DEFAULT_SORT;
         $this->direction = in_array($direction, ['asc', 'desc'], true) ? $direction : static::sortType($this->sort)['default'];
         $this->search = trim((string) $this->param('search'));
+        $this->perPage = $this->resolvePerPage();
     }
 
     /**
@@ -121,17 +150,40 @@ abstract class DataTable
     /**
      * Filter untuk panel Filter: pilihan beserta tautannya, nilai yang aktif, dan tautan untuk melepasnya.
      *
-     * @return list<array{key: string, label: string, icon: string, value: ?string, valueLabel: ?string, clearUrl: string, options: list<array{label: string, url: string, active: bool}>}>
+     * Filter rentang tanggal (type date) tidak punya pilihan; isinya nama dan nilai kedua batasnya (from, to), alamat
+     * form (action), dan parameter lain yang ikut dikirim (keep).
+     *
+     * @return list<array{key: string, label: string, icon: string, type: string, value: ?string, valueLabel: ?string, clearUrl: string, options: list<array{label: string, url: string, active: bool}>}>
      */
     public function filters(): array
     {
         return collect(static::FILTERS)->map(function (array $filter, string $param) {
+            $base = ['key' => $param, 'label' => $filter['label'], 'icon' => static::COLUMNS[$filter['column']]['icon']];
+
+            if (($filter['type'] ?? null) === 'date') {
+                $range = $this->ranges[$param] ?? ['dari' => null, 'sampai' => null];
+                $names = [$param.'_dari', $param.'_sampai'];
+
+                return [
+                    ...$base,
+                    'type' => 'date',
+                    'value' => isset($this->ranges[$param]) ? 'range' : null,
+                    'valueLabel' => self::rangeLabel($range),
+                    'clearUrl' => $this->url(array_fill_keys($names, null)),
+                    'options' => [],
+                    'action' => $this->request->url(),
+                    'from' => ['name' => $names[0], 'value' => $range['dari']],
+                    'to' => ['name' => $names[1], 'value' => $range['sampai']],
+                    // Parameter lain ikut terkirim saat rentangnya diterapkan; halaman kembali ke yang pertama.
+                    'keep' => array_filter(Arr::except($this->request->query(), [...$names, 'page']), fn ($value) => is_string($value) && $value !== ''),
+                ];
+            }
+
             $value = $this->active[$param] ?? null;
 
             return [
-                'key' => $param,
-                'label' => $filter['label'],
-                'icon' => static::COLUMNS[$filter['column']]['icon'],
+                ...$base,
+                'type' => 'options',
                 'value' => $value,
                 'valueLabel' => $value === null ? null : $this->options[$param][$value],
                 'clearUrl' => $this->url([$param => null]),
@@ -171,7 +223,26 @@ abstract class DataTable
     /** Lepas semua filter dan kembali ke urutan bawaan; pencarian dan parameter KEEP tetap. */
     public function resetUrl(): string
     {
-        return $this->url([...array_fill_keys(array_keys(static::FILTERS), null), 'sort' => null, 'arah' => null]);
+        return $this->url([...array_fill_keys(static::filterParams(), null), 'sort' => null, 'arah' => null]);
+    }
+
+    /**
+     * Pilihan jumlah baris per halaman, masing-masing dengan tautannya.
+     *
+     * @return list<array{value: int, url: string, active: bool}>
+     */
+    public function perPageOptions(): array
+    {
+        return array_map(fn (int $option) => [
+            'value' => $option,
+            'url' => $this->url(['per_page' => (string) $option]),
+            'active' => $option === $this->perPage,
+        ], static::PER_PAGE_OPTIONS);
+    }
+
+    public function perPage(): int
+    {
+        return $this->perPage;
     }
 
     /**
@@ -188,7 +259,18 @@ abstract class DataTable
             }
         }
 
-        return [...$keep, ...$this->active, ...($this->isDefaultSort() ? [] : ['sort' => $this->sort, 'arah' => $this->direction])];
+        $ranges = [];
+        foreach ($this->ranges as $param => $range) {
+            foreach ($range as $side => $date) {
+                if ($date !== null) {
+                    $ranges[$param.'_'.$side] = $date;
+                }
+            }
+        }
+        // Jumlah baris hanya ikut bila sedang ada di tautan; selebihnya diingat lewat cookie.
+        $perPage = $this->param('per_page') === (string) $this->perPage ? ['per_page' => (string) $this->perPage] : [];
+
+        return [...$keep, ...$this->active, ...$ranges, ...($this->isDefaultSort() ? [] : ['sort' => $this->sort, 'arah' => $this->direction]), ...$perPage];
     }
 
     public function direction(): string
@@ -199,7 +281,112 @@ abstract class DataTable
     /** Pencarian atau filter sedang membatasi daftar (untuk pesan "tidak ada yang cocok"). */
     public function isNarrowed(): bool
     {
-        return $this->search !== '' || $this->active !== [];
+        return $this->search !== '' || $this->active !== [] || $this->ranges !== [];
+    }
+
+    /**
+     * Bagi hasil query per halaman sesuai jumlah baris yang dipilih pengguna.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return LengthAwarePaginator<int, TModel>
+     */
+    protected function paginate(Builder $query): LengthAwarePaginator
+    {
+        return $query->paginate($this->perPage)->withQueryString();
+    }
+
+    /**
+     * Urutkan query menurut kolom atau subquery, dengan data kosong selalu di bawah apa pun arahnya. Kolom teks juga
+     * menganggap teks kosong sebagai kosong.
+     *
+     * @param  Builder<*>  $query
+     */
+    protected function orderBlanksLast(Builder $query, QueryBuilder|string $expression, ?string $direction = null, ?bool $text = null): void
+    {
+        [$sql, $bindings] = $expression instanceof QueryBuilder
+            ? ['('.$expression->toSql().')', $expression->getBindings()]
+            : [$query->getQuery()->getGrammar()->wrap($expression), []];
+        $text ??= static::sortTypeOf($this->sort) === 'text';
+        $direction = ($direction ?? $this->direction) === 'desc' ? 'desc' : 'asc';
+
+        $query->orderByRaw(
+            $text ? "case when {$sql} is null or {$sql} = '' then 1 else 0 end" : "case when {$sql} is null then 1 else 0 end",
+            $text ? [...$bindings, ...$bindings] : $bindings,
+        )->orderByRaw("{$sql} {$direction}", $bindings);
+    }
+
+    /**
+     * Batasi query ke rentang tanggal filter `$param` (type date) pada kolom tanggal atau waktu `$column`.
+     *
+     * @param  Builder<*>  $query
+     */
+    protected function whereInRange(Builder $query, string $param, string $column): void
+    {
+        $range = $this->ranges[$param] ?? null;
+        if ($range === null) {
+            return;
+        }
+
+        $query->when($range['dari'], fn (Builder $q, string $date) => $q->whereDate($column, '>=', $date))
+            ->when($range['sampai'], fn (Builder $q, string $date) => $q->whereDate($column, '<=', $date));
+    }
+
+    /** Semua parameter query milik filter, termasuk kedua batas filter rentang tanggal. */
+    protected static function filterParams(): array
+    {
+        $params = [];
+        foreach (static::FILTERS as $param => $filter) {
+            array_push($params, ...(($filter['type'] ?? null) === 'date' ? [$param.'_dari', $param.'_sampai'] : [$param]));
+        }
+
+        return $params;
+    }
+
+    /**
+     * Jumlah baris per halaman: dari tautan bila ada (lalu diingat), kalau tidak dari pilihan yang diingat, kalau
+     * tidak bawaan tabelnya. Nilai di luar pilihan diabaikan.
+     */
+    private function resolvePerPage(): int
+    {
+        $cookie = 'dt_per_page_'.static::KEY;
+        $chosen = self::perPageChoice($this->param('per_page'));
+        if ($chosen !== null) {
+            Cookie::queue(Cookie::forever($cookie, (string) $chosen));
+
+            return $chosen;
+        }
+
+        $remembered = $this->request->cookie($cookie);
+
+        return self::perPageChoice(is_string($remembered) ? $remembered : null) ?? static::PER_PAGE;
+    }
+
+    private static function perPageChoice(?string $value): ?int
+    {
+        return $value !== null && ctype_digit($value) && in_array((int) $value, static::PER_PAGE_OPTIONS, true) ? (int) $value : null;
+    }
+
+    /** Parameter tanggal Y-m-d yang valid; selain itu dianggap tidak diisi. */
+    private function dateParam(string $name): ?string
+    {
+        $value = $this->param($name);
+
+        return $value !== null && Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? $value : null;
+    }
+
+    /** @param  array{dari: ?string, sampai: ?string}  $range */
+    private static function rangeLabel(array $range): ?string
+    {
+        $format = fn (string $date) => Carbon::createFromFormat('Y-m-d', $date)->format('d/m/Y');
+
+        return match (true) {
+            $range['dari'] !== null && $range['sampai'] !== null => $format($range['dari']).' – '.$format($range['sampai']),
+            $range['dari'] !== null => 'Sejak '.$format($range['dari']),
+            $range['sampai'] !== null => 'Sampai '.$format($range['sampai']),
+            default => null,
+        };
     }
 
     protected function isDefaultSort(): bool

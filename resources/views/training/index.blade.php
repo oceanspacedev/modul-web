@@ -1,5 +1,11 @@
 @extends('layout.main_template')
 
+{{-- Jadwal Pelatihan: satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\TrainingTable). --}}
+@php
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
+@endphp
+
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
@@ -18,125 +24,139 @@
     <div class="container-fluid">
         <x-flash />
 
-        <div class="card">
-            <div class="card-header filter-toolbar">
+        <x-data-table :name="App\Support\TrainingTable::KEY" :columns="$columns" class="card">
+            <div class="card-header filter-toolbar data-table-toolbar">
                 <div class="btn-group btn-group-sm filter-tabs flex-wrap">
-                    <a href="/training" class="btn {{ !request('status') ? 'btn-secondary active' : 'btn-default' }}">Semua ({{ $stats['total'] }})</a>
-                    <a href="/training?status=scheduled" class="btn {{ request('status') === 'scheduled' ? 'btn-secondary active' : 'btn-default' }}">Dijadwalkan ({{ $stats['scheduled'] }})</a>
-                    <a href="/training?status=ongoing" class="btn {{ request('status') === 'ongoing' ? 'btn-secondary active' : 'btn-default' }}">Berlangsung ({{ $stats['ongoing'] }})</a>
-                    <a href="/training?status=completed" class="btn {{ request('status') === 'completed' ? 'btn-secondary active' : 'btn-default' }}">Selesai ({{ $stats['completed'] }})</a>
+                    <a href="{{ $table->statusUrl(null) }}" class="btn {{ $table->activeStatus() === null ? 'btn-secondary active' : 'btn-default' }}">Semua ({{ $stats['total'] }})</a>
+                    @foreach ([App\Enums\TrainingStatus::Scheduled, App\Enums\TrainingStatus::Ongoing, App\Enums\TrainingStatus::Completed] as $status)
+                        <a href="{{ $table->statusUrl($status->value) }}" class="btn {{ $table->activeStatus() === $status->value ? 'btn-secondary active' : 'btn-default' }}">{{ $status->label() }} ({{ $stats[$status->value] }})</a>
+                    @endforeach
                 </div>
-                <form action="/training" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
-                    @if(request('status'))
-                        <input type="hidden" name="status" value="{{ request('status') }}">
-                    @endif
+                <form action="{{ route('training.index') }}" method="GET" class="data-table-search m-0" role="search">
+                    @foreach ($table->searchParams() as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
                     <x-search-field placeholder="Cari pelatihan atau pemateri..."
-                        :clear-url="url('/training').(request('status') ? '?status='.request('status') : '')" />
+                        :clear-url="route('training.index', request()->except(['search', 'page']))" />
                 </form>
+                <div class="data-table-actions">
+                    <x-data-table.filter-menu :filters="$table->filters()" />
+                    <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                    <x-data-table.column-menu :columns="$columns" />
+                </div>
             </div>
+            <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
 
-            <div class="card-body table-responsive p-0">
-                <table class="table table-hover mb-0">
+            <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $trainings->isEmpty()])>
+                <table class="table table-hover mb-0 data-table-grid">
                     <thead>
                         <tr>
-                            <th style="width: 60px;" class="text-center">No</th>
-                            <th>Topik Pelatihan</th>
-                            <th>Pemateri</th>
-                            <th>Jadwal</th>
-                            <th>Tautan Sesi</th>
-                            <th class="text-center">Peserta</th>
-                            <th class="text-center">Status</th>
-                            <th style="width: 140px;" class="text-right">Aksi</th>
+                            @foreach ($columns as $column)
+                                <x-data-table.th :column="$column" />
+                            @endforeach
+                            <th class="text-right col-sticky-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($trainings as $index => $t)
-                        <tr>
-                            <td class="text-center text-muted">
-                                {{ $trainings->firstItem() + $index }}
-                            </td>
-                            <td>
-                                <a href="/training/{{ $t->id }}" class="font-weight-bold text-dark d-block">
-                                    {{ $t->title }}
-                                </a>
-                                @if($t->description)
-                                    <span class="text-muted small d-block text-truncate" style="max-width: 320px;">
-                                        {{ $t->description }}
-                                    </span>
-                                @endif
-                            </td>
-                            <td>
-                                <span class="d-block">{{ $t->trainer->nama_lengkap ?? '-' }}</span>
-                                <span class="text-muted small">{{ $t->trainer->divisi->name ?? 'Divisi Umum' }}</span>
-                            </td>
-                            <td>
-                                <span class="d-block">{{ \Carbon\Carbon::parse($t->training_date)->format('d M Y') }}</span>
-                                <span class="text-muted small">{{ substr($t->start_time, 0, 5) }} - {{ substr($t->end_time, 0, 5) }} WIB</span>
-                            </td>
-                            <td>
-                                @if($t->meeting_link)
-                                    <a href="{{ $t->meeting_link }}" target="_blank" rel="noopener" class="btn btn-default btn-xs">
-                                        <i class="fas fa-video" aria-hidden="true"></i> Buka {{ $t->meetingPlatformLabel() }}
-                                    </a>
-                                @else
-                                    <span class="text-muted small">-</span>
-                                @endif
-                            </td>
-                            <td class="text-center">
-                                <span class="badge badge-secondary">
-                                    {{ $t->participants_count }} orang
-                                </span>
-                            </td>
-                            <td class="text-center">
-                                <x-training-status-badge :status="$t->status" />
-                            </td>
-                            <td class="text-right">
-                                <div class="d-inline-flex align-items-center gap-1">
-                                    <a href="/training/{{ $t->id }}" class="btn btn-default btn-xs">
-                                        Detail
-                                    </a>
-                                    <div class="dropdown">
-                                        <button class="btn btn-default btn-xs dropdown-toggle" type="button" data-toggle="dropdown" data-boundary="window" aria-haspopup="true" aria-expanded="false">
-                                            Aksi
-                                        </button>
-                                        <div class="dropdown-menu dropdown-menu-right">
-                                            <a class="dropdown-item" href="/training/{{ $t->id }}/questions">
-                                                Kelola Soal Kuis
-                                            </a>
-                                            <a class="dropdown-item btn-upload-video-shortcut" href="javascript:void(0)" data-toggle="modal" data-target="#uploadTrainingVideoModal" data-id="{{ $t->id }}" data-title="{{ $t->title }}" data-date="{{ \Carbon\Carbon::parse($t->training_date)->format('d F Y') }}">
-                                                Upload Video Materi
-                                            </a>
-                                            <a class="dropdown-item" href="/training/{{ $t->id }}/edit">
-                                                Edit Pelatihan
-                                            </a>
-                                            <div class="dropdown-divider"></div>
-                                            <form action="{{ route('training.destroy', $t) }}" method="POST" class="m-0" data-confirm="Hapus jadwal pelatihan ini?">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="dropdown-item text-danger">Hapus Pelatihan</button>
-                                            </form>
+                        @forelse ($trainings as $t)
+                            <tr>
+                                @foreach ($columns as $column)
+                                    @php
+                                        $key = $column['key'];
+                                        // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
+                                        $text = match ($key) {
+                                            'deskripsi' => $t->description,
+                                            'pemateri' => $t->trainer?->nama_lengkap,
+                                            'divisi_pemateri' => $t->trainer?->divisi?->name,
+                                            'platform' => $t->isOnline() ? ($t->meetingProvider()?->label() ?? 'Online') : 'Tatap muka',
+                                            default => null,
+                                        };
+                                    @endphp
+                                    @switch($key)
+                                        @case('topik')
+                                            <td data-col="topik" class="dt-col-primary">
+                                                <a href="{{ route('training.show', $t) }}" class="dt-primary-link dt-truncate dt-truncate-wide" title="{{ $t->title }}">{{ $t->title }}</a>
+                                            </td>
+                                            @break
+                                        @case('tanggal')
+                                            <td data-col="tanggal" class="dt-num">{{ $t->training_date->format('d/m/Y') }}</td>
+                                            @break
+                                        @case('waktu')
+                                            <td data-col="waktu" class="dt-num">{{ substr($t->start_time, 0, 5) }} – {{ substr($t->end_time, 0, 5) }} WIB</td>
+                                            @break
+                                        @case('tautan')
+                                            <td data-col="tautan">
+                                                @if ($t->meeting_link)
+                                                    <a href="{{ $t->meeting_link }}" target="_blank" rel="noopener" class="btn btn-default btn-xs">
+                                                        <i class="fas fa-video" aria-hidden="true"></i> Buka {{ $t->meetingPlatformLabel() }}
+                                                    </a>
+                                                @else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
+                                        @case('peserta')
+                                            <td data-col="peserta" class="dt-num">{{ $t->participants_count }}</td>
+                                            @break
+                                        @case('status')
+                                            <td data-col="status"><x-training-status-badge :status="$t->status" /></td>
+                                            @break
+                                        @case('dibuat')
+                                            <td data-col="dibuat" class="dt-num">{!! $t->created_at ? e($t->created_at->format('d/m/Y H:i')) : $emptyCell !!}</td>
+                                            @break
+                                        @default
+                                            <td data-col="{{ $key }}">
+                                                @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                    @endswitch
+                                @endforeach
+                                <td class="text-right text-nowrap col-sticky-end">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <a href="{{ route('training.show', $t) }}" class="btn btn-default btn-xs">Detail</a>
+                                        <div class="dropdown">
+                                            <button class="btn btn-default btn-xs dropdown-toggle" type="button" data-toggle="dropdown" data-boundary="window" aria-haspopup="true" aria-expanded="false">
+                                                Aksi
+                                            </button>
+                                            <div class="dropdown-menu dropdown-menu-right">
+                                                <a class="dropdown-item" href="/training/{{ $t->id }}/questions">Kelola Soal Kuis</a>
+                                                <a class="dropdown-item btn-upload-video-shortcut" href="javascript:void(0)" data-toggle="modal" data-target="#uploadTrainingVideoModal" data-id="{{ $t->id }}" data-title="{{ $t->title }}" data-date="{{ $t->training_date->format('d F Y') }}">
+                                                    Upload Video Materi
+                                                </a>
+                                                <a class="dropdown-item" href="/training/{{ $t->id }}/edit">Edit Pelatihan</a>
+                                                <div class="dropdown-divider"></div>
+                                                <form action="{{ route('training.destroy', $t) }}" method="POST" class="m-0" data-confirm="Hapus jadwal pelatihan ini?">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="dropdown-item text-danger">Hapus Pelatihan</button>
+                                                </form>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            </td>
-                        </tr>
+                                </td>
+                            </tr>
                         @empty
-                        <tr>
-                            <td colspan="8">
-                                <x-empty-state icon="fa-chalkboard-teacher" title="Belum ada jadwal pelatihan" text="Buat sesi pelatihan pertama untuk mulai mengundang peserta.">
-                                    <a href="/training/create" class="btn btn-primary">
-                                        <i class="fas fa-plus"></i> Tambah Pelatihan
-                                    </a>
-                                </x-empty-state>
-                            </td>
-                        </tr>
+                            <tr>
+                                <td colspan="{{ count($columns) + 1 }}" class="text-wrap table-empty-cell">
+                                    <div class="table-empty-sticky">
+                                        @if ($table->isNarrowed())
+                                            <x-empty-state icon="fa-search" title="Tidak ada pelatihan yang cocok" text="Ubah kata pencarian atau lepas filternya.">
+                                                <a href="{{ route('training.index') }}" class="btn btn-default btn-sm">Tampilkan semua pelatihan</a>
+                                            </x-empty-state>
+                                        @else
+                                            <x-empty-state icon="fa-chalkboard-teacher" title="Belum ada jadwal pelatihan" text="Buat sesi pelatihan pertama untuk mulai mengundang peserta.">
+                                                <a href="/training/create" class="btn btn-primary">
+                                                    <i class="fas fa-plus"></i> Tambah Pelatihan
+                                                </a>
+                                            </x-empty-state>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
 
-            <x-list-footer :items="$trainings" noun="pelatihan" />
-        </div>
+            <x-data-table.footer :items="$trainings" noun="pelatihan" :table="$table" />
+        </x-data-table>
     </div>
 </section>
 

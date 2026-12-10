@@ -219,7 +219,7 @@
                     </div>
                 @endunless
 
-                <x-list-footer :items="$users" noun="user" />
+                <x-data-table.footer :items="$users" noun="user" :table="$table" />
             </x-data-table>
         </div>
     </section>

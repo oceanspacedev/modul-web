@@ -95,7 +95,7 @@ final class OdRequestTable extends DataTable
         $rows = $this->sorted($this->filtered());
         $page = LengthAwarePaginator::resolveCurrentPage();
 
-        return new LengthAwarePaginator($rows->forPage($page, self::PER_PAGE)->values(), $rows->count(), self::PER_PAGE, $page, [
+        return new LengthAwarePaginator($rows->forPage($page, $this->perPage)->values(), $rows->count(), $this->perPage, $page, [
             'path' => $this->request->url(),
             'query' => $this->request->query(),
         ]);

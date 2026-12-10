@@ -3,7 +3,8 @@
 {{--
     Tombol Filter x-data-table: pilih kolom, lalu nilainya. Setiap nilai adalah tautan biasa (filter dijalankan server);
     public/data-table.js berpindah antar halaman panel dan menyaring daftar saat mengetik di kotak cari.
-    `filters`: list ['key', 'label', 'icon', 'value', 'valueLabel', 'clearUrl', 'options' => [['label', 'url', 'active']]].
+    `filters`: list ['key', 'label', 'icon', 'type', 'value', 'valueLabel', 'clearUrl', 'options' => [['label', 'url', 'active']]].
+    Filter type date (rentang tanggal) berupa form kecil dengan dua tanggal; lihat App\Support\DataTable::filters().
 --}}
 @php
     $activeCount = collect($filters)->whereNotNull('value')->count();
@@ -45,29 +46,48 @@
                     <button type="button" class="dt-panel-back" data-dt-page="fields" aria-label="Kembali ke daftar filter"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
                     <span class="dt-panel-title">{{ $filter['label'] }}</span>
                 </div>
-                @if (count($filter['options']) > 6)
-                    <div class="dt-panel-search">
-                        <i class="fas fa-search" aria-hidden="true"></i>
-                        <input type="search" placeholder="Cari {{ Str::lower($filter['label']) }}" aria-label="Cari {{ Str::lower($filter['label']) }}" autocomplete="off" data-dt-search>
-                    </div>
-                @endif
-                <div class="dt-panel-body">
-                    <a href="{{ $filter['clearUrl'] }}" @class(['dt-field', 'is-active' => $filter['value'] === null])>
-                        <span class="dt-field-label">Semua</span>
-                        <i class="fas fa-check dt-check" aria-hidden="true"></i>
-                    </a>
-                    @foreach ($filter['options'] as $option)
-                        <a href="{{ $option['url'] }}" @class(['dt-field', 'is-active' => $option['active']]) data-label="{{ $option['label'] }}" data-dt-item>
-                            <span class="dt-field-label" title="{{ $option['label'] }}">{{ $option['label'] }}</span>
+                @if ($filter['type'] === 'date')
+                    <form action="{{ $filter['action'] }}" method="GET" class="dt-panel-form">
+                        @foreach ($filter['keep'] as $name => $value)
+                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                        @endforeach
+                        @foreach (['from' => 'Dari tanggal', 'to' => 'Sampai tanggal'] as $side => $label)
+                            <label class="dt-panel-label" for="dt-{{ $filter[$side]['name'] }}">{{ $label }}</label>
+                            <input type="date" class="form-control form-control-sm" id="dt-{{ $filter[$side]['name'] }}"
+                                name="{{ $filter[$side]['name'] }}" value="{{ $filter[$side]['value'] }}">
+                        @endforeach
+                        <div class="dt-panel-form-actions">
+                            @if ($filter['value'] !== null)
+                                <a href="{{ $filter['clearUrl'] }}" class="btn btn-default btn-sm">Lepas</a>
+                            @endif
+                            <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
+                        </div>
+                    </form>
+                @else
+                    @if (count($filter['options']) > 6)
+                        <div class="dt-panel-search">
+                            <i class="fas fa-search" aria-hidden="true"></i>
+                            <input type="search" placeholder="Cari {{ Str::lower($filter['label']) }}" aria-label="Cari {{ Str::lower($filter['label']) }}" autocomplete="off" data-dt-search>
+                        </div>
+                    @endif
+                    <div class="dt-panel-body">
+                        <a href="{{ $filter['clearUrl'] }}" @class(['dt-field', 'is-active' => $filter['value'] === null])>
+                            <span class="dt-field-label">Semua</span>
                             <i class="fas fa-check dt-check" aria-hidden="true"></i>
                         </a>
-                    @endforeach
-                    @if ($filter['options'] === [])
-                        <p class="dt-panel-empty">Belum ada data untuk difilter</p>
-                    @else
-                        <p class="dt-panel-empty" data-dt-empty hidden>Tidak ada pilihan yang cocok</p>
-                    @endif
-                </div>
+                        @foreach ($filter['options'] as $option)
+                            <a href="{{ $option['url'] }}" @class(['dt-field', 'is-active' => $option['active']]) data-label="{{ $option['label'] }}" data-dt-item>
+                                <span class="dt-field-label" title="{{ $option['label'] }}">{{ $option['label'] }}</span>
+                                <i class="fas fa-check dt-check" aria-hidden="true"></i>
+                            </a>
+                        @endforeach
+                        @if ($filter['options'] === [])
+                            <p class="dt-panel-empty">Belum ada data untuk difilter</p>
+                        @else
+                            <p class="dt-panel-empty" data-dt-empty hidden>Tidak ada pilihan yang cocok</p>
+                        @endif
+                    </div>
+                @endif
             </div>
         @endforeach
     </div>
