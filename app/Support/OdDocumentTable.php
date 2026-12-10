@@ -34,8 +34,6 @@ final class OdDocumentTable extends DataTable
         'status' => ['label' => 'Status', 'icon' => 'fas fa-dot-circle', 'visible' => true, 'sort' => 'stage'],
         'jenis' => ['label' => 'Jenis', 'icon' => 'fas fa-folder', 'visible' => true],
         'badan_usaha' => ['label' => 'Badan usaha', 'icon' => 'fas fa-briefcase', 'visible' => true],
-        'permintaan' => ['label' => 'Permintaan', 'icon' => 'fas fa-hashtag', 'visible' => true],
-        'tahap' => ['label' => 'Tahap', 'icon' => 'fas fa-stream'],
         'prioritas' => ['label' => 'Prioritas', 'icon' => 'fas fa-flag', 'sort' => 'rank'],
         'diajukan' => ['label' => 'Diajukan', 'icon' => 'fas fa-calendar-alt', 'visible' => true, 'sort' => 'date'],
         'selesai' => ['label' => 'Selesai', 'icon' => 'fas fa-calendar-check', 'sort' => 'date'],
@@ -56,7 +54,6 @@ final class OdDocumentTable extends DataTable
         'jenis' => ['label' => 'Jenis', 'column' => 'jenis'],
         'badan_usaha' => ['label' => 'Badan usaha', 'column' => 'badan_usaha'],
         'prioritas' => ['label' => 'Prioritas', 'column' => 'prioritas'],
-        'asal' => ['label' => 'Asal', 'column' => 'permintaan'],
         'diajukan' => ['label' => 'Diajukan', 'column' => 'diajukan', 'type' => 'date'],
     ];
 
@@ -72,7 +69,6 @@ final class OdDocumentTable extends DataTable
             'jenis' => $categories->mapWithKeys(fn (DocumentCategory $category) => [$category->code => $category->code])->all(),
             'badan_usaha' => self::choices($documents->clone()->toBase()->reorder()->distinct()->orderBy('badan_usaha')->pluck('badan_usaha')),
             'prioritas' => array_combine(OdDocument::PRIORITAS, OdDocument::PRIORITAS),
-            'asal' => ['permintaan' => 'Dari permintaan', 'langsung' => 'Ditambahkan langsung'],
         ]);
     }
 
@@ -118,10 +114,7 @@ final class OdDocumentTable extends DataTable
             ->when($withStatus ? ($active['status'] ?? null) : null, fn (Builder $query, string $id) => $query->where('od_documents.od_document_status_id', (int) $id))
             ->when($active['jenis'] ?? null, fn (Builder $query, string $jenis) => $query->where('od_documents.jenis', $jenis))
             ->when($active['badan_usaha'] ?? null, fn (Builder $query, string $company) => $query->where('od_documents.badan_usaha', $company))
-            ->when($active['prioritas'] ?? null, fn (Builder $query, string $priority) => $query->where('od_documents.prioritas', $priority))
-            ->when($active['asal'] ?? null, fn (Builder $query, string $origin) => $origin === 'permintaan'
-                ? $query->whereNotNull('od_documents.document_request_id')
-                : $query->whereNull('od_documents.document_request_id'));
+            ->when($active['prioritas'] ?? null, fn (Builder $query, string $priority) => $query->where('od_documents.prioritas', $priority));
 
         $this->whereInRange($query, 'diajukan', 'od_documents.submitted_at');
 
@@ -144,8 +137,6 @@ final class OdDocumentTable extends DataTable
             default => $this->orderBlanksLast($query, match ($this->sort) {
                 'jenis' => 'od_documents.jenis',
                 'badan_usaha' => 'od_documents.badan_usaha',
-                'permintaan' => DB::table('document_requests')->select('document_requests.code')->whereColumn('document_requests.id', 'od_documents.document_request_id'),
-                'tahap' => 'od_documents.stage',
                 'selesai' => 'od_documents.received_at',
                 'catatan' => 'od_documents.catatan',
                 // Urutan status mengikuti alurnya, jadi yang belum selesai lebih dulu.

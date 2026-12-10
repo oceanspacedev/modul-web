@@ -11,8 +11,9 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 /**
- * Kabar ke pengelola Permintaan Dokumen bahwa ada pengajuan baru. Dikirim ke nomor WhatsApp pengelola yang diatur di
- * halaman Kategori Dokumen; bila belum ada, ke nomor admin OD di config od-report.admin_whatsapp.
+ * Kabar ke pengelola Permintaan Dokumen bahwa ada pengajuan baru. Dikirim ke nomor WhatsApp pengelola (halaman Kategori
+ * Dokumen) yang memegang kategori pengajuan itu atau yang tidak dibatasi kategori; bila tidak ada, ke nomor admin OD di
+ * config od-report.admin_whatsapp.
  */
 class DocumentRequestSubmitted extends Notification implements ShouldQueue
 {
@@ -22,7 +23,7 @@ class DocumentRequestSubmitted extends Notification implements ShouldQueue
 
     public static function sendToManagers(DocumentRequest $request): void
     {
-        $numbers = DocumentRequestRecipient::pluck('whatsapp');
+        $numbers = DocumentRequestRecipient::forCategory($request->document_category_id)->pluck('whatsapp');
         if ($numbers->isEmpty() && filled(config('od-report.admin_whatsapp'))) {
             $numbers = collect([config('od-report.admin_whatsapp')]);
         }

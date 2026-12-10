@@ -547,9 +547,9 @@ class HelpdeskIntegrationTest extends TestCase
         $this->assertSame(['LEADER OD', 'Mohon kirim contoh form.'], [$comment['author'], $comment['body']]);
         $this->assertNotSame($body['event_id'], json_decode($hooks[1]->body(), true)['event_id']);
 
-        // Perubahan status dari Approval Dokumen juga terkirim.
-        $this->actingAs($leader)->patch(route('od-report.documents.status', $first), [
-            'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_CANCEL)->id,
+        // Penolakan dari Permintaan Masuk juga terkirim.
+        $this->actingAs($leader)->post(route('od-report.requests.reject', $request), [
+            'alasan' => 'Sudah ada IK yang berlaku.', 'dokumen' => [$first->id],
         ])->assertSessionHasNoErrors();
         $this->assertCount(3, $this->webhooks());
         $this->assertSame('cancelled', json_decode($this->webhooks()[2]->body(), true)['data']['items'][0]['status']['code']);
@@ -583,28 +583,21 @@ class HelpdeskIntegrationTest extends TestCase
         $this->assertSame([], $this->webhooks());
     }
 
-    public function test_title_edits_and_deletion_are_sent_to_helpdesk(): void
+    public function test_deletion_is_sent_to_helpdesk(): void
     {
         $this->submit($this->ticket(overrides: ['helpdesk_ticket_number' => 'HD-2026-0001']))->assertCreated();
         $request = DocumentRequest::sole();
-        $leader = $this->leader();
-        $first = $request->processes()->with('status')->first();
+        $first = $request->processes()->first();
 
-        $this->actingAs($leader)->put(route('od-report.documents.update', $first), [
-            'title' => 'IK Penerimaan Barang Gudang', 'jenis' => 'IK', 'badan_usaha' => 'TEST AREA',
-            'od_document_status_id' => $first->od_document_status_id, 'stage' => $first->stage,
-        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->leader())->delete(route('od-report.requests.destroy', $request))->assertSessionHasNoErrors();
         $this->assertCount(1, $this->webhooks());
-        $this->assertSame('IK Penerimaan Barang Gudang', json_decode($this->webhooks()[0]->body(), true)['data']['items'][0]['title']);
-
-        $this->actingAs($leader)->delete(route('od-report.requests.destroy', $request))->assertSessionHasNoErrors();
-        $last = json_decode($this->webhooks()[1]->body(), true)['data'];
+        $last = json_decode($this->webhooks()[0]->body(), true)['data'];
         $this->assertSame(['code' => 'cancelled', 'label' => 'Dihapus'], $last['status']);
         // "Muat ulang" tetap bisa memulihkan pembatalan bila webhook terakhir gagal terkirim.
         $this->api()->get("/api/helpdesk/v1/tickets/{$request->code}")->assertOk()
             ->assertJsonPath('data.ref', $request->code)
             ->assertJsonPath('data.status', ['code' => 'cancelled', 'label' => 'Dihapus'])
-            ->assertJsonPath('data.items.0.title', 'IK Penerimaan Barang Gudang');
+            ->assertJsonPath('data.items.0.title', $first->title);
     }
 
     public function test_replaying_the_key_of_a_deleted_request_returns_the_cancelled_ticket(): void
@@ -643,14 +636,15 @@ class HelpdeskIntegrationTest extends TestCase
         $this->assertSame(1, $this->requesterMessages());
     }
 
-    public function test_document_edits_with_a_stage_change_send_one_webhook(): void
+    public function test_request_edits_with_a_stage_change_send_one_webhook(): void
     {
         $this->submit($this->ticket(overrides: ['helpdesk_ticket_number' => 'HD-2026-0001']))->assertCreated();
-        $first = DocumentRequest::sole()->processes()->first();
+        $request = DocumentRequest::sole();
+        $first = $request->processes()->first();
 
-        $this->actingAs($this->leader())->put(route('od-report.documents.update', $first), [
-            'title' => $first->title, 'jenis' => 'IK', 'badan_usaha' => 'TEST AREA',
-            'od_document_status_id' => $first->od_document_status_id, 'stage' => OdDocument::STAGE_PROGRESS,
+        $this->actingAs($this->leader())->put(route('od-report.requests.update', $request), [
+            'updated_at' => $request->fresh()->updated_at->toIso8601String(),
+            'proses' => [$first->id => ['stage' => OdDocument::STAGE_PROGRESS, 'prioritas' => 'Low']],
         ])->assertSessionHasNoErrors();
 
         $this->assertCount(1, $this->webhooks());
@@ -660,19 +654,19 @@ class HelpdeskIntegrationTest extends TestCase
     public function test_release_file_replacement_without_stage_change_sends_one_webhook(): void
     {
         $this->submit($this->ticket(overrides: ['helpdesk_ticket_number' => 'HD-2026-0001']))->assertCreated();
-        $first = DocumentRequest::sole()->processes()->first();
+        $request = DocumentRequest::sole();
+        $first = $request->processes()->first();
         $leader = $this->leader();
-        $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
+        $release = fn (string $file) => $this->actingAs($leader)->put(route('od-report.requests.update', $request), [
+            'updated_at' => $request->fresh()->updated_at->toIso8601String(),
+            'proses' => [$first->id => ['stage' => OdDocument::STAGE_DONE, 'file' => UploadedFile::fake()->create($file, 200, 'application/pdf')]],
+        ]);
 
-        $this->actingAs($leader)->patch(route('od-report.documents.status', $first), [
-            'od_document_status_id' => $done->id, 'file' => UploadedFile::fake()->create('IK-Final.pdf', 200, 'application/pdf'),
-        ])->assertSessionHasNoErrors();
+        $release('IK-Final.pdf')->assertSessionHasNoErrors();
         $this->assertCount(1, $this->webhooks());
 
-        // Status sama, hanya file rilis diganti: satu webhook dengan link file terbaru.
-        $this->actingAs($leader)->patch(route('od-report.documents.status', $first), [
-            'od_document_status_id' => $done->id, 'file' => UploadedFile::fake()->create('IK-Revisi.pdf', 200, 'application/pdf'),
-        ])->assertSessionHasNoErrors();
+        // Tahap sama, hanya file rilis diganti: satu webhook dengan link file terbaru.
+        $release('IK-Revisi.pdf')->assertSessionHasNoErrors();
 
         $hooks = $this->webhooks();
         $this->assertCount(2, $hooks);

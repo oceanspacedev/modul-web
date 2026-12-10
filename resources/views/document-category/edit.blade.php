@@ -96,14 +96,20 @@
 
                             <div class="form-row">
                                 <div class="form-group col-8">
-                                    <label for="pic_user_id">PIC bawaan</label>
-                                    <select class="custom-select @error('pic_user_id') is-invalid @enderror" id="pic_user_id" name="pic_user_id">
-                                        <option value="">-</option>
-                                        @foreach ($team as $member)
-                                            <option value="{{ $member->id }}" @selected((int) old('pic_user_id', $category->pic_user_id) === $member->id)>{{ $member->nama_lengkap }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('pic_user_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    @php($picIds = array_map('intval', (array) old('pic_user_ids', $category->pics->modelKeys())))
+                                    <label class="d-block">PIC bawaan</label>
+                                    @forelse ($team as $member)
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input" id="pic-{{ $member->id }}" name="pic_user_ids[]" value="{{ $member->id }}" @checked(in_array($member->id, $picIds, true))>
+                                            <label class="custom-control-label font-weight-normal" for="pic-{{ $member->id }}">{{ $member->nama_lengkap }}</label>
+                                        </div>
+                                    @empty
+                                        <div class="small text-muted">Belum ada anggota tim OD.</div>
+                                    @endforelse
+                                    @if ($errors->has('pic_user_ids') || $errors->has('pic_user_ids.*'))
+                                        <div class="invalid-feedback d-block">{{ $errors->first('pic_user_ids') ?: $errors->first('pic_user_ids.*') }}</div>
+                                    @endif
+                                    <small class="form-text text-muted">Pengajuan baru otomatis di-plot ke PIC ini. Bila dipilih lebih dari satu, bergiliran ke yang dokumen berjalannya paling sedikit.</small>
                                 </div>
                                 <div class="form-group col-4">
                                     <label for="sort">Urutan</label>

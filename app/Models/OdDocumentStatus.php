@@ -43,6 +43,16 @@ class OdDocumentStatus extends Model
         return static::where('type', $type)->ordered()->first();
     }
 
+    /** Status batal untuk dokumen yang ditolak; dibuat bila Leader belum punya status bertipe batal. */
+    public static function forCancel(): self
+    {
+        return static::firstOfType(self::TYPE_CANCEL) ?? static::create([
+            'name' => static::where('name', 'Batal')->exists() ? 'Batal (ditolak)' : 'Batal',
+            'type' => self::TYPE_CANCEL,
+            'sort' => (int) static::max('sort') + 1,
+        ]);
+    }
+
     public function isOpen(): bool
     {
         return $this->type === self::TYPE_OPEN;

@@ -10,7 +10,7 @@
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
-        <x-page-header title="Approval Dokumen" :subtitle="$isLeader ? 'Dokumen yang ditangani tim OD' : 'Dokumen yang Anda tangani'" eyebrow="Dokumen">
+        <x-page-header title="Approval Dokumen" :subtitle="$isLeader ? 'Dokumen yang dicatat manual oleh tim OD (pengajuan karyawan ada di Permintaan Masuk)' : 'Dokumen yang Anda catat manual (pengajuan karyawan ada di Permintaan Masuk)'" eyebrow="Dokumen">
             <x-slot:actions>
                 <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addDocumentModal">
                     <i class="fas fa-plus"></i> Tambah Dokumen
@@ -23,7 +23,7 @@
 <section class="content">
     <div class="container-fluid">
         <x-flash />
-        @foreach ($errors->getBag('release')->all() as $message)
+        @foreach ($errors->getBag('status')->all() as $message)
             <div class="alert alert-danger">{{ $message }}</div>
         @endforeach
 
@@ -74,7 +74,6 @@
                                         $text = match ($key) {
                                             'jenis' => $document->jenis,
                                             'badan_usaha' => $document->badan_usaha === '-' ? null : $document->badan_usaha,
-                                            'tahap' => $document->stage,
                                             'catatan' => $document->catatan,
                                             default => null,
                                         };
@@ -96,11 +95,6 @@
                                                 </div>
                                             </td>
                                             @break
-                                        @case('permintaan')
-                                            <td data-col="permintaan">
-                                                @if ($document->documentRequest)<span class="badge badge-info">{{ $document->documentRequest->code }}</span>@else{!! $emptyCell !!}@endif
-                                            </td>
-                                            @break
                                         @case('prioritas')
                                             <td data-col="prioritas">
                                                 @if ($document->prioritas)<span class="badge {{ App\Models\DocumentRequest::priorityBadgeClass($document->prioritas) }}">{{ $document->prioritas }}</span>@else{!! $emptyCell !!}@endif
@@ -120,11 +114,9 @@
                                                     <form action="{{ route('od-report.documents.status', $document) }}" method="POST" class="m-0">
                                                         @csrf
                                                         @method('PATCH')
-                                                        <select name="od_document_status_id" class="custom-select custom-select-sm dt-status-select" aria-label="Status {{ $document->title }}"
-                                                            data-status-select data-current="{{ $document->od_document_status_id }}" data-title="{{ $document->title }}"
-                                                            data-needs-file="{{ $document->needsFileToRelease() && ! $document->status->isDone() ? 1 : 0 }}">
+                                                        <select name="od_document_status_id" class="custom-select custom-select-sm dt-status-select" aria-label="Status {{ $document->title }}" data-status-select>
                                                             @foreach ($statuses as $status)
-                                                                <option value="{{ $status->id }}" data-done="{{ $status->isDone() ? 1 : 0 }}" @selected($status->id === $document->od_document_status_id)>{{ $status->name }}</option>
+                                                                <option value="{{ $status->id }}" @selected($status->id === $document->od_document_status_id)>{{ $status->name }}</option>
                                                             @endforeach
                                                         </select>
                                                     </form>
@@ -143,13 +135,11 @@
                                     @if ($canEdit)
                                         <div class="d-inline-flex align-items-center gap-1">
                                             <a href="{{ route('od-report.documents.edit', $document) }}" class="btn btn-default btn-xs">Edit</a>
-                                            @unless ($document->isFromRequest())
-                                                <form action="{{ route('od-report.documents.destroy', $document) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus dokumen '.$document->title.'?' }}">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
-                                                </form>
-                                            @endunless
+                                            <form action="{{ route('od-report.documents.destroy', $document) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus dokumen '.$document->title.'?' }}">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
+                                            </form>
                                         </div>
                                     @endif
                                 </td>
@@ -176,32 +166,6 @@
         </x-data-table>
     </div>
 </section>
-
-<div class="modal fade" id="releaseModal" tabindex="-1" role="dialog" aria-labelledby="releaseTitle" aria-hidden="true">
-    <div class="modal-dialog" role="document">
-        <form method="POST" class="modal-content" enctype="multipart/form-data" id="releaseForm">
-            @csrf
-            @method('PATCH')
-            <input type="hidden" name="od_document_status_id" id="releaseStatus">
-            <div class="modal-header">
-                <h5 class="modal-title" id="releaseTitle">Rilis dokumen</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
-            </div>
-            <div class="modal-body">
-                <p class="mb-2"><strong id="releaseDocument"></strong></p>
-                <label for="releaseFile">File dokumen</label>
-                {{-- Error rilis tampil di atas halaman (bag "release"), bukan di kotak ini. --}}
-                <x-file-dropzone name="file" id="releaseFile" compact required :max-mb="50" :error-key="false"
-                    :extensions="['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']" types="PDF, Word, Excel, atau PowerPoint" />
-                <small class="form-text text-muted">File dikirim ke pemohon lewat WhatsApp.</small>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-primary">Rilis</button>
-            </div>
-        </form>
-    </div>
-</div>
 
 <div class="modal fade" id="addDocumentModal" tabindex="-1" role="dialog" aria-labelledby="addDocumentTitle" aria-hidden="true">
     <div class="modal-dialog" role="document">
@@ -230,32 +194,7 @@
             $('#addDocumentModal').modal('show');
         @endif
 
-        // Status selesai untuk dokumen dari permintaan yang belum punya file: minta file dulu lewat modal.
-        let pending = null;
-        $('[data-status-select]').on('change', function () {
-            const option = this.options[this.selectedIndex];
-            if (this.dataset.needsFile === '1' && option.dataset.done === '1') {
-                pending = this;
-                $('#releaseForm').attr('action', this.form.action);
-                $('#releaseStatus').val(this.value);
-                $('#releaseDocument').text(this.dataset.title);
-                // Kosongkan pilihan file sebelumnya, lalu beri tahu kotak unggah supaya daftar filenya ikut bersih.
-                const file = document.getElementById('releaseFile');
-                file.value = '';
-                file.dispatchEvent(new Event('change', { bubbles: true }));
-                $('#releaseModal').modal('show');
-                return;
-            }
-            this.form.submit();
-        });
-        $('#releaseModal').on('hidden.bs.modal', function () {
-            if (pending) {
-                pending.value = pending.dataset.current;
-                $(pending).trigger('change.select2');
-                pending = null;
-            }
-        });
-        $('#releaseForm').on('submit', function () { pending = null; });
+        $('[data-status-select]').on('change', function () { this.form.submit(); });
     });
 </script>
 @endsection

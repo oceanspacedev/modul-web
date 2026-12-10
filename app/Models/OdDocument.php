@@ -14,10 +14,10 @@ use Illuminate\Support\Facades\URL;
 use Symfony\Component\Mime\MimeTypes;
 
 /**
- * Dokumen yang ditangani tim OD (halaman Approval Dokumen). jenis = kode Kategori Dokumen. Dokumen dari Permintaan
- * Dokumen adalah satu "proses" pengajuan: punya document_request_id, tujuan (uraian), prioritas, sistem, lampiran, dan
- * stage yang terlihat pemohon (REQUEST_STAGES, sama untuk semua kategori). Tahap terakhir dan status bertipe done
- * selalu berjalan bersama (lihat applyStage() dan applyStatus()).
+ * Dokumen yang ditangani tim OD. jenis = kode Kategori Dokumen. Dokumen manual dicatat di Approval Dokumen. Dokumen dari
+ * Permintaan Dokumen adalah satu "proses" pengajuan dan hanya diurus di Permintaan Masuk: punya document_request_id,
+ * tujuan (uraian), prioritas, sistem, lampiran, dan stage yang terlihat pemohon (REQUEST_STAGES, sama untuk semua
+ * kategori). Tahap terakhir dan status bertipe done selalu berjalan bersama (lihat applyStage() dan applyStatus()).
  */
 class OdDocument extends Model
 {
@@ -29,6 +29,11 @@ class OdDocument extends Model
     public const PRIORITAS = ['Urgent', 'High', 'Medium', 'Low'];
 
     public const STAGE_CANCELLED = 'Dibatalkan';
+
+    /** Dokumen yang ditolak tim OD dari Permintaan Masuk (status batal + alasan penolakan). */
+    public const STAGE_REJECTED = 'Ditolak';
+
+    public const REJECT_REASON_MAX = 500;
 
     public const STAGE_RECEIVED = 'Pengajuan diterima';
 
@@ -60,6 +65,7 @@ class OdDocument extends Model
         return [
             'submitted_at' => 'date',
             'received_at' => 'date',
+            'rejected_at' => 'datetime',
             'answers' => 'array',
         ];
     }
@@ -143,6 +149,16 @@ class OdDocument extends Model
         }
     }
 
+    /**
+     * Dokumen yang dicatat manual (bukan dari Permintaan Dokumen): isi halaman Approval Dokumen.
+     *
+     * @param  Builder<OdDocument>  $query
+     */
+    public function scopeManual(Builder $query): void
+    {
+        $query->whereNull('document_request_id');
+    }
+
     public function canBeEditedBy(User $user): bool
     {
         return $user->can('manage-od-report') || $this->pic_user_id === $user->getKey();
@@ -218,14 +234,6 @@ class OdDocument extends Model
         ];
     }
 
-    /** Hasil simpan berupa rilis: tahap terakhir kategori atau status selesai. */
-    public function wouldRelease(?string $stage, ?OdDocumentStatus $status): bool
-    {
-        $final = $this->finalStage();
-
-        return ($stage !== null && $final !== null && $stage === $final) || (bool) $status?->isDone();
-    }
-
     public function stageIndex(): int
     {
         $index = array_search($this->stage, $this->stageNames(), true);
@@ -239,10 +247,43 @@ class OdDocument extends Model
         return $this->stage !== null && $this->stage === $this->finalStage();
     }
 
-    /** Tahap yang dilihat pemohon: dokumen yang statusnya batal tampil sebagai "Dibatalkan". */
+    /** Ditolak dari Permintaan Masuk dan belum dibuka kembali. */
+    public function isRejected(): bool
+    {
+        return $this->rejected_at !== null && (bool) $this->status?->isCancel();
+    }
+
+    /** Dokumen dari pengajuan yang masih berjalan: belum rilis, belum batal atau ditolak. */
+    public function canBeRejected(): bool
+    {
+        return $this->isFromRequest() && ! $this->isReleased() && ! $this->status?->isCancel();
+    }
+
+    /** Dokumen dari pengajuan yang ditolak atau dibatalkan: bisa diproses lagi dari Permintaan Masuk. */
+    public function canBeReopened(): bool
+    {
+        return $this->isFromRequest() && (bool) $this->status?->isCancel();
+    }
+
+    /** Tolak dokumen: statusnya menjadi batal, alasannya disimpan untuk pemohon. */
+    public function reject(string $reason): void
+    {
+        $this->status()->associate(OdDocumentStatus::forCancel());
+        $this->rejected_at = now();
+        $this->reject_reason = $reason;
+    }
+
+    /**
+     * Tahap yang dilihat pemohon: dokumen yang ditolak tampil sebagai "Ditolak", yang statusnya batal sebagai
+     * "Dibatalkan".
+     */
     public function publicStage(): string
     {
-        return $this->status?->isCancel() ? self::STAGE_CANCELLED : ($this->stage ?? $this->firstStage() ?? '-');
+        if ($this->status?->isCancel()) {
+            return $this->isRejected() ? self::STAGE_REJECTED : self::STAGE_CANCELLED;
+        }
+
+        return $this->stage ?? $this->firstStage() ?? '-';
     }
 
     /**
@@ -264,12 +305,18 @@ class OdDocument extends Model
     }
 
     /**
-     * Ubah status di Approval Dokumen. Untuk dokumen dari pengajuan, status selesai = tahap terakhir dan sebaliknya.
+     * Ubah status dokumen. Untuk dokumen dari pengajuan, status selesai = tahap terakhir dan sebaliknya.
      */
     public function applyStatus(OdDocumentStatus $status): void
     {
         $this->status()->associate($status);
         $stages = $this->stageNames();
+
+        // Status selain batal membuka kembali dokumen yang ditolak.
+        if (! $status->isCancel()) {
+            $this->rejected_at = null;
+            $this->reject_reason = null;
+        }
 
         if ($status->isDone()) {
             $this->received_at ??= today();

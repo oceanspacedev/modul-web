@@ -11,7 +11,6 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Tabel Kategori Dokumen: satu kolom satu data, kolom yang tampil dipilih pengguna (lihat DataTable). Pencarian,
@@ -26,7 +25,8 @@ final class DocumentCategoryTable extends DataTable
         'nama' => ['label' => 'Nama kategori', 'icon' => 'fas fa-tag', 'visible' => true],
         'tahapan' => ['label' => 'Tahapan', 'icon' => 'fas fa-stream', 'visible' => true, 'sortable' => false],
         'jumlah_tahap' => ['label' => 'Jumlah tahap', 'icon' => 'fas fa-list-ol', 'sort' => 'number'],
-        'pic' => ['label' => 'PIC bawaan', 'icon' => 'fas fa-user-check', 'visible' => true],
+        // Satu kategori bisa punya beberapa PIC (bergiliran), jadi kolom ini tidak diurutkan.
+        'pic' => ['label' => 'PIC', 'icon' => 'fas fa-user-check', 'visible' => true, 'sortable' => false],
         'status' => ['label' => 'Status', 'icon' => 'fas fa-dot-circle', 'visible' => true],
         'observasi' => ['label' => 'Perlu observasi', 'icon' => 'fas fa-binoculars'],
         'contoh' => ['label' => 'File contoh', 'icon' => 'fas fa-paperclip', 'sortable' => false],
@@ -38,14 +38,14 @@ final class DocumentCategoryTable extends DataTable
 
     protected const FILTERS = [
         'status' => ['label' => 'Status', 'column' => 'status'],
-        'pic' => ['label' => 'PIC bawaan', 'column' => 'pic'],
+        'pic' => ['label' => 'PIC', 'column' => 'pic'],
         'observasi' => ['label' => 'Perlu observasi', 'column' => 'observasi'],
         'pemakaian' => ['label' => 'Pemakaian', 'column' => 'dokumen'],
     ];
 
     /**
      * @param  Builder<DocumentCategory>  $categories  sudah memuat relasi tampilannya
-     * @param  Collection<int, User>  $pics  PIC yang dipakai kategori
+     * @param  Collection<int, User>  $pics  orang yang jadi PIC sebuah kategori
      */
     public function __construct(Request $request, private Builder $categories, Collection $pics)
     {
@@ -74,10 +74,10 @@ final class DocumentCategoryTable extends DataTable
             ->when($this->search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
                 ->where('document_categories.code', 'like', $search)
                 ->orWhere('document_categories.name', 'like', $search)
-                ->orWhereHas('pic', fn (Builder $pic) => $pic->where('nama_lengkap', 'like', $search))
+                ->orWhereHas('pics', fn (Builder $pic) => $pic->where('nama_lengkap', 'like', $search))
                 ->orWhereHas('stages', fn (Builder $stage) => $stage->where('name', 'like', $search))))
             ->when($active['status'] ?? null, fn (Builder $query, string $status) => $query->where('document_categories.is_active', $status === 'aktif'))
-            ->when($active['pic'] ?? null, fn (Builder $query, string $id) => $query->where('document_categories.pic_user_id', (int) $id))
+            ->when($active['pic'] ?? null, fn (Builder $query, string $id) => $query->whereHas('pics', fn (Builder $pic) => $pic->whereKey((int) $id)))
             ->when($active['observasi'] ?? null, fn (Builder $query, string $state) => $query->where('document_categories.needs_observation', $state === 'ya'))
             ->when($active['pemakaian'] ?? null, fn (Builder $query, string $state) => $query->where(fn (Builder $used) => $state === 'dipakai'
                 ? $used->whereExists(self::documents(count: false))->orWhereExists(self::drafts(count: false))
@@ -95,8 +95,6 @@ final class DocumentCategoryTable extends DataTable
             'observasi' => $query->orderBy('document_categories.needs_observation', $this->direction === 'asc' ? 'desc' : 'asc'),
             'kode' => $this->orderBlanksLast($query, 'document_categories.code'),
             'nama' => $this->orderBlanksLast($query, 'document_categories.name'),
-            'pic' => $this->orderBlanksLast($query, DB::table('users as pics')->select('pics.nama_lengkap')
-                ->whereColumn('pics.id', 'document_categories.pic_user_id')),
             'ditambahkan' => $this->orderBlanksLast($query, 'document_categories.created_at'),
             default => null,
         };

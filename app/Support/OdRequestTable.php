@@ -68,7 +68,7 @@ final class OdRequestTable extends DataTable
     ];
 
     /** Status tiket berurutan, untuk filter dan urutan kolom Status. */
-    private const STAGES = [...OdDocument::REQUEST_STAGES, OdDocument::STAGE_CANCELLED];
+    private const STAGES = [...OdDocument::REQUEST_STAGES, OdDocument::STAGE_REJECTED, OdDocument::STAGE_CANCELLED];
 
     /**
      * @param  Collection<int, DocumentRequest>  $requests  pengajuan yang boleh dilihat user, beserta category, processes.status, dan processes.pic
