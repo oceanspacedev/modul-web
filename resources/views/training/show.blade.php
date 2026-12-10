@@ -373,7 +373,11 @@
                             <input type="checkbox" class="custom-control-input" id="importParticipantsSendWa" name="send_wa" value="1">
                             <label class="custom-control-label font-weight-normal" for="importParticipantsSendWa">Kirim undangan WhatsApp ke peserta yang baru ditambahkan</label>
                         </div>
-                        @include('training.partials.participant-import-help')
+                        {{-- Aturan file cukup panjang: dilipat supaya panel hanya menampilkan yang perlu diisi. --}}
+                        <details class="modal-help">
+                            <summary>Aturan file import</summary>
+                            @include('training.partials.participant-import-help')
+                        </details>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
