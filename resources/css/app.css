@@ -1303,8 +1303,16 @@ body.layout-top-nav .main-footer {
     border-top: 1px solid var(--ring) !important;
 }
 
-.card > .card-header:first-child {
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
+/* Di x-data-table, toolbar didahului elemen <style>/<script> milik komponennya, jadi bukan :first-child. Tanpa aturan
+   kedua, sudut atas toolbar yang berlatar abu-abu keluar dari sudut bulat kartunya. */
+/* Toolbar di bawah tab tidak berada di sudut kartu, jadi tidak dibulatkan. */
+.data-table > .card-header {
+    border-radius: 0 !important;
+}
+
+.card > .card-header:first-child,
+.data-table.card > script + .card-header {
+    border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0 !important;
 }
 
 .card-header,
