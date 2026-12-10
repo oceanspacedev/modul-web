@@ -11,6 +11,7 @@ use App\Models\DokumenType;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\MaterialQuizService;
+use App\Support\DocumentTable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,36 +32,24 @@ class DocumentController extends Controller
 
     public function index(Request $request): View
     {
-        $divisis = Divisi::all();
-        $doctypes = DokumenType::all();
-
         // Tab "Terhapus" menampilkan dokumen yang di-soft delete agar bisa dipulihkan (khusus pengelola dokumen).
         $trashed = $request->query('tab') === 'terhapus' && $request->user()->can('restore', Document::class);
 
-        $query = Document::with(['divisi', 'role', 'dokumentype', 'versions', 'quizModule'])
-            ->withInactive()
-            ->when($trashed, fn ($query) => $query->onlyTrashed());
-
-        if ($request->filled('divisi_id')) {
-            $query->where('divisi_id', $request->divisi_id);
-        }
-
-        if ($request->filled('doctype_id')) {
-            $query->where('document_type', $request->doctype_id);
-        }
-
-        if ($request->filled('search')) {
-            $query->where('name', 'like', '%'.$request->search.'%');
-        }
-
-        $documents = $query->when($trashed, fn ($query) => $query->latest('deleted_at'), fn ($query) => $query->orderBy('name'))->get();
+        $table = new DocumentTable(
+            $request,
+            Document::with(['divisi', 'role', 'dokumentype', 'quizModule'])
+                ->withInactive()
+                ->when($trashed, fn ($query) => $query->onlyTrashed()),
+            divisis: Divisi::orderBy('name')->get(['id', 'name']),
+            roles: Role::orderByDesc('level')->orderBy('name')->get(['id', 'name']),
+            doctypes: DokumenType::orderBy('name')->get(['id', 'name']),
+        );
 
         return view('document.index', [
             'title' => 'Dokumen',
             'active' => 'document',
-            'divisis' => $divisis,
-            'doctypes' => $doctypes,
-            'documents' => $documents,
+            'table' => $table,
+            'documents' => $table->rows(),
             'trashed' => $trashed,
         ]);
     }

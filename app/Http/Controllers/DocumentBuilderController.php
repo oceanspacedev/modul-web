@@ -11,6 +11,7 @@ use App\Models\OdDocumentStatus;
 use App\Support\Ai\AiSettings;
 use App\Support\DocumentBuilderContent;
 use App\Support\DocumentBuilderTemplates;
+use App\Support\DocumentDraftTable;
 use App\Support\DocumentDraftWord;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,19 +31,17 @@ class DocumentBuilderController extends Controller
 {
     public function index(Request $request): View
     {
-        $drafts = DocumentDraft::visibleTo($request->user())
-            ->with(['category', 'user'])
-            ->when($request->filled('kategori'), fn (Builder $q) => $q->where('document_category_id', $request->integer('kategori')))
-            ->when($request->filled('search'), fn (Builder $q) => $q->where('title', 'like', '%'.$request->string('search')->trim().'%'))
-            ->latest('updated_at')
-            ->paginate(15)
-            ->withQueryString();
+        $table = new DocumentDraftTable(
+            $request,
+            DocumentDraft::visibleTo($request->user())->with(['category', 'user']),
+            DocumentCategory::ordered()->get(),
+        );
 
         return view('document-builder.index', [
             'title' => 'Dokumen Builder',
             'active' => 'document-builder',
-            'drafts' => $drafts,
-            'categories' => DocumentCategory::ordered()->get(),
+            'table' => $table,
+            'drafts' => $table->rows(),
         ]);
     }
 

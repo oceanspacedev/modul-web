@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\DokumenTypeRequest;
 use App\Models\DokumenType;
+use App\Support\DokumenTypeTable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -11,20 +12,15 @@ use Illuminate\View\View;
 class DokumenTypeController extends Controller
 {
     /** Baris per halaman di daftar master data. */
-    private const PER_PAGE = 25;
-
     public function index(Request $request): View
     {
-        $search = trim((string) $request->query('search'));
+        $table = new DokumenTypeTable($request, DokumenType::query());
 
         return view('setting.dokumentype.index', [
             'title' => 'Tipe Dokumen',
             'active' => 'setting',
-            'dokumentypes' => DokumenType::query()
-                ->when($search !== '', fn ($query) => $query->where('name', 'like', "%{$search}%"))
-                ->orderBy('name')
-                ->paginate(self::PER_PAGE)
-                ->withQueryString(),
+            'table' => $table,
+            'records' => $table->rows(),
         ]);
     }
 

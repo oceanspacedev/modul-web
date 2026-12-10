@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Blade;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-// Halaman daftar memakai kerangka yang sama: kotak cari di kanan toolbar, "Total N ..." dan nomor halaman di bawah
-// tabel, serta kolom No rata tengah.
+// Halaman daftar memakai kerangka yang sama: "Total N ..." dan nomor halaman di bawah tabel. Daftar sederhana punya
+// kotak cari di kanan toolbar dan kolom No rata tengah; daftar yang datanya banyak memakai x-data-table.
 class ListPageLayoutTest extends TestCase
 {
     public static function listPages(): array
@@ -38,22 +38,19 @@ class ListPageLayoutTest extends TestCase
             ->assertDontSee('Daftar Modul');
     }
 
-    public function test_search_box_sits_on_the_right_of_the_toolbar(): void
+    // Daftar yang datanya banyak memakai x-data-table: kotak cari di kiri toolbar, tombol Filter/Urutkan/Kolom di
+    // kanan, tanpa kolom No, dan pilihan jumlah baris di bawah tabel.
+    public function test_large_lists_share_the_data_table_layout(): void
     {
         $admin = User::where('username', 'admin')->first();
 
-        foreach (['/area', '/divisi', '/position', '/dokumentype', '/kategori-dokumen', '/learning-module', '/training'] as $url) {
+        foreach (['/user', '/divisi', '/training', '/learning-module', '/document', '/od-report/permintaan', '/od-report/dokumen', '/dokumen-builder', '/kategori-dokumen', '/area', '/position', '/dokumentype'] as $url) {
             $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
-            $this->assertMatchesRegularExpression('/<form[^>]*class="ml-auto m-0" role="search"/', $html, "Kotak cari di {$url} harus di kanan toolbar.");
-        }
-    }
 
-    public function test_no_column_is_centered_on_every_list(): void
-    {
-        $admin = User::where('username', 'admin')->first();
-
-        foreach (['/area', '/divisi', '/position', '/dokumentype', '/training', '/learning-module', '/document'] as $url) {
-            $this->actingAs($admin)->get($url)->assertSee('<th style="width: 60px;" class="text-center">No</th>', false);
+            $this->assertMatchesRegularExpression('/<form[^>]*class="data-table-search m-0" role="search"/', $html, "Kotak cari di {$url} harus memakai toolbar x-data-table.");
+            $this->assertMatchesRegularExpression('/data-dt-panel="filter".*data-dt-panel="sort".*data-dt-panel="columns"/s', $html, "Toolbar {$url} harus punya Filter, Urutkan, dan Kolom.");
+            $this->assertStringContainsString('Baris per halaman', $html, "Daftar {$url} harus bisa memilih jumlah baris.");
+            $this->assertStringNotContainsString('>No</th>', $html, "Daftar {$url} tidak memakai kolom No.");
         }
     }
 

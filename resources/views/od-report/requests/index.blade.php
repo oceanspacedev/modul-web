@@ -179,7 +179,7 @@
                     </tbody>
                 </table>
             </div>
-            <x-list-footer :items="$requests" noun="permintaan" />
+            <x-data-table.footer :items="$requests" noun="permintaan" :table="$table" />
         </x-data-table>
     </div>
 </section>

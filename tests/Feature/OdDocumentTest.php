@@ -78,7 +78,7 @@ class OdDocumentTest extends TestCase
         $this->document($staff, ['title' => 'SOP Tanpa Catatan']);
 
         $this->actingAs($staff)->get(route('od-report.documents.index'))->assertOk()
-            ->assertSee('<th>Catatan</th>', false)
+            ->assertSee('<th data-col="catatan"', false)
             ->assertSeeInOrder(['SOP Bercatatan', 'Menunggu tanda tangan direksi']);
     }
 
@@ -95,7 +95,7 @@ class OdDocumentTest extends TestCase
         $this->assertSame($leader->id, OdDocument::where('title', 'IK Penerimaan Barang')->value('pic_user_id'));
 
         $this->actingAs($leader)->get(route('od-report.documents.index'))->assertOk()
-            ->assertDontSee('<th>PIC</th>', false)->assertDontSee('name="pic_user_id"', false)->assertDontSee('Semua PIC')
+            ->assertDontSee('data-col="pic"', false)->assertDontSee('name="pic_user_id"', false)->assertDontSee('Semua PIC')
             ->assertDontSee('<option value="SA"', false);
 
         // Jenis SA tidak dipakai lagi.

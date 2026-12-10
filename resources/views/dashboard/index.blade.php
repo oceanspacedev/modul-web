@@ -466,7 +466,9 @@ $(document).ready(function() {
             surface: token('--surface', '#ffffff'),
             brand: token('--primary-600', '#00d639'),
             brandStrong: token('--primary-700', '#00852e'),
-            done: '#16a34a', // hijau "Done": terbaca di kedua tema, tidak ada token dengan nilai ini
+            // Warna status sama dengan badge di seluruh aplikasi: Done = badge-success, Proses = badge-warning.
+            done: token('--success-600', '#059669'),
+            progress: token('--warning-600', '#d97706'),
             neutral: token('--gray-400', '#a1a1aa'),
             // --gray-300 nyaris hilang di kartu gelap (1,6:1); di tema gelap pakai abu-abu yang masih terlihat.
             neutralSoft: dark ? '#66666f' : token('--gray-300', '#d4d4d8'),
@@ -548,8 +550,8 @@ $(document).ready(function() {
     }, function (data, options, c) {
         data.datasets[0].borderColor = c.done;
         data.datasets[0].backgroundColor = withAlpha(c.done, .08);
-        data.datasets[1].borderColor = c.brandStrong;
-        data.datasets[1].backgroundColor = withAlpha(c.brandStrong, .06);
+        data.datasets[1].borderColor = c.progress;
+        data.datasets[1].backgroundColor = withAlpha(c.progress, .08);
         options.legend.labels.fontColor = c.text;
         options.scales.xAxes[0].ticks.fontColor = c.text;
         options.scales.yAxes[0].gridLines.color = c.grid;

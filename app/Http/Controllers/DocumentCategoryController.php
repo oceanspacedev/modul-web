@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\DocumentCategoryRequest;
 use App\Models\DocumentCategory;
-use App\Models\DocumentDraft;
 use App\Models\DocumentRequestRecipient;
 use App\Models\OdDocument;
+use App\Models\User;
 use App\Services\DocumentCategoryService;
+use App\Support\DocumentCategoryTable;
 use App\Support\OdTeam;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -23,17 +25,15 @@ class DocumentCategoryController extends Controller
 
     public function index(Request $request): View
     {
-        $search = trim((string) $request->query('search'));
+        // PIC di filter: hanya orang yang memang jadi PIC sebuah kategori.
+        $pics = User::whereIn('id', DB::table('document_category_pics')->select('user_id'))->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']);
+        $table = new DocumentCategoryTable($request, DocumentCategory::query()->with(['stages', 'pics']), $pics);
 
         return view('document-category.index', [
             'title' => 'Kategori Dokumen',
             'active' => 'document-category',
-            'categories' => DocumentCategory::ordered()
-                ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")))
-                ->with(['stages', 'pics'])->withCount(['documentRequests' => fn ($q) => $q->withTrashed()])->get(),
-            'documentCounts' => OdDocument::withTrashed()->selectRaw('jenis, count(*) as total')->groupBy('jenis')->pluck('total', 'jenis'),
-            // Draf Dokumen Builder juga mengunci kategori; dihitung sekali di sini supaya daftarnya tidak N+1.
-            'draftCounts' => DocumentDraft::withTrashed()->selectRaw('document_category_id, count(*) as total')->groupBy('document_category_id')->pluck('total', 'document_category_id'),
+            'table' => $table,
+            'categories' => $table->rows(),
             'recipients' => DocumentRequestRecipient::with('categories')->orderBy('name')->get(),
             'allCategories' => DocumentCategory::ordered()->get(['id', 'code', 'name', 'is_active']),
             'fallbackWhatsapp' => config('od-report.admin_whatsapp'),

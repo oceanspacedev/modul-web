@@ -1,6 +1,11 @@
 @extends('layout.main_template')
 
-@php($isLeader = auth()->user()->can('manage-od-report'))
+{{-- Dokumen Builder: satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\DocumentDraftTable). --}}
+@php
+    $isLeader = auth()->user()->can('manage-od-report');
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
+@endphp
 
 @section('content')
 <section class="content-header">
@@ -17,44 +22,77 @@
     <div class="container-fluid">
         <x-flash />
 
-        <div class="card">
-            <div class="card-header filter-toolbar">
-                <form action="{{ route('document-builder.index') }}" method="GET" class="d-flex flex-wrap align-items-center gap-2 ml-auto m-0">
-                    <select name="kategori" class="custom-select custom-select-sm" style="width: 190px;" onchange="this.form.submit()" aria-label="Kategori">
-                        <option value="">Semua kategori</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category->id }}" @selected((int) request('kategori') === $category->id)>{{ $category->label() }}</option>
-                        @endforeach
-                    </select>
-                    <x-search-field placeholder="Cari judul..." style="width: 220px; max-width: 100%;"
+        <x-data-table :name="App\Support\DocumentDraftTable::KEY" :columns="$columns" class="card">
+            <div class="card-header filter-toolbar data-table-toolbar">
+                <form action="{{ route('document-builder.index') }}" method="GET" class="data-table-search m-0" role="search">
+                    @foreach ($table->searchParams() as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    <x-search-field placeholder="Cari judul, nomor, departemen..."
                         :clear-url="route('document-builder.index', request()->except(['search', 'page']))" />
                 </form>
+                <div class="data-table-actions">
+                    <x-data-table.filter-menu :filters="$table->filters()" />
+                    <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                    <x-data-table.column-menu :columns="$columns" />
+                </div>
             </div>
+            <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
 
-            <div class="card-body table-responsive p-0">
-                <table class="table table-hover mb-0">
+            <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $drafts->isEmpty()])>
+                <table class="table table-hover mb-0 data-table-grid">
                     <thead>
                         <tr>
-                            <th>Dokumen</th>
-                            <th>Kategori</th>
-                            @if ($isLeader)<th>Penyusun</th>@endif
-                            <th>Diperbarui</th>
-                            <th class="text-right">Aksi</th>
+                            @foreach ($columns as $column)
+                                <x-data-table.th :column="$column" />
+                            @endforeach
+                            <th class="text-right col-sticky-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($drafts as $draft)
                             <tr>
-                                <td style="white-space: normal; min-width: 240px;">
-                                    <a href="{{ route('document-builder.show', $draft) }}" class="font-weight-bold">{{ $draft->title }}</a>
-                                    @if ($draft->department || $draft->document_number)
-                                        <div class="small text-muted">{{ collect([$draft->document_number, $draft->department])->filter()->implode(' · ') }}</div>
-                                    @endif
-                                </td>
-                                <td><span class="badge badge-light border">{{ $draft->category->code }}</span></td>
-                                @if ($isLeader)<td>{{ $draft->user?->nama_lengkap ?? '-' }}</td>@endif
-                                <td class="text-nowrap">{{ $draft->updated_at->format('d/m/Y H:i') }}</td>
-                                <td class="text-right text-nowrap">
+                                @foreach ($columns as $column)
+                                    @php
+                                        $key = $column['key'];
+                                        // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
+                                        $text = match ($key) {
+                                            'nomor' => $draft->document_number,
+                                            'departemen' => $draft->department,
+                                            'badan_usaha' => $draft->company,
+                                            'revisi' => $draft->revision,
+                                            'disetujui' => $draft->approved_by,
+                                            'penyusun' => $draft->user?->nama_lengkap,
+                                            default => null,
+                                        };
+                                        $date = match ($key) {
+                                            'berlaku' => $draft->effective_date?->format('d/m/Y'),
+                                            'dibuat' => $draft->created_at?->format('d/m/Y H:i'),
+                                            'diperbarui' => $draft->updated_at?->format('d/m/Y H:i'),
+                                            default => null,
+                                        };
+                                    @endphp
+                                    @switch($key)
+                                        @case('judul')
+                                            <td data-col="judul" class="dt-col-primary">
+                                                <a href="{{ route('document-builder.show', $draft) }}" class="dt-primary-link dt-truncate dt-truncate-wide" title="{{ $draft->title }}">{{ $draft->title }}</a>
+                                            </td>
+                                            @break
+                                        @case('kategori')
+                                            <td data-col="kategori"><span class="badge badge-light border" title="{{ $draft->category->label() }}">{{ $draft->category->code }}</span></td>
+                                            @break
+                                        @case('berlaku')
+                                        @case('dibuat')
+                                        @case('diperbarui')
+                                            <td data-col="{{ $key }}" class="dt-num">{!! $date ? e($date) : $emptyCell !!}</td>
+                                            @break
+                                        @default
+                                            <td data-col="{{ $key }}">
+                                                @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                    @endswitch
+                                @endforeach
+                                <td class="text-right text-nowrap col-sticky-end">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <a href="{{ route('document-builder.edit', $draft) }}" class="btn btn-default btn-xs">Edit</a>
                                         <a href="{{ route('document-builder.word', $draft) }}" class="btn btn-default btn-xs">Word</a>
@@ -68,18 +106,26 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ $isLeader ? 5 : 4 }}">
-                                    <x-empty-state icon="fa-magic" title="Belum ada dokumen" text="Pilih kategori, isi form singkat, AI yang menyusun draf.">
-                                        <a href="{{ route('document-builder.create') }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> Buat Dokumen</a>
-                                    </x-empty-state>
+                                <td colspan="{{ count($columns) + 1 }}" class="text-wrap table-empty-cell">
+                                    <div class="table-empty-sticky">
+                                        @if ($table->isNarrowed())
+                                            <x-empty-state icon="fa-search" title="Tidak ada dokumen yang cocok" text="Ubah kata pencarian atau lepas filternya.">
+                                                <a href="{{ route('document-builder.index') }}" class="btn btn-default btn-sm">Tampilkan semua dokumen</a>
+                                            </x-empty-state>
+                                        @else
+                                            <x-empty-state icon="fa-magic" title="Belum ada dokumen" text="Pilih kategori, isi form singkat, AI yang menyusun draf.">
+                                                <a href="{{ route('document-builder.create') }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> Buat Dokumen</a>
+                                            </x-empty-state>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <x-list-footer :items="$drafts" noun="dokumen" />
-        </div>
+            <x-data-table.footer :items="$drafts" noun="dokumen" :table="$table" />
+        </x-data-table>
     </div>
 </section>
 @endsection
