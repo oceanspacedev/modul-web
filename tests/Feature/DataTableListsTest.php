@@ -16,6 +16,7 @@ use App\Models\Role;
 use App\Models\Training;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -136,6 +137,27 @@ class DataTableListsTest extends TestCase
         // Nilai tak dikenal diabaikan, bukan membuat error.
         $this->assertCount(3, $this->primary('training.index', 'topik', ['status' => 'x', 'tanggal_dari' => '2026-13-45', 'sort' => 'waktu']));
         $this->page('training.index', ['search' => 'tidak-ada-yang-cocok'])->assertSee('Tidak ada pelatihan yang cocok');
+    }
+
+    // MySQL (only_full_group_by) menolak GROUP BY yang masih memilih kolom lain; SQLite di tes ini tidak, jadi bentuk
+    // query-nya yang diperiksa.
+    public function test_status_tab_counts_select_only_the_grouped_column(): void
+    {
+        $this->admin->setOdReportAccess(User::OD_LEADER);
+        $grouped = [];
+        DB::listen(function ($query) use (&$grouped) {
+            if (str_contains($query->sql, 'group by')) {
+                $grouped[] = $query->sql;
+            }
+        });
+
+        $this->page('training.index');
+        $this->actingAs($this->admin->fresh())->get(route('od-report.documents.index'))->assertOk();
+
+        $this->assertCount(2, $grouped);
+        foreach ($grouped as $sql) {
+            $this->assertMatchesRegularExpression('/^select "(status|od_document_status_id)", count\(\*\) as total from /', $sql);
+        }
     }
 
     public function test_document_list_is_paginated_and_filters_by_division_role_type_and_status(): void

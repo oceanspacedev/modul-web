@@ -78,8 +78,9 @@ final class TrainingTable extends DataTable
      */
     public function statusCounts(): Collection
     {
+        // select() mengganti kolom bawaan query (trainings.* dan hitungan peserta), yang tidak boleh ikut di GROUP BY.
         return $this->filtered(withStatus: false)->toBase()
-            ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+            ->select('status')->selectRaw('count(*) as total')->groupBy('status')->pluck('total', 'status');
     }
 
     /** Tautan tab status: null untuk Semua. Filter lain dan urutan tetap. */

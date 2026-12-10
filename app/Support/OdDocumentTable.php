@@ -92,8 +92,9 @@ final class OdDocumentTable extends DataTable
      */
     public function statusCounts(): Collection
     {
+        // select() mengganti kolom bawaan query (od_documents.* dan hitungan aktivitas), yang tidak boleh ikut di GROUP BY.
         return $this->filtered(withStatus: false)->toBase()
-            ->selectRaw('od_document_status_id, count(*) as total')->groupBy('od_document_status_id')->pluck('total', 'od_document_status_id');
+            ->select('od_document_status_id')->selectRaw('count(*) as total')->groupBy('od_document_status_id')->pluck('total', 'od_document_status_id');
     }
 
     /** Tautan tab status: null untuk Semua. Filter lain dan urutan tetap. */
