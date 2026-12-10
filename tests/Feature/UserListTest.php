@@ -37,7 +37,8 @@ class UserListTest extends TestCase
 
         $this->citra = User::factory()->jabatan('CHIEF')->create([
             'nama_lengkap' => 'CITRA LESTARI', 'username' => 'citra', 'employee_id' => '25.01.003', 'area_id' => 1, 'divisi_id' => 1,
-            'last_seen' => '2026-11-15 08:00:00',
+            // Email ditetapkan supaya alamat acak dari factory (mis. brandi@example.com) tidak ikut cocok saat dicari.
+            'email' => 'citra@example.com', 'last_seen' => '2026-11-15 08:00:00',
         ]);
         $this->andi = User::factory()->jabatan('MANAGER')->create([
             'nama_lengkap' => 'ANDI WIJAYA', 'username' => 'andi', 'employee_id' => '25.01.002', 'area_id' => 1, 'divisi_id' => 1,
@@ -45,7 +46,7 @@ class UserListTest extends TestCase
         ]);
         $this->budi = User::factory()->staff()->create([
             'nama_lengkap' => 'BUDI SANTOSO', 'username' => 'budi', 'employee_id' => '25.01.001', 'area_id' => $this->otherArea->id,
-            'divisi_id' => $accounting->id, 'no_hp' => '081299998888', 'approval_id' => $this->andi->id,
+            'divisi_id' => $accounting->id, 'no_hp' => '081299998888', 'email' => 'budi@example.com', 'approval_id' => $this->andi->id,
         ]);
     }
 
