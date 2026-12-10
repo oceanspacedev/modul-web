@@ -58,19 +58,21 @@
         </a>
         <div class="training-heading">
             <div>
-                <h1 class="training-title">{{ $training->title }}</h1>
-                {{-- Satu baris info sesi: jadwal, status, pemateri, dan tempat (link meeting atau tatap muka). --}}
-                <p class="training-session-meta">
+                <div class="training-title-row">
+                    <h1 class="training-title">{{ $training->title }}</h1>
                     <x-training-status-badge :status="$training->status" />
-                    <span><i class="far fa-calendar-alt" aria-hidden="true"></i>{{ $training->training_date->translatedFormat('l, j F Y') }}</span>
-                    <span><i class="far fa-clock" aria-hidden="true"></i>{{ substr($training->start_time, 0, 5) }}–{{ substr($training->end_time, 0, 5) }} WIB</span>
+                </div>
+                {{-- Satu baris teks polos: tanggal, jam, pemateri, tempat. --}}
+                <p class="training-session-meta">
+                    <span>{{ $training->training_date->translatedFormat('l, j F Y') }}</span>
+                    <span>{{ substr($training->start_time, 0, 5) }}–{{ substr($training->end_time, 0, 5) }} WIB</span>
                     @if($training->trainer)
-                        <span class="min-w-0 text-break"><i class="far fa-user" aria-hidden="true"></i>Pemateri <strong>{{ $training->trainer->nama_lengkap }}</strong>@if($training->trainer->divisi) · {{ $training->trainer->divisi->name }}@endif</span>
+                        <span class="min-w-0 text-break">Pemateri {{ $training->trainer->nama_lengkap }}</span>
                     @endif
                     @if($training->meeting_link)
-                        <a href="{{ $training->meeting_link }}" target="_blank" rel="noopener"><i class="fas fa-video" aria-hidden="true"></i>Buka {{ $training->meetingPlatformLabel() }} <i class="fas fa-external-link-alt training-meta-external" aria-hidden="true"></i></a>
+                        <a href="{{ $training->meeting_link }}" target="_blank" rel="noopener">Buka {{ $training->meetingPlatformLabel() }}</a>
                     @else
-                        <span><i class="fas fa-map-marker-alt" aria-hidden="true"></i>Tatap muka</span>
+                        <span>Tatap muka</span>
                     @endif
                 </p>
             </div>
@@ -114,26 +116,21 @@
         @endif
 
         @if($needsQuizQuestions || $needsTrainingSetup)
-            <div class="training-notice training-notice-warning training-setup-notice" role="status">
-                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
-                <div class="min-w-0">
-                    <strong>Persiapan sesi belum lengkap</strong>
-                    <span>
-                        {{ ucfirst(implode(' dan ', array_filter([
-                            $needsQuizQuestions ? 'soal kuis belum dibuat' : null,
-                            $needsTrainingSetup ? 'pengaturan sesi belum dipilih' : null,
-                        ]))) }}. Peserta belum bisa menjalani langkah itu.
-                    </span>
-                </div>
-                <div class="training-panel-actions">
-                    @if($needsQuizQuestions)
-                        <a href="{{ route('training.questions.index', $training) }}" class="btn btn-default btn-sm">Siapkan soal kuis</a>
-                    @endif
-                    @if($needsTrainingSetup)
-                        <a href="{{ route('training.setup', $training) }}" class="btn btn-default btn-sm">Lengkapi pengaturan</a>
-                    @endif
-                </div>
-            </div>
+            <p class="training-notice training-notice-warning training-setup-notice" role="status">
+                <span>
+                    <strong>Persiapan sesi belum lengkap</strong>:
+                    {{ implode(' dan ', array_filter([
+                        $needsQuizQuestions ? 'soal kuis belum dibuat' : null,
+                        $needsTrainingSetup ? 'pengaturan sesi belum dipilih' : null,
+                    ])) }}
+                </span>
+                @if($needsQuizQuestions)
+                    <a href="{{ route('training.questions.index', $training) }}">Siapkan soal kuis</a>
+                @endif
+                @if($needsTrainingSetup)
+                    <a href="{{ route('training.setup', $training) }}">Lengkapi pengaturan</a>
+                @endif
+            </p>
         @endif
 
         {{-- Ringkasan angka tampil di atas tab, sesuai fitur yang dipakai pelatihan ini. --}}

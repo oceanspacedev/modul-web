@@ -7462,42 +7462,41 @@ tr.camera-row[data-status=""] .camera-status-picker {
 }
 
 /* ---------- Detail pelatihan: info sesi, ringkasan, kontrol sesi, materi ---------- */
+.training-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 4px;
+}
+
+.training-title-row .training-title {
+    margin: 0;
+}
+
 .training-session-meta {
-    gap: 4px 16px;
-    margin-top: 2px;
+    gap: 0 8px;
 }
 
-.training-session-meta > span > i,
-.training-session-meta > a > i:first-child {
-    width: 16px;
-    margin-right: 4px;
-    color: var(--gray-500);
-    text-align: center;
-}
-
-.training-session-meta .training-meta-external {
-    margin-left: 2px;
-    font-size: 12px;
+/* Titik pemisah antar-keterangan, tanpa ikon. */
+.training-session-meta > * + *::before {
+    content: "·";
+    margin-right: 8px;
+    color: var(--gray-400);
 }
 
 .training-setup-notice {
-    align-items: flex-start;
+    display: flex;
+    align-items: baseline;
     justify-content: flex-start;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 8px 12px;
 }
 
-.training-setup-notice > i {
-    margin-top: 2px;
-    color: var(--warning-600);
-}
-
-.training-setup-notice strong {
-    display: block;
-}
-
-.training-setup-notice .training-panel-actions {
-    margin-left: auto;
-    flex-shrink: 0;
+.training-setup-notice a {
+    font-weight: 500;
+    text-decoration: underline;
 }
 
 .training-totals {
@@ -7656,10 +7655,6 @@ ul + .training-material-heading {
 }
 
 @media (max-width: 575.98px) {
-    .training-setup-notice {
-        flex-wrap: wrap;
-    }
-
     .training-step {
         padding-inline: 12px !important;
     }
