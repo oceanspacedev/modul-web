@@ -3449,6 +3449,12 @@ select.form-control-sm + .select2-container--default .select2-selection--single 
     z-index: 2;
 }
 
+/* Menu yang terbuka di kolom aksi harus di atas sel aksi baris-baris berikutnya: tiap sel menempel punya lapisan
+   sendiri, jadi tanpa ini menu tertutup tombol baris di bawahnya. */
+.table tbody .col-sticky-end:has(.dropdown-menu.show) {
+    z-index: 3;
+}
+
 .table tbody td strong,
 .table tbody td .font-weight-bold {
     font-weight: 500 !important;
