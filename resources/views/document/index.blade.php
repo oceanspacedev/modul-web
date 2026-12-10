@@ -1,5 +1,11 @@
 @extends('layout.main_template')
 
+{{-- Daftar Dokumen: satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\DocumentTable). --}}
+@php
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
+@endphp
+
 @section('content')
     <section class="content-header">
         <div class="container-fluid">
@@ -19,113 +25,112 @@
         <div class="container-fluid">
             <x-flash />
 
-            @can('restore', App\Models\Document::class)
-                <ul class="nav nav-tabs mb-3">
-                    <li class="nav-item">
-                        <a class="nav-link {{ $trashed ? '' : 'active' }}" href="{{ route('document.index', request()->except('tab')) }}">Dokumen</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ $trashed ? 'active' : '' }}" href="{{ route('document.index', [...request()->except('tab'), 'tab' => 'terhapus']) }}">
-                            <i class="fas fa-trash-restore"></i> Terhapus
-                        </a>
-                    </li>
-                </ul>
-            @endcan
-
-            <div class="card">
-                <!-- Filter & Search Bar -->
-                <div class="card-header filter-toolbar">
-                    <form action="{{ route('document.index') }}" method="GET" class="d-flex flex-wrap align-items-center justify-content-end gap-2 w-100 m-0">
-                        @if ($trashed)
-                            <input type="hidden" name="tab" value="terhapus">
-                        @endif
-                        <div class="filter-group">
-                            <div class="filter-group-icon">
-                                <i class="fas fa-building"></i>
-                            </div>
-                            <select class="custom-select select2" name="divisi_id" id="divisi_id" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Semua Divisi</option>
-                                @foreach ($divisis as $divisi)
-                                    <option value="{{ $divisi->id }}" {{ request('divisi_id') == $divisi->id ? 'selected' : '' }}>{{ $divisi->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <div class="filter-group-icon">
-                                <i class="fas fa-tags"></i>
-                            </div>
-                            <select class="custom-select select2" name="doctype_id" id="doctype_id" style="width: 100%;" onchange="this.form.submit()">
-                                <option value="">Semua Tipe</option>
-                                @foreach ($doctypes as $doctype)
-                                    <option value="{{ $doctype->id }}" {{ request('doctype_id') == $doctype->id ? 'selected' : '' }}>{{ $doctype->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <x-search-field placeholder="Cari dokumen..." style="width: 260px; max-width: 100%;"
+            <x-data-table :name="App\Support\DocumentTable::KEY" :columns="$columns" class="card">
+                @can('restore', App\Models\Document::class)
+                    <x-data-table.tabs :tabs="[
+                        ['key' => 'dokumen', 'label' => 'Dokumen', 'icon' => 'fas fa-file-alt', 'active' => ! $trashed,
+                            'url' => route('document.index', request()->except(['tab', 'page']))],
+                        ['key' => 'terhapus', 'label' => 'Terhapus', 'icon' => 'fas fa-trash-restore', 'active' => (bool) $trashed,
+                            'url' => route('document.index', [...request()->except('page'), 'tab' => 'terhapus'])],
+                    ]" />
+                @endcan
+                <div class="card-header filter-toolbar data-table-toolbar">
+                    <form action="{{ route('document.index') }}" method="GET" class="data-table-search m-0" role="search">
+                        @foreach ($table->searchParams() as $name => $value)
+                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                        @endforeach
+                        <x-search-field placeholder="Cari dokumen..."
                             :clear-url="route('document.index', request()->except(['search', 'page']))" />
-                        @if (request('divisi_id') || request('doctype_id') || request('search'))
-                            <a href="{{ route('document.index', $trashed ? ['tab' => 'terhapus'] : []) }}" class="btn btn-default" title="Reset Filter">
-                                Reset
-                            </a>
-                        @endif
                     </form>
+                    <div class="data-table-actions">
+                        <x-data-table.filter-menu :filters="$table->filters()" />
+                        <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                        <x-data-table.column-menu :columns="$columns" />
+                    </div>
                 </div>
+                <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
 
-                <div class="card-body table-responsive p-0" style="max-height: 560px;">
-                    <table class="table table-head-fixed text-nowrap">
+                <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $documents->isEmpty()])>
+                    <table class="table table-hover mb-0 data-table-grid">
                         <thead>
                             <tr>
-                                <th style="width: 60px;" class="text-center">No</th>
-                                <th>Nama Dokumen</th>
-                                <th>Divisi</th>
-                                <th>Jabatan</th>
-                                <th>Tipe Dokumen</th>
-                                <th>Versi</th>
-                                <th>Status</th>
-                                <th class="text-right">Aksi</th>
+                                @foreach ($columns as $column)
+                                    <x-data-table.th :column="$column" />
+                                @endforeach
+                                <th class="text-right col-sticky-end">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($documents as $document)
+                                @php
+                                    $quiz = $document->activeQuiz();
+                                    $quizSettings = $document->quizModule && ($document->quizModule->has_pretest || $document->quizModule->has_posttest) ? $document->quizModule : null;
+                                @endphp
                                 <tr>
-                                    <td class="text-center text-muted">{{ $loop->iteration }}</td>
-                                    @php
-                                        $quiz = $document->activeQuiz();
-                                        $quizSettings = $document->quizModule && ($document->quizModule->has_pretest || $document->quizModule->has_posttest) ? $document->quizModule : null;
-                                    @endphp
-                                    <td>
-                                        <strong>{{ $document->name }}</strong>
-                                        @if($quiz)
-                                            <div class="mt-1">
-                                                @if($quiz->has_pretest)<span class="badge badge-secondary">Pretest</span>@endif
-                                                @if($quiz->has_posttest)<span class="badge badge-secondary">Posttest</span>@endif
-                                            </div>
-                                        @elseif($quizSettings)
-                                            @can('update', $document)
-                                                <div class="mt-1"><span class="badge badge-secondary">Kuis belum ada soal</span></div>
-                                            @endcan
-                                        @endif
-                                    </td>
-                                    <td>{{ $document->divisi?->name ?? '-' }}</td>
-                                    <td>{{ $document->role->name ?? 'SEMUA JABATAN' }}</td>
-                                    <td>{{ $document->dokumentype?->name ?? '-' }}</td>
-                                    <td>
-                                        <button type="button" class="btn btn-xs btn-default"
-                                            onclick="openDocumentHistory('{{ $document->id }}')" title="Klik untuk lihat riwayat versi">
-                                            v{{ $document->version ?? 1 }}
-                                        </button>
-                                    </td>
-                                    <td>
-                                        @if ($document->trashed())
-                                            <span class="badge badge-danger">Terhapus</span>
-                                            <div class="small text-muted mt-1">{{ $document->deleted_at->format('d M Y, H:i') }}</div>
-                                        @elseif ($document->is_active)
-                                            <span class="badge badge-success">Aktif</span>
-                                        @else
-                                            <span class="badge badge-secondary">Nonaktif</span>
-                                        @endif
-                                    </td>
-                                    <td class="text-right">
+                                    @foreach ($columns as $column)
+                                        @php
+                                            $key = $column['key'];
+                                            // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
+                                            $text = match ($key) {
+                                                'divisi' => $document->divisi?->name,
+                                                'jabatan' => $document->role->name ?? 'SEMUA JABATAN',
+                                                'tipe' => $document->dokumentype?->name,
+                                                default => null,
+                                            };
+                                            $date = match ($key) {
+                                                'ditambahkan' => $document->created_at,
+                                                'diperbarui' => $document->updated_at,
+                                                'dihapus' => $document->deleted_at,
+                                                default => null,
+                                            };
+                                        @endphp
+                                        @switch($key)
+                                            @case('nama')
+                                                <td data-col="nama" class="dt-col-primary">
+                                                    <span class="dt-primary-text dt-truncate dt-truncate-wide" title="{{ $document->name }}">{{ $document->name }}</span>
+                                                </td>
+                                                @break
+                                            @case('versi')
+                                                <td data-col="versi" class="dt-num">
+                                                    <button type="button" class="btn btn-xs btn-default"
+                                                        onclick="openDocumentHistory('{{ $document->id }}')" title="Klik untuk lihat riwayat versi">
+                                                        v{{ $document->version ?? 1 }}
+                                                    </button>
+                                                </td>
+                                                @break
+                                            @case('kuis')
+                                                <td data-col="kuis">
+                                                    @if ($quiz)
+                                                        @if ($quiz->has_pretest)<span class="badge badge-secondary">Pretest</span>@endif
+                                                        @if ($quiz->has_posttest)<span class="badge badge-secondary">Posttest</span>@endif
+                                                    @elseif ($quizSettings && auth()->user()->can('update', $document))
+                                                        <span class="badge badge-secondary">Kuis belum ada soal</span>
+                                                    @else{!! $emptyCell !!}@endif
+                                                </td>
+                                                @break
+                                            @case('status')
+                                                <td data-col="status">
+                                                    @if ($document->trashed())
+                                                        <span class="badge badge-danger">Terhapus</span>
+                                                    @elseif ($document->is_active)
+                                                        <span class="badge badge-success">Aktif</span>
+                                                    @else
+                                                        <span class="badge badge-secondary">Nonaktif</span>
+                                                    @endif
+                                                </td>
+                                                @break
+                                            @case('ditambahkan')
+                                            @case('diperbarui')
+                                            @case('dihapus')
+                                                <td data-col="{{ $key }}" class="dt-num">{!! $date ? e($date->format('d/m/Y H:i')) : $emptyCell !!}</td>
+                                                @break
+                                            @default
+                                                <td data-col="{{ $key }}">
+                                                    @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                                </td>
+                                        @endswitch
+                                    @endforeach
+                                    <td class="text-right text-nowrap col-sticky-end">
                                         <div class="d-inline-flex align-items-center gap-1">
                                             @if($quiz && $document->is_active)
                                                 {{-- Dokumen ber-kuis dibuka lewat halaman pretest -> dokumen -> posttest, juga oleh pengelola (ada tombol pratinjau di sana). --}}
@@ -196,20 +201,26 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8">
-                                        @if ($trashed)
-                                            <x-empty-state icon="fa-trash-restore" title="Tidak ada dokumen yang dihapus." text="Dokumen yang dihapus akan muncul di sini dan bisa dipulihkan." />
-                                        @else
-                                            <x-empty-state icon="fa-file-alt" title="Belum ada dokumen" text="Dokumen yang ditambahkan akan muncul di sini.">@can('create', \App\Models\Document::class)<a href="{{ route('document.create') }}" class="btn btn-primary btn-sm">Tambah Dokumen</a>@endcan</x-empty-state>
-                                        @endif
+                                    <td colspan="{{ count($columns) + 1 }}" class="text-wrap table-empty-cell">
+                                        <div class="table-empty-sticky">
+                                            @if ($table->isNarrowed())
+                                                <x-empty-state icon="fa-search" title="Tidak ada dokumen yang cocok" text="Ubah kata pencarian atau lepas filternya.">
+                                                    <a href="{{ route('document.index', $trashed ? ['tab' => 'terhapus'] : []) }}" class="btn btn-default btn-sm">Tampilkan semua dokumen</a>
+                                                </x-empty-state>
+                                            @elseif ($trashed)
+                                                <x-empty-state icon="fa-trash-restore" title="Tidak ada dokumen yang dihapus." text="Dokumen yang dihapus akan muncul di sini dan bisa dipulihkan." />
+                                            @else
+                                                <x-empty-state icon="fa-file-alt" title="Belum ada dokumen" text="Dokumen yang ditambahkan akan muncul di sini.">@can('create', \App\Models\Document::class)<a href="{{ route('document.create') }}" class="btn btn-primary btn-sm">Tambah Dokumen</a>@endcan</x-empty-state>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
                             @endforelse
                         </tbody>
                     </table>
                 </div>
-                <x-list-footer :items="$documents" :noun="$trashed ? 'dokumen terhapus' : 'dokumen'" />
-            </div>
+                <x-data-table.footer :items="$documents" :noun="$trashed ? 'dokumen terhapus' : 'dokumen'" :table="$table" />
+            </x-data-table>
         </div>
     </section>
 

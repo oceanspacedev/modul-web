@@ -27,6 +27,7 @@ use App\Services\WhatsAppService;
 use App\Support\Ai\AiSettings;
 use App\Support\QuizRules;
 use App\Support\TrainingEvaluationForm;
+use App\Support\TrainingTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -62,27 +63,25 @@ class TrainingController extends Controller
     /**
      * Display a listing of trainings
      */
-    public function index(): View
+    public function index(Request $request): View
     {
         // The list only shows how many participants each training has, so count them instead of loading them.
-        $trainings = Training::with('trainer')
-            ->withCount('participants')
-            ->filter()
-            ->latest('training_date')
-            ->paginate(15);
-
-        $stats = [
-            'total' => Training::count(),
-            'scheduled' => Training::where('status', TrainingStatus::Scheduled)->count(),
-            'ongoing' => Training::where('status', TrainingStatus::Ongoing)->count(),
-            'completed' => Training::where('status', TrainingStatus::Completed)->count(),
-        ];
+        $table = new TrainingTable(
+            $request,
+            Training::with('trainer.divisi')->withCount('participants'),
+            User::withTrashed()->whereIn('id', Training::query()->select('trainer_id'))->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
+        );
+        $counts = $table->statusCounts();
 
         return view('training.index', [
             'title' => 'Pelatihan & Training',
             'active' => 'training',
-            'trainings' => $trainings,
-            'stats' => $stats,
+            'table' => $table,
+            'trainings' => $table->rows(),
+            'stats' => [
+                'total' => $counts->sum(),
+                ...collect(TrainingStatus::cases())->mapWithKeys(fn (TrainingStatus $status) => [$status->value => $counts[$status->value] ?? 0])->all(),
+            ],
         ]);
     }
 

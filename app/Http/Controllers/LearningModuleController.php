@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Video;
 use App\Support\LearningModuleProgress;
+use App\Support\LearningModuleTable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Attributes\Controllers\Authorize;
@@ -26,19 +27,20 @@ class LearningModuleController extends Controller
 {
     public function index(Request $request): View
     {
-        $modules = LearningModule::standalone()
-            ->with(['divisis', 'roles'])
-            ->withCount(['items', 'questions'])
-            ->withCount(['attempts as participants_count' => fn ($query) => $query->select(DB::raw('count(distinct user_id)'))])
-            ->when($request->filled('search'), fn ($query) => $query->where('title', 'like', '%'.$request->search.'%'))
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
+        $table = new LearningModuleTable(
+            $request,
+            LearningModule::standalone()
+                ->with(['divisis', 'roles'])
+                ->withCount(['items', 'questions'])
+                ->withCount(['attempts as participants_count' => fn ($query) => $query->select(DB::raw('count(distinct user_id)'))]),
+            Divisi::orderBy('name')->get(['id', 'name']),
+        );
 
         return view('learning_module.index', [
             'title' => 'Modul Belajar',
             'active' => 'learning-module',
-            'modules' => $modules,
+            'table' => $table,
+            'modules' => $table->rows(),
         ]);
     }
 

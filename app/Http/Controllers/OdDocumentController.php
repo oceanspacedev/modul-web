@@ -7,6 +7,7 @@ use App\Models\DocumentCategory;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
 use App\Services\OdDocumentService;
+use App\Support\OdDocumentTable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -23,42 +24,31 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class OdDocumentController extends Controller
 {
-    public const SORTS = ['new' => 'Terbaru', 'old' => 'Terlama', 'open' => 'Belum selesai dulu'];
-
     public function __construct(private OdDocumentService $documents) {}
 
+    /** Daftar dokumen: satu kolom satu data, kolom yang tampil dipilih pengguna (lihat OdDocumentTable). */
     public function index(Request $request): View
     {
-        $user = $request->user();
         $statuses = OdDocumentStatus::ordered()->get();
+        $categories = DocumentCategory::ordered()->get();
 
-        $base = OdDocument::query()->manual()->visibleTo($user)
-            ->when($request->filled('search'), fn (Builder $q) => $q->where('title', 'like', '%'.$request->string('search')->trim().'%'))
-            ->when($request->filled('jenis'), fn (Builder $q) => $q->where('jenis', $request->string('jenis')));
-
-        $counts = (clone $base)->selectRaw('od_document_status_id, count(*) as total')->groupBy('od_document_status_id')->pluck('total', 'od_document_status_id');
-
-        $sort = array_key_exists($request->query('sort'), self::SORTS) ? $request->query('sort') : 'new';
-        $documents = $base
-            ->when($request->filled('status'), fn (Builder $q) => $q->where('od_document_status_id', $request->integer('status')))
-            ->with('status')
-            ->withCount(['activities' => fn (Builder $q) => $q->reported()])
-            ->when($sort === 'open', fn (Builder $q) => $q->orderByRaw(
-                'case when od_document_status_id in ('.$statuses->where('type', OdDocumentStatus::TYPE_OPEN)->pluck('id')->push(0)->implode(',').') then 0 else 1 end'
-            ))
-            ->orderBy('submitted_at', $sort === 'old' ? 'asc' : 'desc')
-            ->orderBy('id', $sort === 'old' ? 'asc' : 'desc')
-            ->paginate(25)
-            ->withQueryString();
+        $table = new OdDocumentTable(
+            $request,
+            OdDocument::query()->manual()->visibleTo($request->user())
+                ->with('status')
+                ->withCount(['activities' => fn (Builder $q) => $q->reported()]),
+            $statuses,
+            $categories,
+        );
 
         return view('od-report.documents.index', [
             'title' => 'Approval Dokumen',
             'active' => 'od-documents',
-            'documents' => $documents,
+            'table' => $table,
+            'documents' => $table->rows(),
             'statuses' => $statuses,
-            'categories' => DocumentCategory::ordered()->get(),
-            'counts' => $counts,
-            'sort' => $sort,
+            'categories' => $categories,
+            'counts' => $table->statusCounts(),
         ]);
     }
 

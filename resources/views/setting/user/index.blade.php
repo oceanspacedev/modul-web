@@ -44,16 +44,13 @@
         <div class="container-fluid">
             <x-flash />
 
-            <ul class="nav nav-tabs mb-3">
-                <li class="nav-item">
-                    <a class="nav-link {{ $archived ? '' : 'active' }}" href="{{ route('user.index', request()->except(['tab', 'page'])) }}">Semua</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ $archived ? 'active' : '' }}" href="{{ route('user.index', [...request()->except('page'), 'tab' => 'arsip']) }}">Arsip</a>
-                </li>
-            </ul>
-
             <x-data-table :name="App\Support\UserTable::KEY" :columns="$columns" class="card">
+                <x-data-table.tabs :tabs="[
+                    ['key' => 'semua', 'label' => 'Semua', 'icon' => 'fas fa-users', 'active' => ! $archived,
+                        'url' => route('user.index', request()->except(['tab', 'page']))],
+                    ['key' => 'arsip', 'label' => 'Arsip', 'icon' => 'fas fa-archive', 'active' => (bool) $archived,
+                        'url' => route('user.index', [...request()->except('page'), 'tab' => 'arsip'])],
+                ]" />
                 <div class="card-header filter-toolbar data-table-toolbar">
                     <form action="{{ route('user.index') }}" method="GET" class="data-table-search m-0" role="search">
                         @foreach ($table->searchParams() as $name => $value)
@@ -219,7 +216,7 @@
                     </div>
                 @endunless
 
-                <x-list-footer :items="$users" noun="user" />
+                <x-data-table.footer :items="$users" noun="user" :table="$table" />
             </x-data-table>
         </div>
     </section>

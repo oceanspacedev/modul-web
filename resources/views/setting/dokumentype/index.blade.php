@@ -17,54 +17,10 @@
         <div class="container-fluid">
             <x-flash :with-errors="false" />
 
-            <div class="card">
-                {{-- Pencarian dan pembagian halaman dijalankan server; mengetik langsung mencari (lihat layout.footer). --}}
-                <div class="card-header filter-toolbar">
-                    <form action="{{ route('dokumentype.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
-                        <x-search-field placeholder="Cari tipe dokumen..." :clear-url="route('dokumentype.index')" />
-                    </form>
-                </div>
-                <div class="card-body table-responsive p-0">
-                    <table class="table table-head-fixed text-nowrap">
-                        <thead>
-                            <tr>
-                                <th style="width: 60px;" class="text-center">No</th>
-                                <th>Nama Tipe Dokumen</th>
-                                <th style="width: 140px;" class="text-right">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($dokumentypes as $dokumentype)
-                                <tr>
-                                    <td class="text-center text-muted">{{ $dokumentypes->firstItem() + $loop->index }}</td>
-                                    <td><strong>{{ $dokumentype->name }}</strong></td>
-                                    <td class="text-right">
-                                        <div class="d-inline-flex align-items-center gap-1">
-                                            <a href="{{ route('dokumentype.edit', $dokumentype) }}" class="btn btn-default btn-xs">Edit</a>
-                                            <form action="{{ route('dokumentype.destroy', $dokumentype) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus tipe dokumen '.$dokumentype->name.'?' }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="3" class="text-wrap">
-                                        @if (filled(request('search')))
-                                            <x-empty-state icon="fa-search" title="Tidak ada hasil" text="Tidak ada tipe dokumen yang cocok dengan pencarian ini." />
-                                        @else
-                                            <x-empty-state icon="fa-folder" title="Belum ada tipe dokumen" text="Tambahkan tipe dokumen pertama untuk mengelompokkan dokumen."><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#adddokumentype">Tambah Tipe Dokumen</button></x-empty-state>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                <x-list-footer :items="$dokumentypes" noun="tipe dokumen" />
-            </div>
+            @include('setting.partials.master-table', [
+                'routeBase' => 'dokumentype', 'noun' => 'tipe dokumen', 'emptyIcon' => 'fa-folder',
+                'emptyText' => 'Tambahkan tipe dokumen pertama untuk mengelompokkan dokumen.', 'addLabel' => 'Tambah Tipe Dokumen', 'addTarget' => '#adddokumentype',
+            ])
         </div>
     </section>
 

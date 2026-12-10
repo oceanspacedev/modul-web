@@ -104,7 +104,7 @@ final class UserTable extends DataTable
 
         $this->orderRows($query);
 
-        return $query->paginate(self::PER_PAGE)->withQueryString();
+        return $this->paginate($query);
     }
 
     /**
@@ -115,21 +115,11 @@ final class UserTable extends DataTable
      */
     private function orderRows(Builder $query): void
     {
-        $expression = $this->sortExpression($this->sort);
-        [$sql, $bindings] = $expression instanceof QueryBuilder
-            ? ['('.$expression->toSql().')', $expression->getBindings()]
-            : [$query->getQuery()->getGrammar()->wrap($expression), []];
-        $text = self::sortTypeOf($this->sort) === 'text';
         // Jabatan: "naik" berarti level tertinggi dulu.
         $direction = self::sortTypeOf($this->sort) === 'rank' ? ($this->direction === 'asc' ? 'desc' : 'asc') : $this->direction;
 
-        $query->orderByRaw(
-            $text ? "case when {$sql} is null or {$sql} = '' then 1 else 0 end" : "case when {$sql} is null then 1 else 0 end",
-            $text ? [...$bindings, ...$bindings] : $bindings,
-        )
-            ->orderByRaw("{$sql} {$direction}", $bindings)
-            ->orderBy('users.nama_lengkap')
-            ->orderBy('users.id');
+        $this->orderBlanksLast($query, $this->sortExpression($this->sort), $direction);
+        $query->orderBy('users.nama_lengkap')->orderBy('users.id');
     }
 
     /** Kolom atau subquery yang diurutkan untuk tiap kolom tabel. */

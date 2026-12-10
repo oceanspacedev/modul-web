@@ -17,56 +17,10 @@
         <div class="container-fluid">
             <x-flash :with-errors="false" />
 
-            <div class="card">
-                {{-- Pencarian dan pembagian halaman dijalankan server; mengetik langsung mencari (lihat layout.footer). --}}
-                <div class="card-header filter-toolbar">
-                    <form action="{{ route('area.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
-                        <x-search-field placeholder="Cari area..." :clear-url="route('area.index')" />
-                    </form>
-                </div>
-                <div class="card-body table-responsive p-0">
-                    <table class="table table-head-fixed text-nowrap">
-                        <thead>
-                            <tr>
-                                <th style="width: 60px;" class="text-center">No</th>
-                                <th>Nama Area</th>
-                                <th style="width: 160px;">Jumlah Karyawan</th>
-                                <th style="width: 140px;" class="text-right">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($areas as $area)
-                                <tr>
-                                    <td class="text-center text-muted">{{ $areas->firstItem() + $loop->index }}</td>
-                                    <td><strong>{{ $area->name }}</strong></td>
-                                    <td>{{ $area->users_count }}</td>
-                                    <td class="text-right">
-                                        <div class="d-inline-flex align-items-center gap-1">
-                                            <a href="{{ route('area.edit', $area) }}" class="btn btn-default btn-xs">Edit</a>
-                                            <form action="{{ route('area.destroy', $area) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus area '.$area->name.'?' }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="4" class="text-wrap">
-                                        @if (filled(request('search')))
-                                            <x-empty-state icon="fa-search" title="Tidak ada hasil" text="Tidak ada area yang cocok dengan pencarian ini." />
-                                        @else
-                                            <x-empty-state icon="fa-building" title="Belum ada area" text="Tambahkan badan usaha pertama untuk mulai mengelompokkan karyawan."><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addArea">Tambah Area</button></x-empty-state>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                <x-list-footer :items="$areas" noun="area" />
-            </div>
+            @include('setting.partials.master-table', [
+                'routeBase' => 'area', 'noun' => 'area', 'emptyIcon' => 'fa-building',
+                'emptyText' => 'Tambahkan badan usaha pertama untuk mulai mengelompokkan karyawan.', 'addLabel' => 'Tambah Area', 'addTarget' => '#addArea',
+            ])
         </div>
     </section>
 
