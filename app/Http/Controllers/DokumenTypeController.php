@@ -31,15 +31,6 @@ class DokumenTypeController extends Controller
         return to_route('dokumentype.index')->with('success', 'Berhasil menambahkan tipe dokumen');
     }
 
-    public function edit(DokumenType $dokumentype): View
-    {
-        return view('setting.dokumentype.edit', [
-            'title' => 'Tipe Dokumen',
-            'active' => 'setting',
-            'dokumentype' => $dokumentype,
-        ]);
-    }
-
     public function update(DokumenTypeRequest $request, DokumenType $dokumentype): RedirectResponse
     {
         $dokumentype->update($request->validated());

@@ -29,7 +29,10 @@ class MasterDataTest extends TestCase
         $this->assertSame(1, (int) $divisi->area_id);
         $this->assertSame($manager->id, (int) $divisi->manager_id);
 
-        $this->actingAs($this->admin())->get("/divisi/{$divisi->id}/edit")->assertOk()->assertSee('MARKETING');
+        // Tidak ada halaman edit terpisah: daftar membawa data barisnya untuk panel edit.
+        $this->actingAs($this->admin())->get("/divisi/{$divisi->id}/edit")->assertNotFound();
+        $this->actingAs($this->admin())->get('/divisi')->assertOk()
+            ->assertSee('data-record-edit', false)->assertSee('&quot;name&quot;:&quot;MARKETING&quot;', false);
 
         $this->actingAs($this->admin())->put("/divisi/{$divisi->id}", ['name' => 'Sales'])->assertRedirect('/divisi');
         $this->assertSame('SALES', $divisi->fresh()->name);
@@ -67,7 +70,10 @@ class MasterDataTest extends TestCase
         $area = Area::where('name', 'PT JAKARTA')->firstOrFail();
 
         $this->actingAs($this->admin())->get('/area')->assertOk()->assertSee('PT JAKARTA');
-        $this->actingAs($this->admin())->get("/area/{$area->id}/edit")->assertOk()->assertSee('PT JAKARTA');
+        // Tidak ada halaman edit terpisah: daftar membawa data barisnya untuk panel edit.
+        $this->actingAs($this->admin())->get("/area/{$area->id}/edit")->assertNotFound();
+        $this->actingAs($this->admin())->get('/area')->assertOk()
+            ->assertSee('data-record-edit', false)->assertSee('&quot;name&quot;:&quot;PT JAKARTA&quot;', false);
 
         $this->actingAs($this->admin())->put("/area/{$area->id}", ['name' => 'pt bandung'])->assertRedirect('/area');
         $this->assertSame('PT BANDUNG', $area->fresh()->name);
@@ -113,7 +119,10 @@ class MasterDataTest extends TestCase
         $position = Position::where('name', 'SALES EXECUTIVE')->firstOrFail();
 
         $this->actingAs($this->admin())->get('/position')->assertOk()->assertSee('SALES EXECUTIVE');
-        $this->actingAs($this->admin())->get("/position/{$position->id}/edit")->assertOk()->assertSee('SALES EXECUTIVE');
+        // Tidak ada halaman edit terpisah: daftar membawa data barisnya untuk panel edit.
+        $this->actingAs($this->admin())->get("/position/{$position->id}/edit")->assertNotFound();
+        $this->actingAs($this->admin())->get('/position')->assertOk()
+            ->assertSee('data-record-edit', false)->assertSee('&quot;name&quot;:&quot;SALES EXECUTIVE&quot;', false);
 
         $this->actingAs($this->admin())->put("/position/{$position->id}", ['name' => 'account manager'])->assertRedirect('/position');
         $this->assertSame('ACCOUNT MANAGER', $position->fresh()->name);
@@ -194,18 +203,31 @@ class MasterDataTest extends TestCase
     }
 
     #[DataProvider('masterDataForms')]
-    public function test_failed_edit_keeps_the_typed_name_and_shows_its_error(string $route, string $model): void
+    public function test_failed_edit_reopens_the_panel_in_edit_mode_with_the_typed_name_and_its_error(string $route, string $model): void
     {
         $record = $model::create(['name' => 'ASLI']);
         $model::create(['name' => 'DUPLIKAT']);
 
-        $this->actingAs($this->admin())->from("/{$route}/{$record->id}/edit")->put("/{$route}/{$record->id}", ['name' => 'DUPLIKAT'])
-            ->assertRedirect("/{$route}/{$record->id}/edit");
+        $this->actingAs($this->admin())->from("/{$route}")
+            ->put("/{$route}/{$record->id}", ['name' => 'DUPLIKAT', '_record_id' => $record->id])
+            ->assertRedirect("/{$route}");
+        $this->assertSame('ASLI', $record->fresh()->name);
 
-        $this->actingAs($this->admin())->get("/{$route}/{$record->id}/edit")
+        // Panel terbuka lagi sebagai edit data yang sama: form menuju alamat update-nya dengan method PUT.
+        $this->actingAs($this->admin())->get("/{$route}")
             ->assertOk()
+            ->assertSee('data-show-on-load', false)
+            ->assertSee('action="'.url("/{$route}/{$record->id}").'"', false)
+            ->assertSee('<input type="hidden" name="_method" value="PUT" >', false)
+            ->assertSee('Simpan Perubahan')
             ->assertSee('value="DUPLIKAT"', false)
             ->assertSee('is-invalid', false)
             ->assertSee('invalid-feedback', false);
+
+        // Setelah itu panel kembali ke mode tambah.
+        $this->actingAs($this->admin())->get("/{$route}")
+            ->assertDontSee('data-show-on-load', false)
+            ->assertSee('action="'.url("/{$route}").'"', false)
+            ->assertSee('name="_method" value="PUT" disabled', false);
     }
 }

@@ -6,7 +6,8 @@
     $records      hasil $table->rows()
     $routeBase    awalan nama route resource-nya (area, position, dokumentype)
     $noun         sebutan datanya di kalimat (area, posisi, tipe dokumen)
-    $emptyIcon, $emptyText, $addLabel, $addTarget   isi tampilan saat belum ada data
+    $panel        selector x-record-panel halaman ini (mis. #areaPanel); Tambah dan Edit membukanya
+    $emptyIcon, $emptyText, $addLabel   isi tampilan saat belum ada data
 --}}
 @php
     $columns = $table->columns();
@@ -47,7 +48,7 @@
                             @php $key = $column['key']; @endphp
                             @if ($key === 'nama')
                                 <td data-col="nama" class="dt-col-primary">
-                                    <a href="{{ route($routeBase.'.edit', $record) }}" class="dt-primary-link dt-truncate" title="{{ $record->name }}">{{ $record->name }}</a>
+                                    <a href="#" class="dt-primary-link dt-truncate" title="{{ $record->name }}" data-record-edit="{{ $panel }}" data-record="{{ json_encode(['id' => $record->id, 'name' => $record->name]) }}">{{ $record->name }}</a>
                                 </td>
                             @elseif ($table->isCount($key))
                                 <td data-col="{{ $key }}" class="dt-num">{{ $table->countOf($record, $key) }}</td>
@@ -57,7 +58,7 @@
                         @endforeach
                         <td class="text-right text-nowrap col-sticky-end">
                             <div class="d-inline-flex align-items-center gap-1">
-                                <a href="{{ route($routeBase.'.edit', $record) }}" class="btn btn-default btn-xs">Edit</a>
+                                <button type="button" class="btn btn-default btn-xs" data-record-edit="{{ $panel }}" data-record="{{ json_encode(['id' => $record->id, 'name' => $record->name]) }}">Edit</button>
                                 <form action="{{ route($routeBase.'.destroy', $record) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus '.$noun.' '.$record->name.'?' }}">
                                     @csrf
                                     @method('DELETE')
@@ -75,7 +76,7 @@
                                         <a href="{{ route($routeBase.'.index') }}" class="btn btn-default btn-sm">Tampilkan semua {{ $noun }}</a>
                                     </x-empty-state>
                                 @else
-                                    <x-empty-state :icon="$emptyIcon" :title="'Belum ada '.$noun" :text="$emptyText"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="{{ $addTarget }}">{{ $addLabel }}</button></x-empty-state>
+                                    <x-empty-state :icon="$emptyIcon" :title="'Belum ada '.$noun" :text="$emptyText"><button type="button" class="btn btn-primary btn-sm" data-record-add="{{ $panel }}">{{ $addLabel }}</button></x-empty-state>
                                 @endif
                             </div>
                         </td>
