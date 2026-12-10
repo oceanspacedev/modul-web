@@ -131,7 +131,8 @@ class DataTableListsTest extends TestCase
 
         // Tab status menghitung menurut pencarian dan filter lain, dan mempertahankannya di tautannya.
         $this->page('training.index', ['platform' => 'zoom'])
-            ->assertSee('Semua (1)')->assertSee('Selesai (1)')->assertSee('Berlangsung (0)')
+            ->assertSee('data-tab="semua" data-count="1"', false)->assertSee('data-tab="completed" data-count="1"', false)
+            ->assertSee('data-tab="ongoing" data-count="0"', false)
             ->assertSee('platform=zoom&amp;status=completed', false);
 
         // Nilai tak dikenal diabaikan, bukan membuat error.
@@ -250,7 +251,8 @@ class DataTableListsTest extends TestCase
         $this->assertSame('SOP Retur', $titles($leader, ['sort' => 'catatan', 'arah' => 'desc'])[0]);
 
         // Tab status menghitung menurut filter lain.
-        $list($leader, ['jenis' => 'SOP'])->assertSee('Semua (2)')->assertSee($done->name.' (0)');
+        $list($leader, ['jenis' => 'SOP'])->assertSee('data-tab="semua" data-count="2"', false)
+            ->assertSee('data-tab="'.$done->id.'" data-count="0"', false);
     }
 
     public function test_learning_module_list_filters_by_status_mode_and_target_division(): void

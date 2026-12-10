@@ -25,20 +25,15 @@
         <div class="container-fluid">
             <x-flash />
 
-            @can('restore', App\Models\Document::class)
-                <ul class="nav nav-tabs mb-3">
-                    <li class="nav-item">
-                        <a class="nav-link {{ $trashed ? '' : 'active' }}" href="{{ route('document.index', request()->except(['tab', 'page'])) }}">Dokumen</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ $trashed ? 'active' : '' }}" href="{{ route('document.index', [...request()->except('page'), 'tab' => 'terhapus']) }}">
-                            <i class="fas fa-trash-restore"></i> Terhapus
-                        </a>
-                    </li>
-                </ul>
-            @endcan
-
             <x-data-table :name="App\Support\DocumentTable::KEY" :columns="$columns" class="card">
+                @can('restore', App\Models\Document::class)
+                    <x-data-table.tabs :tabs="[
+                        ['key' => 'dokumen', 'label' => 'Dokumen', 'icon' => 'fas fa-file-alt', 'active' => ! $trashed,
+                            'url' => route('document.index', request()->except(['tab', 'page']))],
+                        ['key' => 'terhapus', 'label' => 'Terhapus', 'icon' => 'fas fa-trash-restore', 'active' => (bool) $trashed,
+                            'url' => route('document.index', [...request()->except('page'), 'tab' => 'terhapus'])],
+                    ]" />
+                @endcan
                 <div class="card-header filter-toolbar data-table-toolbar">
                     <form action="{{ route('document.index') }}" method="GET" class="data-table-search m-0" role="search">
                         @foreach ($table->searchParams() as $name => $value)

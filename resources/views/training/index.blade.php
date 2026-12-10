@@ -25,13 +25,14 @@
         <x-flash />
 
         <x-data-table :name="App\Support\TrainingTable::KEY" :columns="$columns" class="card">
+            <x-data-table.tabs label="Status pelatihan" :tabs="[
+                ['key' => 'semua', 'label' => 'Semua', 'url' => $table->statusUrl(null), 'active' => $table->activeStatus() === null, 'count' => $stats['total']],
+                ...array_map(fn ($status) => [
+                    'key' => $status->value, 'label' => $status->label(), 'url' => $table->statusUrl($status->value),
+                    'active' => $table->activeStatus() === $status->value, 'count' => $stats[$status->value],
+                ], [App\Enums\TrainingStatus::Scheduled, App\Enums\TrainingStatus::Ongoing, App\Enums\TrainingStatus::Completed]),
+            ]" />
             <div class="card-header filter-toolbar data-table-toolbar">
-                <div class="btn-group btn-group-sm filter-tabs flex-wrap">
-                    <a href="{{ $table->statusUrl(null) }}" class="btn {{ $table->activeStatus() === null ? 'btn-secondary active' : 'btn-default' }}">Semua ({{ $stats['total'] }})</a>
-                    @foreach ([App\Enums\TrainingStatus::Scheduled, App\Enums\TrainingStatus::Ongoing, App\Enums\TrainingStatus::Completed] as $status)
-                        <a href="{{ $table->statusUrl($status->value) }}" class="btn {{ $table->activeStatus() === $status->value ? 'btn-secondary active' : 'btn-default' }}">{{ $status->label() }} ({{ $stats[$status->value] }})</a>
-                    @endforeach
-                </div>
                 <form action="{{ route('training.index') }}" method="GET" class="data-table-search m-0" role="search">
                     @foreach ($table->searchParams() as $name => $value)
                         <input type="hidden" name="{{ $name }}" value="{{ $value }}">

@@ -28,13 +28,14 @@
         @endforeach
 
         <x-data-table :name="App\Support\OdDocumentTable::KEY" :columns="$columns" class="card">
+            <x-data-table.tabs label="Status dokumen" :tabs="[
+                ['key' => 'semua', 'label' => 'Semua', 'url' => $table->statusUrl(null), 'active' => $table->activeStatus() === null, 'count' => $counts->sum()],
+                ...$statuses->map(fn ($status) => [
+                    'key' => $status->id, 'label' => $status->name, 'url' => $table->statusUrl($status->id),
+                    'active' => $table->activeStatus() === $status->id, 'count' => $counts[$status->id] ?? 0,
+                ])->all(),
+            ]" />
             <div class="card-header filter-toolbar data-table-toolbar">
-                <div class="btn-group btn-group-sm filter-tabs flex-wrap">
-                    <a href="{{ $table->statusUrl(null) }}" class="btn {{ $table->activeStatus() === null ? 'btn-secondary active' : 'btn-default' }}">Semua ({{ $counts->sum() }})</a>
-                    @foreach ($statuses as $status)
-                        <a href="{{ $table->statusUrl($status->id) }}" class="btn {{ $table->activeStatus() === $status->id ? 'btn-secondary active' : 'btn-default' }}">{{ $status->name }} ({{ $counts[$status->id] ?? 0 }})</a>
-                    @endforeach
-                </div>
                 <form action="{{ route('od-report.documents.index') }}" method="GET" class="data-table-search m-0" role="search">
                     @foreach ($table->searchParams() as $name => $value)
                         <input type="hidden" name="{{ $name }}" value="{{ $value }}">
