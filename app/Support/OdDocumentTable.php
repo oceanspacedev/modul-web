@@ -30,6 +30,8 @@ final class OdDocumentTable extends DataTable
 
     protected const COLUMNS = [
         'judul' => ['label' => 'Dokumen', 'icon' => 'fas fa-file-signature', 'visible' => true, 'locked' => true],
+        // Status paling sering diubah dari daftar ini, jadi letaknya tepat setelah nama dokumen.
+        'status' => ['label' => 'Status', 'icon' => 'fas fa-dot-circle', 'visible' => true, 'sort' => 'stage'],
         'jenis' => ['label' => 'Jenis', 'icon' => 'fas fa-folder', 'visible' => true],
         'badan_usaha' => ['label' => 'Badan usaha', 'icon' => 'fas fa-briefcase', 'visible' => true],
         'permintaan' => ['label' => 'Permintaan', 'icon' => 'fas fa-hashtag', 'visible' => true],
@@ -39,7 +41,6 @@ final class OdDocumentTable extends DataTable
         'selesai' => ['label' => 'Selesai', 'icon' => 'fas fa-calendar-check', 'sort' => 'date'],
         'aktivitas' => ['label' => 'Aktivitas', 'icon' => 'fas fa-tasks', 'sort' => 'number'],
         'catatan' => ['label' => 'Catatan', 'icon' => 'fas fa-sticky-note', 'visible' => true],
-        'status' => ['label' => 'Status', 'icon' => 'fas fa-dot-circle', 'visible' => true, 'sort' => 'stage'],
         'diperbarui' => ['label' => 'Diperbarui', 'icon' => 'fas fa-history', 'sort' => 'date'],
     ];
 
