@@ -4894,6 +4894,106 @@ body.sidebar-mini .modal:not(.modal-center) .modal-footer {
     flex-shrink: 0;
 }
 
+/* Isi panel memakai skala teks yang sama dengan halaman: 16px judul, 14px isi dan label, 13px keterangan. */
+body.sidebar-mini .modal:not(.modal-center) .modal-title {
+    font-size: 16px !important;
+    font-weight: 500 !important;
+    line-height: 24px;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-body,
+body.sidebar-mini .modal:not(.modal-center) .modal-body label,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .custom-control-label,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .form-control {
+    font-size: 14px;
+    line-height: 20px;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-header .close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin: -4px -8px -4px auto;
+    padding: 0;
+    border-radius: var(--radius-lg);
+    font-size: 20px;
+    line-height: 1;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-header .close:hover {
+    background: var(--gray-100);
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-footer {
+    padding: 12px 24px !important;
+    background: var(--surface-raised) !important;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-footer .btn {
+    min-height: 36px;
+    padding-inline: 16px;
+    font-size: 14px;
+}
+
+/* Pilihan waktu langkah (Buka/Atur waktu): tiap pilihan satu baris berbingkai, isiannya di kanan. */
+.phase-choice-intro {
+    margin: 0 0 20px;
+    color: var(--gray-600);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.phase-choice-title {
+    margin: 20px 0 8px;
+    color: var(--gray-950);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#phaseOpenChoice > .phase-choice-title:first-child {
+    margin-top: 0;
+}
+
+.phase-choice.custom-control {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    min-height: 48px;
+    margin-bottom: 8px;
+    padding: 8px 12px 8px 44px;
+    border: 1px solid var(--ring);
+    border-radius: var(--radius-lg);
+}
+
+.phase-choice.custom-control:has(.custom-control-input:checked) {
+    border-color: var(--primary-500);
+    background: var(--gray-50);
+}
+
+.phase-choice .custom-control-label {
+    flex: 1 1 auto;
+    margin: 0;
+    cursor: pointer;
+}
+
+.phase-choice-input {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.phase-choice-input .form-control {
+    width: 7rem;
+}
+
+.phase-choice-input input[type="number"] {
+    width: 5rem;
+}
+
 @media (max-width: 575.98px) {
     body.sidebar-mini .modal:not(.modal-center) .modal-header,
     body.sidebar-mini .modal:not(.modal-center) .modal-body,

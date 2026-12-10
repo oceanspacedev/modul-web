@@ -300,40 +300,46 @@
                     </div>
                     <div class="modal-body">
                         @php $phaseScheduleDate = $training->scheduleDate(); @endphp
-                        <p class="text-muted small" id="phaseTimeModalIntro"
+                        <p class="phase-choice-intro" id="phaseTimeModalIntro"
                             data-default="Jam buka dan jam tutup berlaku sama untuk semua peserta. Setelah jam tutup lewat, kuis terkunci sendiri dan peserta yang belum mengerjakan tidak mendapat nilai.">
                             Jam buka dan jam tutup berlaku sama untuk semua peserta. Setelah jam tutup lewat, kuis terkunci
                             sendiri dan peserta yang belum mengerjakan tidak mendapat nilai.
                         </p>
 
                         <div id="phaseOpenChoice">
-                            <div class="text-sm font-weight-bold mb-2">Dibuka</div>
-                            <div class="custom-control custom-radio mb-2">
+                            <div class="phase-choice-title">Dibuka</div>
+                            <div class="custom-control custom-radio phase-choice">
                                 <input type="radio" class="custom-control-input" id="openModeNow" name="open_mode" value="now">
                                 <label class="custom-control-label" for="openModeNow">Sekarang</label>
                             </div>
-                            <div class="custom-control custom-radio mb-3">
+                            <div class="custom-control custom-radio phase-choice">
                                 <input type="radio" class="custom-control-input" id="openModeClock" name="open_mode" value="clock">
                                 <label class="custom-control-label" for="openModeClock">Otomatis pada pukul</label>
-                                <input type="time" class="form-control form-control-sm d-inline-block w-auto ml-2 align-middle" name="open_time" aria-label="Jam buka" data-pick="open_mode:clock">
-                                <span class="text-muted small ml-1">WIB, {{ $phaseScheduleDate->isToday() ? 'hari ini' : $phaseScheduleDate->translatedFormat('j M Y') }}</span>
+                                <span class="phase-choice-input">
+                                    <input type="time" class="form-control form-control-sm" name="open_time" aria-label="Jam buka" data-pick="open_mode:clock">
+                                    <span class="text-muted">WIB, {{ $phaseScheduleDate->isToday() ? 'hari ini' : $phaseScheduleDate->translatedFormat('j M Y') }}</span>
+                                </span>
                             </div>
-                            <div class="text-sm font-weight-bold mb-2">Ditutup</div>
+                            <div class="phase-choice-title">Ditutup</div>
                         </div>
 
-                        <div class="custom-control custom-radio mb-2">
+                        <div class="custom-control custom-radio phase-choice">
                             <input type="radio" class="custom-control-input" id="closeModeClock" name="close_mode" value="clock">
                             <label class="custom-control-label" for="closeModeClock">Otomatis pada pukul</label>
-                            <input type="time" class="form-control form-control-sm d-inline-block w-auto ml-2 align-middle" name="close_time" aria-label="Jam tutup" data-pick="close_mode:clock">
-                            <span class="text-muted small ml-1">WIB</span>
+                            <span class="phase-choice-input">
+                                <input type="time" class="form-control form-control-sm" name="close_time" aria-label="Jam tutup" data-pick="close_mode:clock">
+                                <span class="text-muted">WIB</span>
+                            </span>
                         </div>
-                        <div class="custom-control custom-radio mb-2">
+                        <div class="custom-control custom-radio phase-choice">
                             <input type="radio" class="custom-control-input" id="closeModeMinutes" name="close_mode" value="minutes">
                             <label class="custom-control-label" for="closeModeMinutes">Otomatis setelah</label>
-                            <input type="number" min="1" max="{{ \App\Support\QuizRules::MAX_DURATION_MINUTES }}" class="form-control form-control-sm d-inline-block ml-2 align-middle" style="width: 5rem;" name="close_minutes" aria-label="Lama terbuka dalam menit" data-pick="close_mode:minutes">
-                            <span class="small ml-1" id="phaseMinutesHint">menit</span>
+                            <span class="phase-choice-input">
+                                <input type="number" min="1" max="{{ \App\Support\QuizRules::MAX_DURATION_MINUTES }}" class="form-control form-control-sm" name="close_minutes" aria-label="Lama terbuka dalam menit" data-pick="close_mode:minutes">
+                                <span class="text-muted" id="phaseMinutesHint">menit</span>
+                            </span>
                         </div>
-                        <div class="custom-control custom-radio">
+                        <div class="custom-control custom-radio phase-choice">
                             <input type="radio" class="custom-control-input" id="closeModeNone" name="close_mode" value="none">
                             <label class="custom-control-label" for="closeModeNone" id="phaseNoneLabel" data-default="Tanpa batas waktu, saya kunci sendiri">Tanpa batas waktu, saya kunci sendiri</label>
                         </div>
