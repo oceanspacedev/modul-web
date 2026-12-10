@@ -129,10 +129,12 @@ class TrainingScenarioTest extends TestCase
         }
         foreach (['Pretest' => $pretest, 'Posttest' => $posttest && $pretest, 'Kuis' => $posttest && ! $pretest] as $phase => $enabled) {
             $label = "<dt>{$phase}</dt>";
+            // Judul kolom tabel peserta.
+            $heading = "<span>{$phase}</span>";
             if ($enabled) {
-                $detail->assertSee($label, false)->assertSee(">{$phase}</th>", false);
+                $detail->assertSee($label, false)->assertSee($heading, false);
             } else {
-                $detail->assertDontSee($label, false)->assertDontSee(">{$phase}</th>", false);
+                $detail->assertDontSee($label, false)->assertDontSee($heading, false);
             }
         }
         $evaluation ? $detail->assertSee('<dt>Evaluasi</dt>', false) : $detail->assertDontSee('<dt>Evaluasi</dt>', false);

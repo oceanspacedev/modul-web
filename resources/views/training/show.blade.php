@@ -25,7 +25,9 @@
     $hasAttendanceColumn = $training->has_attendance || $showsCamera;
     // Ringkasan dan kolom Evaluasi hanya selama formnya dipakai; isian lama tetap terbaca di tab Evaluasi.
     $showsEvaluation = $training->has_evaluation && $evaluation !== null;
-    $participantColumnCount = 2 + (int) $hasAttendanceColumn + (int) $training->has_pretest + (int) $training->has_posttest + (int) $showsEvaluation;
+    $waTable = \App\Support\TrainingParticipantTable::class;
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
     $quizStats = [];
     if ($training->has_pretest && $training->has_posttest) {
         $quizStats['Pretest'] = ['submitted' => 'pretestSubmitted', 'average' => 'pretestAvg'];
@@ -37,7 +39,6 @@
     $needsQuizQuestions = ! $isClosed && $training->hasQuiz() && $training->questions->isEmpty();
     $needsTrainingSetup = ! $isClosed && $training->needsSetup();
     $invalidKeyCount = $training->hasQuiz() ? $training->questions->reject->hasValidKey()->count() : 0;
-    $failedWaOnly = request('wa') === 'gagal';
     $sectionLinks = [
         'peserta' => 'Peserta',
         'kontrol-sesi' => 'Kontrol sesi',
@@ -46,12 +47,8 @@
     ];
     $activeSection = request()->string('bagian', strict: true)->toString();
     $activeSection = array_key_exists($activeSection, $sectionLinks) ? $activeSection : 'peserta';
-    $rosterQuery = array_filter([
-        'peserta' => request('peserta'),
-        'wa' => $failedWaOnly ? 'gagal' : null,
-        'per_halaman' => $perPage !== \App\Http\Controllers\TrainingController::PARTICIPANTS_PER_PAGE ? $perPage : null,
-    ], filled(...));
-    $sectionQuery = [...$rosterQuery, ...request()->only('page')];
+    // Pencarian, filter, dan halaman tabel peserta ikut terbawa saat berpindah bagian.
+    $sectionQuery = request()->except('bagian');
 @endphp
 
 <section class="content-header training-detail-header">
@@ -388,170 +385,196 @@
                 </div>
             </header>
 
-            <div class="training-roster-toolbar">
-                <form action="{{ route('training.show', $training) }}#peserta" method="GET" class="m-0 training-roster-search" role="search">
-                    @foreach(\Illuminate\Support\Arr::except($rosterQuery, 'peserta') as $name => $value)
-                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-                    @endforeach
-                    <x-search-field name="peserta" placeholder="Cari peserta"
-                        :clear-url="route('training.show', [$training, ...\Illuminate\Support\Arr::except($rosterQuery, 'peserta')]).'#peserta'" />
-                </form>
-                @if($waFailedCount > 0 || $failedWaOnly)
-                    <a href="{{ route('training.show', [$training, ...\Illuminate\Support\Arr::except($rosterQuery, 'wa'), ...($failedWaOnly ? [] : ['wa' => 'gagal'])]) }}#peserta"
-                        class="btn btn-default btn-sm">
-                        {{ $failedWaOnly ? 'Tampilkan semua peserta' : 'Undangan gagal ('.$waFailedCount.')' }}
-                    </a>
-                @endif
-                @if($participants->total() > 0)
-                    <form action="{{ route('training.show', $training) }}#peserta" method="GET" class="training-roster-pagesize" data-auto-submit>
-                        @foreach(\Illuminate\Support\Arr::except($rosterQuery, 'per_halaman') as $name => $value)
-                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-                        @endforeach
-                        <label for="rosterPerPage" class="mb-0">Tampilkan</label>
-                        <select name="per_halaman" id="rosterPerPage" data-native-select class="form-control form-control-sm w-auto">
-                            @foreach($perPageOptions as $option)
-                                <option value="{{ $option }}" @selected($option === $perPage)>{{ $option }}</option>
-                            @endforeach
-                        </select>
-                        <span>per halaman</span>
-                        <noscript><button type="submit" class="btn btn-default btn-sm">Terapkan</button></noscript>
-                    </form>
-                @endif
-            </div>
-
             <p id="cameraSaveNotice" class="training-notice training-notice-success training-roster-notice d-none" role="status"></p>
 
-            @if($waFailedCount > 0)
+            @if($waCounts[$waTable::WA_FAILED] > 0 && $table->activeWa() !== $waTable::WA_FAILED)
                 <p class="training-notice training-notice-warning training-roster-notice" role="status">
-                    {{ $waFailedCount }} peserta gagal menerima undangan WhatsApp otomatis. Gunakan <strong>Kirim manual</strong> pada baris peserta.
+                    <span>{{ $waCounts[$waTable::WA_FAILED] }} peserta gagal menerima undangan WhatsApp otomatis. Gunakan <strong>Kirim manual</strong> pada baris peserta.</span>
+                    <a href="{{ $table->waUrl($waTable::WA_FAILED) }}" class="btn btn-default btn-sm">Lihat yang gagal</a>
                 </p>
             @endif
 
-            <div class="table-responsive training-roster-table">
-                <table class="table table-hover mb-0" id="participantsTable" role="table" aria-labelledby="training-roster-title">
-                    <thead role="rowgroup">
-                        <tr role="row">
-                            <th scope="col">Peserta</th>
-                            {{-- Tanpa presensi, kolom ini hanya memuat status kamera bila ada datanya; selain itu tidak tampil. --}}
-                            @if($training->has_attendance)
-                                <th scope="col">Presensi</th>
-                            @elseif($showsCamera)
-                                <th scope="col">Kamera</th>
-                            @endif
-                            @foreach($quizStats as $label => $keys)
-                                <th scope="col" class="training-participant-score">{{ $label }}</th>
-                            @endforeach
-                            @if($showsEvaluation)
-                                <th scope="col" class="training-participant-score">Evaluasi</th>
-                            @endif
-                            <th scope="col" class="training-row-actions text-center" id="thActionHeader">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody role="rowgroup">
-                        @php
-                            $hasEssay = $mainPhase !== null && $training->questionsFor($mainPhase)->contains('type', 'essay');
-                            $participantModals = [];
-                        @endphp
-                        @forelse($participants as $part)
-                        @php
-                            $user = $part->user;
-                            $userName = $user->nama_lengkap ?? ($part->name ?? 'Peserta');
-                            $userDivisi = optional(optional($user)->divisi)->name ?? '-';
-                            $userEmail = optional($user)->email ?? '-';
-                            $userIdKaryawan = optional($user)->employee_id ?? '-';
-                            $userNoWa = optional($user)->no_hp ?? '-';
-                            $waState = $part->waState();
-                            $waLinks = \App\Services\WhatsAppService::manualInvitationLinks($training, $part);
-                            $waSummary = $part->waSummary();
-                            $quiz = $mainPhase ? $part->resultFor($mainPhase) : null;
-                            $pretest = $mainPhase === 'posttest' && $training->has_pretest ? $part->pretestResult : null;
-                            $quizResults = [];
-                            if ($training->has_pretest && $training->has_posttest) {
-                                $quizResults['Pretest'] = $pretest;
-                            }
-                            if ($mainPhase) {
-                                $quizResults[$mainPhaseLabel] = $quiz;
-                            }
-                            $evaluationAverage = $part->evaluation?->average($training->evaluationQuestions);
-                            $evaluationScore = $evaluationAverage === null ? null : number_format($evaluationAverage, 1).' / '.\App\Support\TrainingEvaluationForm::SCALE_MAX;
-                            $participantModals[] = compact('part', 'userName', 'userIdKaryawan', 'userDivisi', 'userEmail', 'userNoWa', 'waState', 'waSummary', 'quizResults', 'evaluationScore');
-                        @endphp
-                        <tr role="row" class="training-participant">
-                            <td role="cell" class="training-person">
-                                <button type="button" class="training-person-link" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}" aria-label="Rincian {{ $userName }}">{{ $userName }}</button>
-                                <span class="cell-sub">{{ $userIdKaryawan }} &middot; {{ $userDivisi }}</span>
-                                @if($part->waFailed())
-                                    <button type="button" class="training-inline-action status-dot is-danger" data-toggle="modal" data-target="#waLogModal_{{ $part->id }}">
-                                        WhatsApp: {{ $waState['label'] }}
-                                    </button>
-                                @endif
-                                @if($part->waFailed() && $waLinks)
-                                    <form action="{{ route('training.send-manual-wa', [$training, $part]) }}" method="POST" target="_blank" class="m-0 mt-1">
-                                        @csrf
-                                        <button type="submit" class="btn btn-default btn-xs">
-                                            <i class="fab fa-whatsapp"></i> Kirim manual
+            <p id="waLiveStatus" class="sr-only" role="status" aria-live="polite"></p>
+
+            <x-data-table :name="$waTable::KEY" :columns="$columns" class="training-roster">
+                <x-data-table.tabs label="Status undangan WhatsApp" :tabs="[
+                    ['key' => 'semua', 'label' => 'Semua', 'url' => $table->waUrl(null), 'active' => $table->activeWa() === null, 'count' => $waCounts['total']],
+                    ...collect($waTable::WA_STATES)->map(fn (array $state, string $key) => [
+                        'key' => $key, 'label' => $state['label'], 'url' => $table->waUrl($key), 'active' => $table->activeWa() === $key, 'count' => $waCounts[$key],
+                    ])->values()->all(),
+                ]" />
+                <div class="card-header filter-toolbar data-table-toolbar">
+                    <form action="{{ route('training.show', $training) }}#peserta" method="GET" class="data-table-search m-0" role="search">
+                        @foreach ($table->searchParams() as $name => $value)
+                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                        @endforeach
+                        <x-search-field placeholder="Cari nama, ID, No. HP, divisi..."
+                            :clear-url="route('training.show', [$training, ...request()->except(['search', 'page'])]).'#peserta'" />
+                    </form>
+                    <div class="data-table-actions">
+                        <x-data-table.filter-menu :filters="$table->filters()" />
+                        <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                        <x-data-table.column-menu :columns="$columns" />
+                    </div>
+                </div>
+                <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
+
+                <div @class(['table-responsive', 'table-empty-wrap' => $participants->isEmpty()])>
+                    <table class="table table-hover mb-0 data-table-grid" aria-labelledby="training-roster-title">
+                        <thead>
+                            <tr>
+                                @foreach ($columns as $column)
+                                    <x-data-table.th :column="$column" />
+                                @endforeach
+                                <th class="text-right col-sticky-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @php
+                                $hasEssay = $mainPhase !== null && $training->questionsFor($mainPhase)->contains('type', 'essay');
+                                $participantModals = [];
+                            @endphp
+                            @forelse($participants as $part)
+                            @php
+                                $user = $part->user;
+                                $userName = $user->nama_lengkap ?? ($part->name ?? 'Peserta');
+                                $userDivisi = optional(optional($user)->divisi)->name ?? '-';
+                                $userEmail = optional($user)->email ?? '-';
+                                $userIdKaryawan = optional($user)->employee_id ?? '-';
+                                $userNoWa = optional($user)->no_hp ?? '-';
+                                $waState = $part->waState();
+                                $waKey = $waTable::waStateOf($part);
+                                $waLinks = \App\Services\WhatsAppService::manualInvitationLinks($training, $part);
+                                $waSummary = $part->waSummary();
+                                $quiz = $mainPhase ? $part->resultFor($mainPhase) : null;
+                                $pretest = $mainPhase === 'posttest' && $training->has_pretest ? $part->pretestResult : null;
+                                $quizResults = [];
+                                if ($training->has_pretest && $training->has_posttest) {
+                                    $quizResults['Pretest'] = $pretest;
+                                }
+                                if ($mainPhase) {
+                                    $quizResults[$mainPhaseLabel] = $quiz;
+                                }
+                                $evaluationAverage = $part->evaluation?->average($training->evaluationQuestions);
+                                $evaluationScore = $evaluationAverage === null ? null : number_format($evaluationAverage, 1).' / '.\App\Support\TrainingEvaluationForm::SCALE_MAX;
+                                $participantModals[] = compact('part', 'userName', 'userIdKaryawan', 'userDivisi', 'userEmail', 'userNoWa', 'waState', 'waSummary', 'quizResults', 'evaluationScore');
+                            @endphp
+                            <tr data-participant="{{ $part->id }}" data-wa-state="{{ $waKey }}">
+                                @foreach ($columns as $column)
+                                    @php
+                                        $key = $column['key'];
+                                        // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
+                                        $text = match ($key) {
+                                            'id_karyawan' => $user?->employee_id,
+                                            'divisi' => $user?->divisi?->name,
+                                            'email' => $user?->email,
+                                            default => null,
+                                        };
+                                        $result = match ($key) {
+                                            'pretest' => $part->pretestResult,
+                                            'posttest' => $part->quizResult,
+                                            default => null,
+                                        };
+                                    @endphp
+                                    @switch($key)
+                                        @case('nama')
+                                            <td data-col="nama" class="dt-col-primary">
+                                                <button type="button" class="training-person-link dt-truncate" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}"
+                                                    title="{{ $userName }}" aria-label="Rincian {{ $userName }}">{{ $userName }}</button>
+                                            </td>
+                                            @break
+                                        @case('no_hp')
+                                            <td data-col="no_hp" class="dt-num">{!! filled($user?->no_hp) ? e($user->no_hp) : $emptyCell !!}</td>
+                                            @break
+                                        @case('wa')
+                                            <td data-col="wa">
+                                                <div class="dt-cell-flex">
+                                                    <button type="button" class="training-wa-link" data-wa-link data-name="{{ $userName }}"
+                                                        data-toggle="modal" data-target="#waLogModal_{{ $part->id }}" title="{{ $waState['detail'] ?? 'Lihat riwayat undangan' }}"
+                                                        aria-label="Undangan WhatsApp {{ $userName }}: {{ $waTable::WA_STATES[$waKey]['label'] }}. Buka riwayat.">
+                                                        <span class="badge {{ $waTable::WA_STATES[$waKey]['badge'] }}" data-wa-badge>{{ $waTable::WA_STATES[$waKey]['label'] }}</span>
+                                                    </button>
+                                                    @if($part->waFailed() && $waLinks)
+                                                        <form action="{{ route('training.send-manual-wa', [$training, $part]) }}" method="POST" target="_blank" class="m-0" data-wa-manual>
+                                                            @csrf
+                                                            <button type="submit" class="btn btn-default btn-xs"><i class="fab fa-whatsapp" aria-hidden="true"></i> Kirim manual</button>
+                                                        </form>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                            @break
+                                        @case('wa_terkirim')
+                                            <td data-col="wa_terkirim" class="dt-num" data-wa-sent>{!! $part->wa_sent_at ? e($part->wa_sent_at->timezone(config('app.timezone'))->format('d/m/Y H:i')) : $emptyCell !!}</td>
+                                            @break
+                                        @case('wa_keterangan')
+                                            <td data-col="wa_keterangan" data-wa-detail>
+                                                @if(filled($waState['detail']))<span class="dt-truncate dt-truncate-wide" title="{{ $waState['detail'] }}">{{ $waState['detail'] }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
+                                        @case('wa_percobaan')
+                                            <td data-col="wa_percobaan" class="dt-num" data-wa-attempts>{{ $waSummary['autoSuccess'] + $waSummary['autoFailed'] }}</td>
+                                            @break
+                                        @case('presensi')
+                                            <td data-col="presensi">
+                                                @if($part->attendance_status === 'hadir')
+                                                    <span class="badge badge-success">Hadir</span>
+                                                @elseif($part->attendance_status === 'tidak_hadir')
+                                                    <span class="badge badge-danger">Tidak hadir</span>
+                                                @else
+                                                    <span class="badge badge-secondary">Belum absen</span>
+                                                @endif
+                                            </td>
+                                            @break
+                                        @case('kamera')
+                                            <td data-col="kamera">
+                                                <span class="camera-badge-box" id="cameraBadge_{{ $part->id }}">
+                                                    @if($part->camera_status)
+                                                        <span class="training-camera is-{{ $part->camera_status->value }}"><i class="fas fa-video mr-1" aria-hidden="true"></i>{{ $part->cameraSummary() }}</span>
+                                                    @else
+                                                        <span class="dt-empty" aria-label="Belum ada data kamera">–</span>
+                                                    @endif
+                                                </span>
+                                            </td>
+                                            @break
+                                        @case('pretest')
+                                        @case('posttest')
+                                            <td data-col="{{ $key }}" class="dt-num">
+                                                @if($result)
+                                                    <span class="training-score">{{ str_replace('.', ',', (string) $result->score) }}</span>
+                                                    @if($result->is_force_submitted || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
+                                                        <button type="button" class="training-score-flag" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}"
+                                                            aria-label="{{ $column['label'] }} {{ $userName }}: {{ $result->is_force_submitted ? 'dikirim otomatis' : ($result->essay_status === 'pending' ? 'esai perlu dinilai' : 'berpindah tab') }}">
+                                                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                                                        </button>
+                                                    @endif
+                                                @else
+                                                    <span class="dt-empty" aria-label="Belum mengerjakan">–</span>
+                                                @endif
+                                            </td>
+                                            @break
+                                        @case('evaluasi')
+                                            <td data-col="evaluasi" class="dt-num">
+                                                @if($part->evaluation)
+                                                    <span class="training-score">{{ $evaluationAverage === null ? 'Terisi' : number_format($evaluationAverage, 1, ',', '.') }}</span>
+                                                    @if($evaluationAverage !== null)
+                                                        <small class="text-muted">/ {{ \App\Support\TrainingEvaluationForm::SCALE_MAX }}</small>
+                                                    @endif
+                                                @else
+                                                    <span class="dt-empty" aria-label="Belum mengisi">–</span>
+                                                @endif
+                                            </td>
+                                            @break
+                                        @default
+                                            <td data-col="{{ $key }}">
+                                                @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                    @endswitch
+                                @endforeach
+                                <td class="text-right text-nowrap col-sticky-end">
+                                    <div class="dropdown">
+                                        <button class="btn btn-default btn-xs dropdown-toggle" type="button" data-toggle="dropdown" data-boundary="window" aria-expanded="false" aria-label="Aksi untuk {{ $userName }}">
+                                            Aksi
                                         </button>
-                                    </form>
-                                @endif
-                            </td>
-                            @if($hasAttendanceColumn)
-                                <td role="cell" class="training-participant-detail">
-                                    <span class="training-mobile-label" aria-hidden="true">{{ $training->has_attendance ? 'Presensi' : 'Kamera' }}</span>
-                                    @if($training->has_attendance)
-                                        @if($part->attendance_status === 'hadir')
-                                            <span class="status-dot is-success">Hadir</span>
-                                        @elseif($part->attendance_status === 'tidak_hadir')
-                                            <span class="status-dot is-danger">Tidak hadir</span>
-                                        @else
-                                            <span class="status-dot">Belum absen</span>
-                                        @endif
-                                    @endif
-                                    @if($training->isOnline())
-                                        <span class="camera-badge-box" id="cameraBadge_{{ $part->id }}">
-                                            @if($part->camera_status)
-                                                <span class="training-camera is-{{ $part->camera_status->value }}"><i class="fas fa-video mr-1" aria-hidden="true"></i>{{ $part->cameraSummary() }}</span>
-                                            @elseif(! $training->has_attendance)
-                                                <span class="text-muted" aria-hidden="true">—</span><span class="sr-only">Belum ada data kamera</span>
-                                            @endif
-                                        </span>
-                                    @endif
-                                </td>
-                            @endif
-                            @foreach($quizResults as $label => $result)
-                                <td role="cell" class="training-participant-detail training-participant-score">
-                                    <span class="training-mobile-label" aria-hidden="true">{{ $label }}</span>
-                                    @if($result)
-                                        <span class="training-score">{{ str_replace('.', ',', (string) $result->score) }}</span>
-                                        @if($result->is_force_submitted || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
-                                            <button type="button" class="training-score-flag" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}"
-                                                aria-label="{{ $label }} {{ $userName }}: {{ $result->is_force_submitted ? 'dikirim otomatis' : ($result->essay_status === 'pending' ? 'esai perlu dinilai' : 'berpindah tab') }}">
-                                                <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
-                                            </button>
-                                        @endif
-                                    @else
-                                        <span class="text-muted" aria-hidden="true">—</span><span class="sr-only">Belum mengerjakan</span>
-                                    @endif
-                                </td>
-                            @endforeach
-                            @if($showsEvaluation)
-                                <td role="cell" class="training-participant-detail training-participant-score">
-                                    <span class="training-mobile-label" aria-hidden="true">Evaluasi</span>
-                                    @if($part->evaluation)
-                                        <span class="training-score">{{ $evaluationAverage === null ? 'Terisi' : number_format($evaluationAverage, 1, ',', '.') }}</span>
-                                        @if($evaluationAverage !== null)
-                                            <small class="text-muted">/ {{ \App\Support\TrainingEvaluationForm::SCALE_MAX }}</small>
-                                        @endif
-                                    @else
-                                        <span class="text-muted" aria-hidden="true">—</span><span class="sr-only">Belum mengisi</span>
-                                    @endif
-                                </td>
-                            @endif
-                            <td role="cell" class="training-row-actions text-center">
-                                <!-- DEFAULT ACTION DROPDOWN -->
-                                <div class="dropdown default-action-wrapper">
-                                    <button class="btn btn-default btn-xs dropdown-toggle" type="button" data-toggle="dropdown" data-boundary="window" aria-expanded="false" aria-label="Aksi untuk {{ $userName }}">
-                                        Aksi
-                                    </button>
                                     <div class="dropdown-menu dropdown-menu-right" style="max-height: 280px; overflow-y: auto;">
                                         <button type="button" class="dropdown-item" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}">Rincian peserta</button>
                                         <button type="button" class="dropdown-item" data-toggle="modal" data-target="#waLogModal_{{ $part->id }}">Riwayat WhatsApp</button>
@@ -625,24 +648,26 @@
                                 </div>
                             </td>
                         </tr>
-                        @empty
-                        <tr role="row">
-                            <td role="cell" class="training-roster-empty" colspan="{{ $participantColumnCount }}">
-                                @if(filled(request('peserta')))
-                                    <x-empty-state icon="fa-search" title="Peserta tidak ditemukan" text="Coba kata kunci lain: nama, ID karyawan, No. HP, atau divisi." />
-                                @elseif(request('wa') === 'gagal')
-                                    <x-empty-state icon="fa-check" title="Tidak ada undangan WhatsApp yang gagal" text="Semua kiriman otomatis terakhir berhasil atau belum dikirim.">
-                                        <a href="{{ route('training.show', [$training, ...\Illuminate\Support\Arr::except($rosterQuery, 'wa')]) }}#peserta" class="btn btn-default btn-sm">Tampilkan semua peserta</a>
-                                    </x-empty-state>
-                                @else
-                                    <x-empty-state icon="fa-users" title="Belum ada peserta" />
-                                @endif
-                            </td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+                            @empty
+                            <tr>
+                                <td colspan="{{ count($columns) + 1 }}" class="text-wrap table-empty-cell">
+                                    <div class="table-empty-sticky">
+                                        @if($table->isNarrowed())
+                                            <x-empty-state icon="fa-search" title="Tidak ada peserta yang cocok" text="Ubah kata pencarian atau lepas filternya.">
+                                                <a href="{{ $table->clearUrl() }}" class="btn btn-default btn-sm">Tampilkan semua peserta</a>
+                                            </x-empty-state>
+                                        @else
+                                            <x-empty-state icon="fa-users" title="Belum ada peserta" />
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                <x-data-table.footer :items="$participants" noun="peserta" :table="$table" />
+            </x-data-table>
             @foreach($participantModals as $modalData)
                 @php
                     $part = $modalData['part'];
@@ -766,16 +791,6 @@
                 </div>
                 @endif
             @endforeach
-            @if($participants->total() > 0)
-            <div class="training-roster-footer">
-                <span class="text-muted small">
-                    Menampilkan {{ $participants->firstItem() }}-{{ $participants->lastItem() }} dari {{ $participants->total() }} peserta{{ filled(request('peserta')) ? ' yang cocok' : '' }}
-                </span>
-                @if($participants->hasPages())
-                    {{ $participants->links('pagination::bootstrap-4') }}
-                @endif
-            </div>
-            @endif
         </section>
 
         @include('training.detail.session')
@@ -1315,6 +1330,84 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     setInterval(pollStats, 10000);
+})();
+
+// ---------------------------------------------------------------
+// STATUS UNDANGAN WHATSAPP: undangan dikirim di latar belakang, jadi baris yang masih "Dalam antrean" diperiksa tiap
+// beberapa detik sampai menjadi terkirim atau gagal. Baris dan jumlah di tab ikut diperbarui tanpa memuat ulang.
+// ---------------------------------------------------------------
+(function () {
+    const STATS_URL = @js(route('training.live-stats', $training));
+    const QUEUED = @js(\App\Support\TrainingParticipantTable::WA_QUEUED);
+    const EMPTY = '<span class="dt-empty" aria-label="Kosong">–</span>';
+    const live = document.getElementById('waLiveStatus');
+    const queuedRows = () => Array.from(document.querySelectorAll('tr[data-participant][data-wa-state="' + QUEUED + '"]'));
+
+    function moveTabCount(from, to) {
+        [[from, -1], [to, 1]].forEach(function ([key, change]) {
+            const tab = document.querySelector('.training-roster [data-tab="' + key + '"]');
+            const count = tab && tab.querySelector('.dt-tab-count');
+            if (!count) return;
+            tab.dataset.count = Math.max(0, Number(tab.dataset.count || 0) + change);
+            count.textContent = Number(tab.dataset.count).toLocaleString('id-ID');
+        });
+    }
+
+    function applyRow(row, wa) {
+        const link = row.querySelector('[data-wa-link]');
+        const badge = row.querySelector('[data-wa-badge]');
+        if (badge) {
+            badge.className = 'badge ' + wa.badge;
+            badge.textContent = wa.label;
+        }
+        if (link) {
+            link.title = wa.detail || 'Lihat riwayat undangan';
+            link.setAttribute('aria-label', 'Undangan WhatsApp ' + link.dataset.name + ': ' + wa.label + '. Buka riwayat.');
+        }
+        const sent = row.querySelector('[data-wa-sent]');
+        if (sent) {
+            sent.innerHTML = wa.sentAt ? '' : EMPTY;
+            if (wa.sentAt) sent.textContent = wa.sentAt;
+        }
+        const detail = row.querySelector('[data-wa-detail]');
+        if (detail) {
+            detail.innerHTML = wa.detail ? '<span class="dt-truncate dt-truncate-wide"></span>' : EMPTY;
+            if (wa.detail) {
+                detail.firstChild.textContent = wa.detail;
+                detail.firstChild.title = wa.detail;
+            }
+        }
+        const attempts = row.querySelector('[data-wa-attempts]');
+        if (attempts) attempts.textContent = wa.attempts;
+        moveTabCount(row.dataset.waState, wa.state);
+        row.dataset.waState = wa.state;
+    }
+
+    function poll() {
+        const rows = queuedRows();
+        if (!rows.length) return;
+
+        fetch(STATS_URL + '?wa=' + rows.map(row => row.dataset.participant).join(','), { headers: { 'Accept': 'application/json' } })
+            .then(res => res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)))
+            .then(function (data) {
+                const changed = [];
+                rows.forEach(function (row) {
+                    const wa = (data.waRows || {})[row.dataset.participant];
+                    if (wa && wa.state !== QUEUED) {
+                        applyRow(row, wa);
+                        changed.push(wa.state);
+                    }
+                });
+                if (changed.length && live) {
+                    const failed = changed.filter(state => state === @js(\App\Support\TrainingParticipantTable::WA_FAILED)).length;
+                    live.textContent = 'Status undangan diperbarui: ' + (changed.length - failed) + ' terkirim, ' + failed + ' gagal.';
+                }
+            })
+            .catch(function () { /* dicoba lagi pada putaran berikutnya */ })
+            .finally(function () { if (queuedRows().length) setTimeout(poll, 4000); });
+    }
+
+    if (queuedRows().length) setTimeout(poll, 2000);
 })();
 
 // ---------------------------------------------------------------
@@ -2574,10 +2667,10 @@ if (typeof $ !== 'undefined') {
                     const badge = document.getElementById(`cameraBadge_${item.participant_id}`);
                     if (!badge) return;
                     badge.innerHTML = `<span class="training-camera is-${item.camera_status}"><i class="fas fa-video mr-1" aria-hidden="true"></i>${escapeHtml(CAMERA_LABELS[item.camera_status])}${item.camera_on_percent !== null ? ` (${item.camera_on_percent}% on cam)` : ''}</span>`;
-                    const dot = absent ? badge.closest('td').querySelector('.status-dot') : null;
-                    if (dot) {
-                        dot.className = 'status-dot is-danger';
-                        dot.textContent = 'Tidak hadir';
+                    const presence = absent ? badge.closest('tr').querySelector('[data-col="presensi"] .badge') : null;
+                    if (presence) {
+                        presence.className = 'badge badge-danger';
+                        presence.textContent = 'Tidak hadir';
                     }
                 });
 

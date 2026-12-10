@@ -27,8 +27,8 @@ use App\Services\WhatsAppService;
 use App\Support\Ai\AiSettings;
 use App\Support\QuizRules;
 use App\Support\TrainingEvaluationForm;
+use App\Support\TrainingParticipantTable;
 use App\Support\TrainingTable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,12 +51,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 #[Authorize('update', 'training', except: ['index', 'create', 'store', 'blankParticipantTemplate', 'show', 'answerSheet', 'liveStats', 'export', 'destroy'])]
 class TrainingController extends Controller
 {
-    /** Page sizes the trainer can pick for the participant table on the detail page (`per_halaman`). */
-    public const PARTICIPANTS_PER_PAGE_OPTIONS = [10, 20, 50, 100];
-
-    /** Participants per page on the training detail page when the trainer has not picked a size. */
-    public const PARTICIPANTS_PER_PAGE = 10;
-
     /** Written answers shown per text question on the detail page; the export has all of them. */
     private const EVALUATION_COMMENTS_SHOWN = 20;
 
@@ -214,33 +208,6 @@ class TrainingController extends Controller
         }
         $training->load($relations)->loadCount('participants');
 
-        // Only one page of participants is loaded and rendered, so the page stays small for any class size.
-        $search = trim((string) $request->query('peserta'));
-        $perPage = (int) $request->query('per_halaman');
-        $perPage = in_array($perPage, self::PARTICIPANTS_PER_PAGE_OPTIONS, true) ? $perPage : self::PARTICIPANTS_PER_PAGE;
-        $participants = $training->participants()
-            ->with([
-                'user.divisi', 'quizResult', 'pretestResult', 'evaluation',
-                // Pengingat tiap 15 menit bisa menumpuk riwayat gagal, jadi hanya yang terbaru yang dimuat.
-                'waLogs' => fn ($logs) => $logs->limit(TrainingParticipant::WA_LOGS_SHOWN),
-                'waLogs.sender:id,nama_lengkap',
-            ])
-            ->withWaSummary()
-            ->when($request->query('wa') === 'gagal', fn (Builder $query) => $query->waFailed())
-            ->when($search !== '', fn (Builder $query) => $query->whereHas('user', fn (Builder $user) => $user
-                ->where('nama_lengkap', 'like', "%{$search}%")
-                ->orWhere('employee_id', 'like', "%{$search}%")
-                ->orWhere('no_hp', 'like', "%{$search}%")
-                ->orWhereHas('divisi', fn (Builder $divisi) => $divisi->where('name', 'like', "%{$search}%"))))
-            ->orderBy('id')
-            ->paginate($perPage)
-            ->onEachSide(1)
-            ->appends([
-                ...$request->only(['peserta', 'wa']),
-                ...($perPage !== self::PARTICIPANTS_PER_PAGE ? ['per_halaman' => $perPage] : []),
-            ])
-            ->fragment('peserta');
-
         $allDocuments = Document::with('dokumentype')->orderBy('name')->get();
         $hasMeetingMonitors = TrainingMeetingMonitor::where('training_id', $training->id)->exists();
         $showMeetingActivity = ($training->hasMeetingMonitoring() && $training->meetingCode() !== null)
@@ -252,16 +219,24 @@ class TrainingController extends Controller
             ->exists();
         // The camera column only shows once some participant has a camera status (recap or monitoring).
         $hasCameraStatus = $training->isOnline() && $training->participants()->whereNotNull('camera_status')->exists();
+        $evaluation = $this->evaluationSummary($training);
+
+        // Only one page of participants is loaded and rendered, so the page stays small for any class size.
+        $table = new TrainingParticipantTable(
+            $request,
+            $training,
+            showsCamera: $training->isOnline() && ($hasCameraStatus || $training->hasLiveMeetingMonitoring()),
+            showsEvaluation: $training->has_evaluation && $evaluation !== null,
+        );
 
         return view('training.show', [
             'title' => 'Detail Pelatihan: '.$training->title,
             'active' => 'training',
             'training' => $training,
-            'participants' => $participants,
-            'perPage' => $perPage,
-            'perPageOptions' => self::PARTICIPANTS_PER_PAGE_OPTIONS,
+            'table' => $table,
+            'participants' => $table->rows(),
+            'waCounts' => $table->waCounts(),
             'hasCameraStatus' => $hasCameraStatus,
-            'waFailedCount' => $training->participants()->waFailed()->count(),
             'zoomParticipants' => $this->zoomParticipants($training),
             'showMeetingActivity' => $showMeetingActivity,
             'hasMeetingCameraData' => $hasMeetingCameraData,
@@ -272,7 +247,7 @@ class TrainingController extends Controller
             'allDocuments' => $allDocuments,
             'canImportDocumentQuestions' => $canImportDocumentQuestions,
             'stats' => $this->stats($training),
-            'evaluation' => $this->evaluationSummary($training),
+            'evaluation' => $evaluation,
         ]);
     }
 
@@ -353,9 +328,40 @@ class TrainingController extends Controller
     /**
      * Attendance & quiz counters for the detail page cards, polled every few seconds by the admin page.
      */
-    public function liveStats(Training $training): JsonResponse
+    public function liveStats(Request $request, Training $training): JsonResponse
     {
-        return response()->json($this->stats($training));
+        return response()->json([
+            ...$this->stats($training),
+            'waRows' => $this->waRows($training, (string) $request->query('wa')),
+        ]);
+    }
+
+    /**
+     * Status undangan WhatsApp peserta yang diminta halaman detail (id dipisah koma), supaya baris yang masih dalam
+     * antrean berganti menjadi terkirim atau gagal tanpa memuat ulang halaman.
+     *
+     * @return array<int, array{state: string, label: string, badge: string, detail: ?string, sentAt: ?string, attempts: int}>
+     */
+    private function waRows(Training $training, string $ids): array
+    {
+        $ids = array_slice(array_filter(array_map(intval(...), explode(',', $ids))), 0, TrainingParticipantTable::PER_PAGE_OPTIONS[3]);
+        if ($ids === []) {
+            return [];
+        }
+
+        return $training->participants()->whereKey($ids)->withWaSummary()->get()
+            ->mapWithKeys(function (TrainingParticipant $participant) {
+                $state = TrainingParticipantTable::waStateOf($participant);
+                $summary = $participant->waSummary();
+
+                return [$participant->id => [
+                    'state' => $state,
+                    ...TrainingParticipantTable::WA_STATES[$state],
+                    'detail' => $participant->waState()['detail'],
+                    'sentAt' => $participant->wa_sent_at?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
+                    'attempts' => $summary['autoSuccess'] + $summary['autoFailed'],
+                ]];
+            })->all();
     }
 
     /**
