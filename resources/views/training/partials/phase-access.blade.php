@@ -8,9 +8,9 @@
     $questionCount: jumlah soal/pertanyaan yang dipakai; null untuk presensi, yang tidak butuh soal.
     $emptyText: status saat soalnya belum ada. $toggleUrl: alamat buka/kunci.
     Opsional: $lockedText (status saat terkunci), $intro (penjelasan di dialog waktu), $emptyAction ['url', 'label']
-    (tombol saat soalnya belum ada; bawaan "Buat soal dulu"), $subtext (keterangan tetap di bawah status), $link
-    ['url', 'label'] (tautan di bawah status), dan $extraControl ['url', 'label', 'confirm', 'class'] untuk satu
-    tombol tambahan yang selalu tampil (mis. "Tidak Dipakai" pada presensi, "Nonaktifkan" pada evaluasi), dan $icon
+    (tombol saat soalnya belum ada; bawaan "Buat soal dulu"), $subtext (keterangan tetap di bawah status), $menu
+    (item menu "⋯", lihat training.partials.step-menu), dan $extraControl ['url', 'label', 'confirm', 'class'] untuk satu
+    item menu "⋯" tambahan (mis. "Tidak Dipakai" pada presensi, "Nonaktifkan" pada evaluasi), dan $icon
     (kelas ikon Font Awesome di kiri baris).
 --}}
 @php
@@ -29,7 +29,14 @@
     $extraControl ??= null;
     $emptyAction ??= ['url' => route('training.questions.index', $training), 'label' => 'Buat soal dulu'];
     $subtext ??= null;
-    $link ??= null;
+    $menu ??= [];
+    if ($extraControl) {
+        $menu[] = ['label' => $extraControl['label'], 'url' => $extraControl['url'], 'post' => true, 'confirm' => $extraControl['confirm'] ?? null, 'class' => $extraControl['class'] ?? ''];
+    }
+    // Kalimat status hanya tampil bila menambah keterangan (jadwal, sisa waktu, soal belum ada); selebihnya badge
+    // sudah cukup dan kalimatnya menjadi tooltip badge.
+    $phaseTimedOut = $training->phaseTimedOut($phase);
+    $phaseBadgeTitle = ! $phaseOpensAt && ! $phaseActive && ! $phaseTimedOut && $questionCount !== 0 ? $lockedText : null;
     $icon ??= 'fas fa-pen';
     // Status singkat sebagai badge; kalimat lengkapnya tetap di bawah judul.
     [$phaseState, $phaseBadge, $phaseBadgeClass] = match (true) {
@@ -46,10 +53,9 @@
     <div class="training-step-body">
         <div class="training-step-title">
             <span>{{ $heading }}</span>
-            <span class="badge {{ $phaseBadgeClass }}" data-phase-badge>{{ $phaseBadge }}</span>
+            <span class="badge {{ $phaseBadgeClass }}" data-phase-badge @if($phaseBadgeTitle) title="{{ $phaseBadgeTitle }}" @endif>{{ $phaseBadge }}</span>
         </div>
-        <div class="text-muted text-xs" data-phase-status>
-            @if($phaseOpensAt)
+        <div class="text-muted text-xs" data-phase-status>@if($phaseOpensAt)
                 Terjadwal buka {{ Training::timeLabel($phaseOpensAt) }}
                 &middot; {{ $phaseClosesAt ? 'tutup '.$phaseClosesAt->format('H:i') : 'tanpa batas waktu' }}
             @elseif($phaseSecondsLeft !== null)
@@ -57,30 +63,19 @@
                 (sisa <span class="font-weight-bold" data-phase-countdown>{{ \App\Support\QuizRules::clock($phaseSecondsLeft) }}</span>)
             @elseif($phaseActive)
                 {{ $noun }} aktif &middot; tanpa batas waktu
-            @elseif($training->phaseTimedOut($phase))
+            @elseif($phaseTimedOut)
                 {{ $phaseTimedOutText }}
             @elseif($questionCount === 0)
                 {{ $emptyText }}
-            @else
-                {{ $lockedText }}
-            @endif
-        </div>
+            @endif</div>
         @if($subtext)
             <div class="text-muted text-xs">{{ $subtext }}</div>
         @endif
-        @if($link)
-            <a href="{{ $link['url'] }}" class="text-xs">{{ $link['label'] }}</a>
-        @endif
     </div>
 
+    <div class="training-step-actions">
     @if($phaseActive || $phaseOpensAt)
-    <div class="d-flex training-step-actions" data-phase-open-controls>
-        @if($extraControl)
-            <form action="{{ $extraControl['url'] }}" method="POST" class="m-0" @isset($extraControl['confirm']) data-confirm="{{ $extraControl['confirm'] }}" @endisset>
-                @csrf
-                <button type="submit" class="btn btn-default btn-sm text-nowrap {{ $extraControl['class'] ?? '' }}">{{ $extraControl['label'] }}</button>
-            </form>
-        @endif
+    <div class="d-flex training-step-group" data-phase-open-controls>
         @if($phaseOpensAt)
             <button type="button" class="btn btn-default btn-sm text-nowrap" data-toggle="modal" data-target="#phaseTimeModal" @if($intro) data-intro="{{ $intro }}" @endif
                 data-url="{{ $toggleUrl }}" data-phase="{{ $phase }}" data-open="1"
@@ -115,13 +110,7 @@
     @endif
 
     {{-- Fase tertutup (atau waktunya habis): buka atau jadwalkan lewat dialog waktu. --}}
-    <div class="{{ $phaseActive || $phaseOpensAt ? 'd-none' : 'd-flex' }} training-step-actions" data-phase-closed-controls>
-        @if($extraControl)
-            <form action="{{ $extraControl['url'] }}" method="POST" class="m-0" @isset($extraControl['confirm']) data-confirm="{{ $extraControl['confirm'] }}" @endisset>
-                @csrf
-                <button type="submit" class="btn btn-default btn-sm text-nowrap {{ $extraControl['class'] ?? '' }}">{{ $extraControl['label'] }}</button>
-            </form>
-        @endif
+    <div class="{{ $phaseActive || $phaseOpensAt ? 'd-none' : 'd-flex' }} training-step-group" data-phase-closed-controls>
         @if($questionCount === 0)
             <a href="{{ $emptyAction['url'] }}" class="btn btn-default btn-sm text-nowrap" title="{{ $emptyText }}">
                 {{ $emptyAction['label'] }}
@@ -134,5 +123,7 @@
                 Buka {{ $noun }}
             </button>
         @endif
+    </div>
+        @include('training.partials.step-menu', ['label' => $heading, 'menu' => $menu])
     </div>
 </div>

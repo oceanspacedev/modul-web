@@ -7533,13 +7533,6 @@ tr.camera-row[data-status=""] .camera-status-picker {
     transition: width 0.4s ease;
 }
 
-.training-section-hint {
-    margin: 2px 0 0;
-    color: var(--gray-600);
-    font-size: 13px;
-    line-height: 20px;
-}
-
 .training-status-form {
     display: flex;
     align-items: center;
@@ -7596,11 +7589,33 @@ tr.camera-row[data-status=""] .camera-status-picker {
 }
 
 .training-step-actions {
+    display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
     gap: 6px;
     margin-left: auto;
+}
+
+.training-step-group {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+}
+
+.training-step-more {
+    padding-inline: 8px !important;
+    color: var(--gray-600);
+}
+
+/* Baris tanpa keterangan: judul sejajar tengah dengan ikon dan tombolnya. */
+.training-step {
+    align-items: center;
+}
+
+.training-step [data-phase-status]:empty {
+    display: none;
 }
 
 .training-rules > summary {
@@ -7683,7 +7698,6 @@ ul + .training-material-heading {
     }
 
     .training-step-actions {
-        width: 100%;
         justify-content: flex-start;
         margin-left: 48px;
     }

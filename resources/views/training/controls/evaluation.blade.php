@@ -12,7 +12,7 @@
         'toggleUrl' => route('training.toggle-evaluation-access', $training),
         'intro' => 'Jam buka dan jam tutup berlaku sama untuk semua peserta. Setelah jam tutup lewat, form evaluasi tidak bisa diisi lagi.',
         'subtext' => ($training->evaluationFollowsPosttest() ? 'Wajib diisi sebelum posttest selama form terbuka · ' : '').$evaluation['count'].' dari '.$stats['total'].' mengisi',
-        'link' => ['url' => route('training.evaluation.index', $training), 'label' => 'Kelola pertanyaan ('.$evaluationQuestionCount.')'],
+        'menu' => [['label' => 'Kelola pertanyaan ('.$evaluationQuestionCount.')', 'url' => route('training.evaluation.index', $training)]],
         'extraControl' => ['url' => route('training.toggle-evaluation', $training), 'label' => 'Nonaktifkan', 'class' => 'text-danger'],
     ])
 @else
@@ -21,14 +21,15 @@
         <div class="training-step-body">
             <div class="training-step-title">
                 <span>Form Evaluasi</span>
-                <span class="badge badge-secondary">Tidak dipakai</span>
+                <span class="badge badge-secondary" title="Peserta tidak diminta mengisi evaluasi">Tidak dipakai</span>
             </div>
-            <div class="text-muted text-xs">Peserta tidak diminta mengisi evaluasi</div>
-            <a href="{{ route('training.evaluation.index', $training) }}" class="text-xs">Kelola pertanyaan ({{ $training->evaluationQuestions->count() }})</a>
         </div>
-        <form action="{{ route('training.toggle-evaluation', $training) }}" method="POST" class="m-0 training-step-actions">
-            @csrf
-            <button type="submit" class="btn btn-default btn-sm text-nowrap">Aktifkan</button>
-        </form>
+        <div class="training-step-actions">
+            <form action="{{ route('training.toggle-evaluation', $training) }}" method="POST" class="m-0">
+                @csrf
+                <button type="submit" class="btn btn-default btn-sm text-nowrap">Aktifkan</button>
+            </form>
+            @include('training.partials.step-menu', ['label' => 'Form Evaluasi', 'menu' => [['label' => 'Kelola pertanyaan ('.$training->evaluationQuestions->count().')', 'url' => route('training.evaluation.index', $training)]]])
+        </div>
     </div>
 @endif

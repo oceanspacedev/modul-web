@@ -1,9 +1,6 @@
 <section class="training-panel" id="kontrol-sesi" aria-labelledby="training-session-title" data-training-panel @if($activeSection !== 'kontrol-sesi') hidden @endif>
     <header class="training-panel-header">
-        <div class="min-w-0">
-            <h2 class="training-section-title" id="training-session-title">Kontrol Sesi</h2>
-            <p class="training-section-hint">Buka, jadwalkan, atau tutup tiap langkah peserta. Urutannya mengikuti langkah di portal peserta.</p>
-        </div>
+        <h2 class="training-section-title" id="training-session-title">Kontrol Sesi</h2>
         <form action="{{ route('training.status', $training) }}" method="POST" id="formStatusPelatihan" class="training-status-form">
             @csrf
             <label for="training-session-status" class="text-sm mb-0">Status pelatihan</label>
