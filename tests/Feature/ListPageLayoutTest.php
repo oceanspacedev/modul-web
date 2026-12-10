@@ -42,7 +42,7 @@ class ListPageLayoutTest extends TestCase
     {
         $admin = User::where('username', 'admin')->first();
 
-        foreach (['/area', '/position', '/dokumentype', '/kategori-dokumen'] as $url) {
+        foreach (['/area', '/position', '/dokumentype'] as $url) {
             $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
             $this->assertMatchesRegularExpression('/<form[^>]*class="ml-auto m-0" role="search"/', $html, "Kotak cari di {$url} harus di kanan toolbar.");
         }
@@ -63,7 +63,7 @@ class ListPageLayoutTest extends TestCase
     {
         $admin = User::where('username', 'admin')->first();
 
-        foreach (['/user', '/divisi', '/training', '/learning-module', '/document', '/od-report/permintaan', '/od-report/dokumen', '/dokumen-builder'] as $url) {
+        foreach (['/user', '/divisi', '/training', '/learning-module', '/document', '/od-report/permintaan', '/od-report/dokumen', '/dokumen-builder', '/kategori-dokumen'] as $url) {
             $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
 
             $this->assertMatchesRegularExpression('/<form[^>]*class="data-table-search m-0" role="search"/', $html, "Kotak cari di {$url} harus memakai toolbar x-data-table.");

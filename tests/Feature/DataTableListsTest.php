@@ -344,4 +344,34 @@ class DataTableListsTest extends TestCase
         $this->assertSame(['Gudang'], $names(['kepala' => 'kosong']));
         $this->assertSame(['Finance'], $names(['search' => 'kepala finance']));
     }
+
+    public function test_document_category_list_filters_by_status_pic_and_use_and_sorts_by_counts(): void
+    {
+        $pic = User::factory()->staff()->create(['nama_lengkap' => 'PIC KEBIJAKAN']);
+        $used = DocumentCategory::create(['code' => 'ZKB', 'name' => 'Kebijakan', 'is_active' => true, 'sort' => 98, 'pic_user_id' => $pic->id, 'needs_observation' => true]);
+        DocumentCategory::create(['code' => 'ZNT', 'name' => 'Notulen', 'is_active' => false, 'sort' => 99]);
+        OdDocument::create([
+            'title' => 'Kebijakan Cuti', 'jenis' => $used->code, 'od_document_status_id' => OdDocumentStatus::value('id'),
+            'pic_user_id' => $pic->id, 'submitted_at' => '2026-12-01', 'month' => '2026-12',
+        ]);
+
+        $codes = fn (array $query = []) => array_values(array_intersect($this->primary('document-category.index', 'kode', $query), ['ZKB', 'ZNT']));
+
+        $this->page('document-category.index')->assertSee('data-table="kategori-dokumen"', false)
+            ->assertSee('<td data-col="dokumen" class="dt-num">1</td>', false);
+
+        // Tanpa urutan pilihan: menurut urutan di form pengajuan.
+        $this->assertSame(['ZKB', 'ZNT'], $codes());
+        $this->assertSame(['ZNT', 'ZKB'], $codes(['sort' => 'kode', 'arah' => 'desc']));
+        $this->assertSame(['ZNT', 'ZKB'], $codes(['sort' => 'dokumen', 'arah' => 'asc']));
+        // Yang belum punya PIC selalu di bawah.
+        $this->assertSame(['ZKB', 'ZNT'], $codes(['sort' => 'pic', 'arah' => 'desc']));
+
+        $this->assertSame(['ZNT'], $codes(['status' => 'nonaktif']));
+        $this->assertSame(['ZKB'], $codes(['pic' => $pic->id]));
+        $this->assertSame(['ZKB'], $codes(['observasi' => 'ya']));
+        $this->assertSame(['ZKB'], $codes(['pemakaian' => 'dipakai']));
+        $this->assertSame(['ZNT'], $codes(['pemakaian' => 'belum']));
+        $this->assertSame(['ZKB'], $codes(['search' => 'pic kebijakan']));
+    }
 }

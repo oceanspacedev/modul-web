@@ -1,5 +1,11 @@
 @extends('layout.main_template')
 
+{{-- Daftar Kategori Dokumen: satu kolom satu data, kolom yang tampil dipilih pengguna (App\Support\DocumentCategoryTable). --}}
+@php
+    $columns = $table->columns();
+    $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
+@endphp
+
 @section('content')
 <section class="content-header">
     <div class="container-fluid">
@@ -16,21 +22,32 @@
     <div class="container-fluid">
         <x-flash />
 
-        <div class="card">
-            <div class="card-header filter-toolbar">
-                <form action="{{ route('document-category.index') }}" method="GET" class="ml-auto m-0" role="search" style="width: 280px; max-width: 100%;">
-                    <x-search-field placeholder="Cari kode atau nama..." :clear-url="route('document-category.index')" />
+        {{-- Pencarian, filter, urutan, dan pembagian halaman dijalankan server (App\Support\DocumentCategoryTable). --}}
+        <x-data-table :name="App\Support\DocumentCategoryTable::KEY" :columns="$columns" class="card">
+            <div class="card-header filter-toolbar data-table-toolbar">
+                <form action="{{ route('document-category.index') }}" method="GET" class="data-table-search m-0" role="search">
+                    @foreach ($table->searchParams() as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    <x-search-field placeholder="Cari kode, nama, tahap, atau PIC..."
+                        :clear-url="route('document-category.index', request()->except(['search', 'page']))" />
                 </form>
+                <div class="data-table-actions">
+                    <x-data-table.filter-menu :filters="$table->filters()" />
+                    <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                    <x-data-table.column-menu :columns="$columns" />
+                </div>
             </div>
-            <div class="card-body table-responsive p-0">
-                <table class="table table-hover mb-0">
+            <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
+
+            <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $categories->isEmpty()])>
+                <table class="table table-hover mb-0 data-table-grid">
                     <thead>
                         <tr>
-                            <th>Kategori</th>
-                            <th>Tahapan</th>
-                            <th>PIC bawaan</th>
-                            <th class="text-right">Dipakai</th>
-                            <th class="text-right">Aksi</th>
+                            @foreach ($columns as $column)
+                                <x-data-table.th :column="$column" />
+                            @endforeach
+                            <th class="text-right col-sticky-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -38,30 +55,68 @@
                             @php
                                 // Sumber pemakaian harus sama dengan DocumentCategory::isInUse(): draf builder juga mengunci kategori.
                                 $usage = array_filter([
-                                    'dokumen' => $documentCounts[$category->code] ?? 0,
-                                    'permintaan' => $category->document_requests_count,
-                                    'draf builder' => $draftCounts[$category->id] ?? 0,
+                                    'dokumen' => (int) $category->documents_total,
+                                    'permintaan' => (int) $category->document_requests_count,
+                                    'draf builder' => (int) $category->drafts_total,
                                 ]);
                                 $usageText = collect($usage)->map(fn ($count, $label) => "{$count} {$label}")->implode(', ');
+                                $stages = implode(' → ', $category->stageNames());
                             @endphp
                             <tr>
-                                <td>
-                                    <a href="{{ route('document-category.edit', $category) }}"><strong>{{ $category->code }}</strong></a>
-                                    @unless ($category->is_active)<span class="badge badge-secondary ml-1">Nonaktif</span>@endunless
-                                    @if ($category->needs_observation)<span class="badge badge-light ml-1">Observasi</span>@endif
-                                    @if ($category->hasExample())<span class="badge badge-light ml-1"><i class="fas fa-paperclip"></i> Contoh</span>@endif
-                                    <div class="small text-muted">{{ $category->name }}</div>
-                                </td>
-                                <td style="white-space: normal; min-width: 260px;" class="small">{{ implode(' → ', $category->stageNames()) }}</td>
-                                <td>{{ $category->pic?->nama_lengkap ?? '-' }}</td>
-                                <td class="text-right small">
-                                    @forelse ($usage as $label => $count)
-                                        <div>{{ $count }} {{ $label }}</div>
-                                    @empty
-                                        <span class="text-muted">-</span>
-                                    @endforelse
-                                </td>
-                                <td class="text-right text-nowrap">
+                                @foreach ($columns as $column)
+                                    @php
+                                        $key = $column['key'];
+                                        $text = match ($key) {
+                                            'nama' => $category->name,
+                                            'tahapan' => $stages,
+                                            'pic' => $category->pic?->nama_lengkap,
+                                            default => null,
+                                        };
+                                        $number = match ($key) {
+                                            'jumlah_tahap' => $category->stages_count,
+                                            'dokumen' => $category->documents_total,
+                                            'permintaan' => $category->document_requests_count,
+                                            'draf' => $category->drafts_total,
+                                            default => null,
+                                        };
+                                    @endphp
+                                    @switch($key)
+                                        @case('kode')
+                                            <td data-col="kode" class="dt-col-primary">
+                                                <a href="{{ route('document-category.edit', $category) }}" class="dt-primary-link dt-truncate" title="{{ $category->code }}">{{ $category->code }}</a>
+                                            </td>
+                                            @break
+                                        @case('status')
+                                            <td data-col="status">
+                                                <span class="badge {{ $category->is_active ? 'badge-success' : 'badge-secondary' }}">{{ $category->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                            </td>
+                                            @break
+                                        @case('observasi')
+                                            <td data-col="observasi">
+                                                @if ($category->needs_observation)<span class="badge badge-light">Observasi</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
+                                        @case('contoh')
+                                            <td data-col="contoh">
+                                                @if ($category->hasExample())<span class="badge badge-light"><i class="fas fa-paperclip"></i> Ada contoh</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
+                                        @case('jumlah_tahap')
+                                        @case('dokumen')
+                                        @case('permintaan')
+                                        @case('draf')
+                                            <td data-col="{{ $key }}" class="dt-num">{{ (int) $number }}</td>
+                                            @break
+                                        @case('ditambahkan')
+                                            <td data-col="ditambahkan" class="dt-num">{!! $category->created_at ? e($category->created_at->format('d/m/Y H:i')) : $emptyCell !!}</td>
+                                            @break
+                                        @default
+                                            <td data-col="{{ $key }}">
+                                                @if (filled($text))<span class="dt-truncate" title="{{ $text }}">{{ $text }}</span>@else{!! $emptyCell !!}@endif
+                                            </td>
+                                    @endswitch
+                                @endforeach
+                                <td class="text-right text-nowrap col-sticky-end">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <a href="{{ route('document-category.request-form.edit', $category) }}" class="btn btn-default btn-xs" title="Atur kolom yang diisi pemohon">Form</a>
                                         <a href="{{ route('document-category.edit', $category) }}" class="btn btn-default btn-xs">Edit</a>
@@ -75,20 +130,24 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5">
-                                    @if (filled(request('search')))
-                                        <x-empty-state icon="fa-search" title="Tidak ada hasil" text="Tidak ada kategori yang cocok dengan pencarian ini." />
-                                    @else
-                                        <x-empty-state icon="fa-tags" title="Belum ada kategori" text="Tambahkan kategori pertama."><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addCategory">Tambah Kategori</button></x-empty-state>
-                                    @endif
+                                <td colspan="{{ count($columns) + 1 }}" class="text-wrap table-empty-cell">
+                                    <div class="table-empty-sticky">
+                                        @if ($table->isNarrowed())
+                                            <x-empty-state icon="fa-search" title="Tidak ada hasil" text="Tidak ada kategori yang cocok dengan pencarian atau filter ini.">
+                                                <a href="{{ route('document-category.index') }}" class="btn btn-default btn-sm">Tampilkan semua kategori</a>
+                                            </x-empty-state>
+                                        @else
+                                            <x-empty-state icon="fa-tags" title="Belum ada kategori" text="Tambahkan kategori pertama."><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addCategory">Tambah Kategori</button></x-empty-state>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <x-list-footer :items="$categories" noun="kategori" />
-        </div>
+            <x-data-table.footer :items="$categories" noun="kategori" :table="$table" />
+        </x-data-table>
 
         <div class="card">
             <div class="card-header d-flex align-items-center">
