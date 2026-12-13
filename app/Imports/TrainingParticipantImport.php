@@ -3,8 +3,8 @@
 namespace App\Imports;
 
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\Training;
 use App\Models\TrainingParticipant;
 use App\Models\User;
@@ -25,7 +25,7 @@ use Throwable;
  *
  * Setiap baris dicocokkan ke user yang sudah ada lewat Employee ID, lalu username, lalu No. HP (kolom pertama yang
  * terisi). Employee ID yang belum ada di master User dibuatkan user baru dari kolom template saja (Full Name, No HP,
- * Job Position, Divisi): jabatan STAFF, badan usaha mengikuti divisi, username = Employee ID, password acak (login
+ * Job Position, Divisi): jabatan STAFF dengan peran dasar, badan usaha mengikuti divisi, username = Employee ID, password acak (login
  * lewat OTP WhatsApp), approval line kosong. Sinkronisasi DnD mencocokkan lewat Employee ID, jadi user ini nanti
  * dimutakhirkan DnD, bukan diduplikasi. Hanya pengimpor dengan izin Kelola User yang bisa membuatnya, dan baris yang
  * No. HP atau username-nya sudah dipakai user lain ditolak. Tanpa Employee ID tidak dibuat user baru.
@@ -297,7 +297,7 @@ class TrainingParticipantImport implements ToCollection, WithHeadingRow
         $positionName = Str::squish($this->text($this->value($row, self::POSITION_COLUMNS)));
         if ($positionName !== '') {
             $position = Position::query()->whereRaw('LOWER(name) = ?', [Str::lower($positionName)])->first();
-            if (! $position && Gate::forUser($this->actor)->allows('manage-master-data')) {
+            if (! $position && Gate::forUser($this->actor)->allows('Create:Position')) {
                 $position = Position::create(['name' => $positionName]);
             }
             if ($position) {
@@ -318,7 +318,7 @@ class TrainingParticipantImport implements ToCollection, WithHeadingRow
             // Login peserta lewat OTP WhatsApp; password bisa diatur nanti di Pengaturan > User.
             'password' => Str::password(32),
         ]);
-        $user->assignJabatan(Role::findByName(User::ROLE_STAFF, 'web'));
+        $user->assignJabatan(Jabatan::staff());
 
         return [$user, $notes];
     }
@@ -375,7 +375,7 @@ class TrainingParticipantImport implements ToCollection, WithHeadingRow
         $positionName = Str::squish($this->text($this->value($row, self::POSITION_COLUMNS)));
         if ($positionName !== '') {
             $position = Position::query()->whereRaw('LOWER(name) = ?', [Str::lower($positionName)])->first();
-            if (! $position && ! Gate::forUser($this->actor)->allows('manage-master-data')) {
+            if (! $position && ! Gate::forUser($this->actor)->allows('Create:Position')) {
                 $notes[] = "Posisi \"{$positionName}\" tidak ada di master Posisi dan Anda tidak berhak menambah master data, posisi user tidak diubah.";
             } elseif (! $position) {
                 $changes['position_id'] = $positionName;

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
@@ -18,8 +19,8 @@ use Illuminate\Support\Facades\DB;
  * Tabel User (Pengaturan → User), sama seperti Permintaan Masuk: satu kolom satu data, kolom yang tampil dipilih
  * pengguna (lihat DataTable). Karyawannya bisa ribuan, jadi pencarian, filter, dan urutan dijalankan di database.
  *
- * Parameter filternya tetap seperti versi sebelumnya (area_id, divisi_id, role_id, position_id, approval_id), karena
- * halaman lain menautkannya, mis. jumlah pengguna di Jabatan & Hak Akses.
+ * Halaman lain menautkan filternya: jumlah karyawan di master Jabatan (jabatan_id) dan jumlah pengguna di
+ * Peran & Hak Akses (role_id).
  */
 final class UserTable extends DataTable
 {
@@ -40,7 +41,9 @@ final class UserTable extends DataTable
         'jabatan' => ['label' => 'Jabatan', 'icon' => 'fas fa-id-badge', 'visible' => true, 'sort' => 'rank'],
         'posisi' => ['label' => 'Posisi', 'icon' => 'fas fa-briefcase', 'visible' => true],
         'approval' => ['label' => 'Approval line', 'icon' => 'fas fa-user-tie', 'visible' => true],
-        // Hanya berarti untuk ADMIN (karyawan lain kosong), jadi tidak tampil dan tidak bisa diurutkan.
+        // Satu pengguna bisa memegang beberapa peran, jadi tidak bisa diurutkan.
+        'peran' => ['label' => 'Peran', 'icon' => 'fas fa-user-shield', 'visible' => true, 'sortable' => false],
+        // Hanya berarti untuk Super Admin dan Admin (karyawan lain kosong), jadi tidak tampil dan tidak bisa diurutkan.
         'cakupan' => ['label' => 'Cakupan badan usaha', 'icon' => 'fas fa-globe-asia', 'sortable' => false],
         'terakhir_aktif' => ['label' => 'Terakhir aktif', 'icon' => 'fas fa-clock', 'visible' => true, 'sort' => 'date'],
         'ditambahkan' => ['label' => 'Ditambahkan', 'icon' => 'fas fa-calendar-plus', 'sort' => 'date'],
@@ -49,8 +52,9 @@ final class UserTable extends DataTable
     protected const FILTERS = [
         'area_id' => ['label' => 'Area', 'column' => 'area'],
         'divisi_id' => ['label' => 'Divisi', 'column' => 'divisi'],
-        'role_id' => ['label' => 'Jabatan', 'column' => 'jabatan'],
+        'jabatan_id' => ['label' => 'Jabatan', 'column' => 'jabatan'],
         'position_id' => ['label' => 'Posisi', 'column' => 'posisi'],
+        'role_id' => ['label' => 'Peran', 'column' => 'peran'],
         'approval_id' => ['label' => 'Approval line', 'column' => 'approval'],
     ];
 
@@ -61,6 +65,7 @@ final class UserTable extends DataTable
      * @param  Builder<User>  $users  user yang boleh dilihat, sudah dibatasi tab (aktif atau arsip) dan memuat relasi tampilannya
      * @param  Collection<int, Area>  $areas
      * @param  Collection<int, Divisi>  $divisis
+     * @param  Collection<int, Jabatan>  $jabatans
      * @param  Collection<int, Role>  $roles
      * @param  Collection<int, Position>  $positions
      * @param  Collection<int, User>  $approvers  atasan dari user yang boleh dilihat
@@ -70,6 +75,7 @@ final class UserTable extends DataTable
         private Builder $users,
         Collection $areas,
         Collection $divisis,
+        Collection $jabatans,
         Collection $roles,
         Collection $positions,
         Collection $approvers,
@@ -77,8 +83,9 @@ final class UserTable extends DataTable
         parent::__construct($request, [
             'area_id' => $areas->pluck('name', 'id')->all(),
             'divisi_id' => $divisis->pluck('name', 'id')->all(),
-            'role_id' => $roles->pluck('name', 'id')->all(),
+            'jabatan_id' => $jabatans->pluck('name', 'id')->all(),
             'position_id' => $positions->pluck('name', 'id')->all(),
+            'role_id' => $roles->pluck('name', 'id')->all(),
             'approval_id' => $approvers->pluck('nama_lengkap', 'id')->all(),
         ]);
     }
@@ -99,6 +106,7 @@ final class UserTable extends DataTable
             ->when($active['area_id'] ?? null, fn (Builder $query, string $id) => $query->where('users.area_id', (int) $id))
             ->when($active['divisi_id'] ?? null, fn (Builder $query, string $id) => $query->where('users.divisi_id', (int) $id))
             ->when($active['position_id'] ?? null, fn (Builder $query, string $id) => $query->where('users.position_id', (int) $id))
+            ->when($active['jabatan_id'] ?? null, fn (Builder $query, string $id) => $query->where('users.jabatan_id', (int) $id))
             ->when($active['approval_id'] ?? null, fn (Builder $query, string $id) => $query->where('users.approval_id', (int) $id))
             ->when($active['role_id'] ?? null, fn (Builder $query, string $id) => $query->whereHas('roles', fn (Builder $roles) => $roles->whereKey((int) $id)));
 
@@ -134,29 +142,12 @@ final class UserTable extends DataTable
             'divisi' => Divisi::query()->select('divisis.name')->whereColumn('divisis.id', 'users.divisi_id')->toBase(),
             'area' => Area::query()->select('areas.name')->whereColumn('areas.id', 'users.area_id')->toBase(),
             'posisi' => Position::query()->select('positions.name')->whereColumn('positions.id', 'users.position_id')->toBase(),
-            'jabatan' => $this->roleLevel(),
+            'jabatan' => Jabatan::query()->select('jabatans.level')->whereColumn('jabatans.id', 'users.jabatan_id')->toBase(),
             'approval' => DB::table('users as approvers')->select('approvers.nama_lengkap')
                 ->whereColumn('approvers.id', 'users.approval_id')->whereNull('approvers.deleted_at'),
             'terakhir_aktif' => 'users.last_seen',
             'ditambahkan' => 'users.created_at',
             default => 'users.nama_lengkap',
         };
-    }
-
-    /** Level jabatan tertinggi user (tabel peran Spatie). */
-    private function roleLevel(): QueryBuilder
-    {
-        $roles = config('permission.table_names.roles', 'roles');
-        $pivot = config('permission.table_names.model_has_roles', 'model_has_roles');
-        $roleKey = config('permission.column_names.role_pivot_key') ?: 'role_id';
-        $modelKey = config('permission.column_names.model_morph_key', 'model_id');
-
-        return DB::table($roles)
-            ->join($pivot, "{$pivot}.{$roleKey}", '=', "{$roles}.id")
-            ->whereColumn("{$pivot}.{$modelKey}", 'users.id')
-            ->where("{$pivot}.model_type", (new User)->getMorphClass())
-            ->select("{$roles}.level")
-            ->orderByDesc("{$roles}.level")
-            ->limit(1);
     }
 }

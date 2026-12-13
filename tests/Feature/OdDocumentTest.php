@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\DocumentCategory;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Tests\TestCase;
 
@@ -16,7 +17,7 @@ class OdDocumentTest extends TestCase
     private function member(string $access, string $name = 'Anggota OD'): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -39,12 +40,12 @@ class OdDocumentTest extends TestCase
         $outsider = User::factory()->staff()->create();
 
         $this->actingAs($outsider)->get(route('od-report.documents.index'))->assertRedirect();
-        $this->actingAs($this->member(User::OD_STAFF))->get(route('od-report.documents.index'))->assertOk()->assertSee('Approval Dokumen');
+        $this->actingAs($this->member(Role::OD_STAFF))->get(route('od-report.documents.index'))->assertOk()->assertSee('Approval Dokumen');
     }
 
     public function test_document_menus_sit_under_dokumen_with_approval_last(): void
     {
-        $this->actingAs($this->member(User::OD_STAFF))->get(route('document-request.mine'))
+        $this->actingAs($this->member(Role::OD_STAFF))->get(route('document-request.mine'))
             ->assertOk()
             ->assertSeeInOrder(['Dokumen', 'Permintaan Dokumen', 'Permintaan Masuk', 'Approval Dokumen', 'Report', 'Daily Report']);
 
@@ -57,9 +58,9 @@ class OdDocumentTest extends TestCase
 
     public function test_staff_only_sees_and_edits_own_documents_while_leader_sees_all(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF SATU');
-        $other = $this->member(User::OD_STAFF, 'STAFF DUA');
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF SATU');
+        $other = $this->member(Role::OD_STAFF, 'STAFF DUA');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $mine = $this->document($staff);
         $theirs = $this->document($other);
 
@@ -73,7 +74,7 @@ class OdDocumentTest extends TestCase
 
     public function test_note_has_its_own_column_in_the_table(): void
     {
-        $staff = $this->member(User::OD_STAFF);
+        $staff = $this->member(Role::OD_STAFF);
         $this->document($staff, ['title' => 'SOP Bercatatan', 'catatan' => 'Menunggu tanda tangan direksi']);
         $this->document($staff, ['title' => 'SOP Tanpa Catatan']);
 
@@ -84,8 +85,8 @@ class OdDocumentTest extends TestCase
 
     public function test_approval_has_no_pic_and_new_document_belongs_to_whoever_adds_it(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF IK');
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF IK');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
         $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
 
@@ -114,7 +115,7 @@ class OdDocumentTest extends TestCase
 
     public function test_done_status_sets_received_date_and_back_to_open_clears_it(): void
     {
-        $staff = $this->member(User::OD_STAFF);
+        $staff = $this->member(Role::OD_STAFF);
         $document = $this->document($staff);
         $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
         $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
@@ -128,8 +129,8 @@ class OdDocumentTest extends TestCase
 
     public function test_leader_manages_statuses_with_guards(): void
     {
-        $leader = $this->member(User::OD_LEADER);
-        $staff = $this->member(User::OD_STAFF);
+        $leader = $this->member(Role::OD_LEADER);
+        $staff = $this->member(Role::OD_STAFF);
         $this->actingAs($staff)->get(route('od-report.settings.index'))->assertRedirect();
 
         $this->actingAs($leader)->post(route('od-report.settings.statuses.store'), ['name' => 'Revisi', 'type' => 'open'])->assertSessionHas('success');
@@ -146,8 +147,8 @@ class OdDocumentTest extends TestCase
 
     public function test_archived_documents_still_count_as_using_a_status(): void
     {
-        $leader = $this->member(User::OD_LEADER);
-        $staff = $this->member(User::OD_STAFF);
+        $leader = $this->member(Role::OD_LEADER);
+        $staff = $this->member(Role::OD_STAFF);
         $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
 
         $this->document($staff, ['title' => 'SOP Aktif', 'od_document_status_id' => $done->id]);
@@ -173,7 +174,7 @@ class OdDocumentTest extends TestCase
 
     public function test_plain_document_can_be_deleted(): void
     {
-        $staff = $this->member(User::OD_STAFF);
+        $staff = $this->member(Role::OD_STAFF);
         $plain = $this->document($staff);
 
         $this->actingAs($staff)->delete(route('od-report.documents.destroy', $plain))->assertSessionHas('success');

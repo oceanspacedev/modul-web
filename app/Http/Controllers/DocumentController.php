@@ -8,8 +8,7 @@ use App\Models\Divisi;
 use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\DokumenType;
-use App\Models\Role;
-use App\Models\User;
+use App\Models\Jabatan;
 use App\Services\MaterialQuizService;
 use App\Support\DocumentTable;
 use Illuminate\Http\JsonResponse;
@@ -37,11 +36,11 @@ class DocumentController extends Controller
 
         $table = new DocumentTable(
             $request,
-            Document::with(['divisi', 'role', 'dokumentype', 'quizModule'])
+            Document::with(['divisi', 'jabatan', 'dokumentype', 'quizModule'])
                 ->withInactive()
                 ->when($trashed, fn ($query) => $query->onlyTrashed()),
             divisis: Divisi::orderBy('name')->get(['id', 'name']),
-            roles: Role::orderByDesc('level')->orderBy('name')->get(['id', 'name']),
+            jabatans: Jabatan::orderByDesc('level')->orderBy('name')->get(['id', 'name']),
             doctypes: DokumenType::orderBy('name')->get(['id', 'name']),
         );
 
@@ -61,7 +60,7 @@ class DocumentController extends Controller
             'active' => 'document',
             'divisis' => Divisi::all(),
             'documentypes' => DokumenType::all(),
-            'roles' => $this->targetRoles(),
+            'jabatans' => $this->targetJabatans(),
         ]);
     }
 
@@ -79,10 +78,10 @@ class DocumentController extends Controller
 
         $quizzes = DB::transaction(function () use ($request, $file, $fileName, $path, $fileSize, $changeNote, $userName) {
             $quizzes = [];
-            foreach ($request->validated('role_id') as $roleId) {
+            foreach ($request->validated('jabatan_id') as $jabatanId) {
                 $document = Document::create([
                     ...$request->safe()->only(['document_type', 'divisi_id']),
-                    'role_id' => $roleId ?: null,
+                    'jabatan_id' => $jabatanId ?: null,
                     'name' => strtoupper($fileName),
                     'path' => $path,
                     'version' => 1,
@@ -120,7 +119,7 @@ class DocumentController extends Controller
      */
     public function history(Request $request, Document $document): JsonResponse
     {
-        $document->load(['versions', 'divisi', 'role', 'quizModule']);
+        $document->load(['versions', 'divisi', 'jabatan', 'quizModule']);
         $quiz = $document->activeQuiz();
         $hideFiles = $quiz && $request->user()->cannot('update', $document);
 
@@ -130,7 +129,7 @@ class DocumentController extends Controller
                 'name' => $document->name,
                 'version' => $document->version ?? 1,
                 'divisi' => $document->divisi->name ?? '-',
-                'jabatan' => $document->role->name ?? 'SEMUA JABATAN',
+                'jabatan' => $document->jabatan->name ?? 'SEMUA JABATAN',
                 'path' => $document->path,
             ],
             'versions' => $document->versions->map(fn (DocumentVersion $version) => [
@@ -148,14 +147,14 @@ class DocumentController extends Controller
 
     public function edit(Document $document): View
     {
-        $document->load(['versions', 'divisi', 'role', 'dokumentype', 'quizModule']);
+        $document->load(['versions', 'divisi', 'jabatan', 'dokumentype', 'quizModule']);
 
         return view('document.edit', [
             'title' => 'Dokumen',
             'active' => 'document',
             'divisis' => Divisi::all(),
             'documentypes' => DokumenType::all(),
-            'roles' => $this->targetRoles(),
+            'jabatans' => $this->targetJabatans(),
             'document' => $document,
             'quiz' => $document->quizModule,
         ]);
@@ -168,7 +167,7 @@ class DocumentController extends Controller
     {
         $userName = $request->user()->nama_lengkap;
         $metadata = $request->safe()->only(['divisi_id', 'document_type']);
-        $metadata['role_id'] = (int) $request->validated('role_id') ?: null;
+        $metadata['jabatan_id'] = (int) $request->validated('jabatan_id') ?: null;
 
         // Ensure baseline version 1 exists in history
         if (! $document->versions()->exists()) {
@@ -293,8 +292,8 @@ class DocumentController extends Controller
     /**
      * Jabatan sasaran dokumen (tanpa ADMIN yang sudah bisa melihat semua dokumen).
      */
-    private function targetRoles()
+    private function targetJabatans()
     {
-        return Role::where('name', '!=', User::ROLE_ADMIN)->orderByDesc('level')->orderBy('name')->get();
+        return Jabatan::where('name', '!=', 'ADMIN')->orderByDesc('level')->orderBy('name')->get();
     }
 }

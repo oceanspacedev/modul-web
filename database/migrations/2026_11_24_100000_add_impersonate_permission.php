@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +21,7 @@ return new class extends Migration
             'updated_at' => now(),
         ]);
 
-        $adminRoleId = DB::table('roles')->where('name', User::ROLE_ADMIN)->where('guard_name', 'web')->value('id');
+        $adminRoleId = DB::table('roles')->where('name', 'ADMIN')->where('guard_name', 'web')->value('id');
 
         if ($adminRoleId) {
             DB::table('role_has_permissions')->insertOrIgnore([

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\OdActivity;
 use App\Models\OdSetting;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
@@ -36,7 +37,7 @@ class OdAutoSavePastDraftsTest extends TestCase
     private function member(string $access, string $name): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -55,8 +56,8 @@ class OdAutoSavePastDraftsTest extends TestCase
 
     public function test_opening_daily_only_autosaves_the_visiting_users_past_drafts(): void
     {
-        $mine = $this->member(User::OD_STAFF, 'STAFF A');
-        $other = $this->member(User::OD_STAFF, 'STAFF B');
+        $mine = $this->member(Role::OD_STAFF, 'STAFF A');
+        $other = $this->member(Role::OD_STAFF, 'STAFF B');
         $draftMine = $this->draft($mine, '2026-11-09', 'Draft milik A');
         $draftOther = $this->draft($other, '2026-11-09', 'Draft milik B');
 
@@ -69,8 +70,8 @@ class OdAutoSavePastDraftsTest extends TestCase
 
     public function test_opening_dashboard_only_autosaves_the_visiting_users_past_drafts(): void
     {
-        $mine = $this->member(User::OD_LEADER, 'LEADER A');
-        $other = $this->member(User::OD_STAFF, 'STAFF B');
+        $mine = $this->member(Role::OD_LEADER, 'LEADER A');
+        $other = $this->member(Role::OD_STAFF, 'STAFF B');
         $draftMine = $this->draft($mine, '2026-11-06', 'Rekap minggu lalu');
         $draftOther = $this->draft($other, '2026-11-06', 'Draft orang lain');
 
@@ -83,8 +84,8 @@ class OdAutoSavePastDraftsTest extends TestCase
 
     public function test_draft_today_stays_draft_and_every_user_autosaves_their_own_past_drafts(): void
     {
-        $mine = $this->member(User::OD_STAFF, 'STAFF A');
-        $other = $this->member(User::OD_STAFF, 'STAFF B');
+        $mine = $this->member(Role::OD_STAFF, 'STAFF A');
+        $other = $this->member(Role::OD_STAFF, 'STAFF B');
         $draftToday = $this->draft($mine, '2026-11-11', 'Draft hari ini');
         $draftOther = $this->draft($other, '2026-11-10', 'Draft B kemarin');
 

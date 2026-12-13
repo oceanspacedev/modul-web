@@ -100,7 +100,7 @@ final class LearningModuleProgress
             ->groupBy('user_id');
 
         return User::withTrashed()
-            ->with(['divisi', 'roles'])
+            ->with(['divisi', 'jabatan'])
             ->whereIn('id', $attempts->keys()->merge($progress->keys())->unique())
             ->orderBy('nama_lengkap')
             ->get()

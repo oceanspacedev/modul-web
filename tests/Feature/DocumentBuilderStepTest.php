@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DocumentCategory;
 use App\Models\DocumentDraft;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentBuilderTemplates;
 use Illuminate\Http\Client\Request;
@@ -18,7 +19,7 @@ class DocumentBuilderStepTest extends TestCase
     private function member(string $access): User
     {
         $user = User::factory()->staff()->create();
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -30,9 +31,9 @@ class DocumentBuilderStepTest extends TestCase
 
     public function test_only_the_od_leader_can_open_the_step_settings(): void
     {
-        $this->actingAs($this->member(User::OD_STAFF))->get(route('document-category.builder-steps.edit', $this->sop()))->assertRedirect();
+        $this->actingAs($this->member(Role::OD_STAFF))->get(route('document-category.builder-steps.edit', $this->sop()))->assertRedirect();
 
-        $this->actingAs($this->member(User::OD_LEADER))->get(route('document-category.builder-steps.edit', $this->sop()))
+        $this->actingAs($this->member(Role::OD_LEADER))->get(route('document-category.builder-steps.edit', $this->sop()))
             ->assertOk()
             ->assertSee('Judul SOP')
             ->assertSee('Bawaan')
@@ -41,7 +42,7 @@ class DocumentBuilderStepTest extends TestCase
 
     public function test_leader_adds_edits_removes_and_reorders_steps_and_the_form_follows(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $sop = $this->sop();
 
         $this->actingAs($leader)->put(route('document-category.builder-steps.update', $sop), ['steps' => [
@@ -66,7 +67,7 @@ class DocumentBuilderStepTest extends TestCase
 
     public function test_the_title_step_cannot_be_removed(): void
     {
-        $this->actingAs($this->member(User::OD_LEADER))->put(route('document-category.builder-steps.update', $this->sop()), ['steps' => [
+        $this->actingAs($this->member(Role::OD_LEADER))->put(route('document-category.builder-steps.update', $this->sop()), ['steps' => [
             ['key' => 'objective', 'label' => 'Tujuan', 'type' => 'textarea'],
         ]])->assertSessionHasErrors('steps');
 
@@ -75,7 +76,7 @@ class DocumentBuilderStepTest extends TestCase
 
     public function test_reset_returns_to_the_default_steps(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $sop = $this->sop();
         $sop->builderQuestions()->create(['key' => 'title', 'label' => 'Nama SOP', 'type' => 'input', 'required' => true, 'sort' => 1]);
 
@@ -92,7 +93,7 @@ class DocumentBuilderStepTest extends TestCase
         config(['services.gemini.api_key' => 'test-key']);
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['objective' => 'Tujuan dari AI'])]]]]]])]);
 
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $sop = $this->sop();
         $sop->builderQuestions()->createMany([
             ['key' => 'title', 'label' => 'Nama SOP', 'type' => 'input', 'required' => true, 'sort' => 1],
@@ -115,7 +116,7 @@ class DocumentBuilderStepTest extends TestCase
 
     public function test_the_steps_page_never_links_to_the_form_of_an_inactive_category(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $sop = $this->sop();
 
         $this->actingAs($leader)->get(route('document-category.builder-steps.edit', $sop))
@@ -135,7 +136,7 @@ class DocumentBuilderStepTest extends TestCase
 
     public function test_a_category_with_builder_drafts_cannot_be_deleted(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $category = DocumentCategory::create(['code' => 'KEB', 'name' => 'Kebijakan', 'is_active' => true, 'sort' => 99]);
         DocumentDraft::create(['document_category_id' => $category->id, 'user_id' => $leader->id, 'title' => 'Kebijakan Cuti']);
 

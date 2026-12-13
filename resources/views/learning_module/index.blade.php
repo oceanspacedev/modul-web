@@ -60,7 +60,7 @@
                                         $text = match ($key) {
                                             'deskripsi' => $module->description,
                                             'divisi' => $module->divisis->isEmpty() ? 'Semua divisi' : $module->divisis->pluck('name')->join(', '),
-                                            'jabatan' => $module->roles->isEmpty() ? 'Semua jabatan' : $module->roles->pluck('name')->join(', '),
+                                            'jabatan' => $module->jabatans->isEmpty() ? 'Semua jabatan' : $module->jabatans->pluck('name')->join(', '),
                                             'mode' => App\Support\LearningModuleTable::MODE_LABELS[$module->quiz_mode] ?? $module->quiz_mode,
                                             default => null,
                                         };

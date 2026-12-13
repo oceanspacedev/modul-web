@@ -148,17 +148,19 @@ class DocumentCategory extends Model
 
     /**
      * PIC untuk pengajuan baru: PIC bawaan yang masih punya akses OD Report. Bila lebih dari satu, bergiliran: yang
-     * dokumen berjalannya paling sedikit, lalu yang paling lama tidak mendapat pengajuan.
+     * dokumen pengajuan berjalannya paling sedikit, lalu yang paling lama tidak mendapat pengajuan. Dokumen OD Report
+     * milik PIC itu sendiri (bukan dari pengajuan) tidak dihitung; kalau dihitung, anggota tim yang sedang banyak
+     * mengerjakan dokumennya sendiri tidak akan pernah kebagian pengajuan.
      */
     public function nextPic(): ?User
     {
-        $pics = $this->loadMissing('pics')->pics->filter(fn (User $user) => $user->can('access-od-report'))->values();
+        $pics = $this->loadMissing('pics')->pics->filter(fn (User $user) => $user->can('Access:OdReport'))->values();
         if ($pics->count() < 2) {
             return $pics->first();
         }
 
         $ids = $pics->modelKeys();
-        $open = OdDocument::query()->whereIn('pic_user_id', $ids)
+        $open = OdDocument::query()->whereIn('pic_user_id', $ids)->whereNotNull('document_request_id')
             ->whereHas('status', fn (Builder $q) => $q->where('type', OdDocumentStatus::TYPE_OPEN))
             ->selectRaw('pic_user_id, count(*) as total')->groupBy('pic_user_id')->pluck('total', 'pic_user_id');
         $lastAssigned = OdDocument::withTrashed()->whereIn('pic_user_id', $ids)->whereNotNull('document_request_id')

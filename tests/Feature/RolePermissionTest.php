@@ -2,197 +2,159 @@
 
 namespace Tests\Feature;
 
+use App\Models\Jabatan;
 use App\Models\Role;
+use App\Models\Training;
 use App\Models\User;
 use App\Models\Video;
-use Database\Seeders\RoleAndPermissionSeeder;
+use App\Support\Access\PermissionCatalog;
 use Tests\TestCase;
 
+/**
+ * Hak akses datang dari peran sistem (bukan jabatan) dan benar-benar membatasi route, tombol, dan menu.
+ * Halaman pengelolaan perannya sendiri diuji di RoleManagementTest.
+ */
 class RolePermissionTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        // Ensure core jabatan and permissions exist
-        $this->seed(RoleAndPermissionSeeder::class);
-    }
-
     private function admin(): User
     {
         return User::where('username', 'admin')->first();
     }
 
-    private function jabatanId(string $name): int
+    private function roleId(string $name): int
     {
         return Role::findByName($name, 'web')->id;
     }
 
-    public function test_admin_can_access_roles_management_page()
+    /**
+     * Pengguna dengan satu peran buatan yang hanya membawa hak akses yang diberikan.
+     *
+     * @param  list<string>  $permissions
+     */
+    private function userWith(array $permissions, array $attributes = []): User
     {
-        $response = $this->actingAs($this->admin())->get('/roles');
-        $response->assertStatus(200);
-        $response->assertSee('Kelola jabatan dan tentukan fitur apa saja', false);
-        $response->assertSee('Daftar Jabatan & Hak Akses Fitur', false);
-        $response->assertSee('Matriks Hak Akses');
-        $response->assertSee('Melihat Dashboard & Statistik');
-        $response->assertSee('ADMIN');
-        $response->assertSee('STAFF');
-        $response->assertSee('MANAGER');
+        $role = Role::create(['name' => 'Uji '.fake()->unique()->word().' '.rand(100, 999), 'guard_name' => 'web']);
+        $role->syncPermissions($permissions);
+
+        return User::factory()->staff()->roles($role->name)->create(['area_id' => 1, ...$attributes]);
     }
 
-    public function test_seeded_jabatan_have_expected_permissions()
+    public function test_seeded_roles_have_expected_permissions(): void
     {
-        $admin = Role::findByName('ADMIN', 'web');
-        $staff = Role::findByName('STAFF', 'web');
-
-        $this->assertTrue($admin->hasPermissionTo('manage-users'));
-        $this->assertTrue($admin->hasPermissionTo('manage-master-data'));
-
-        foreach (['view-dashboard', 'view-videos', 'comment-videos', 'view-my-trainings', 'view-documents'] as $permission) {
-            $this->assertTrue($staff->hasPermissionTo($permission), "STAFF jabatan is missing {$permission}");
+        $user = Role::findByName(Role::USER, 'web');
+        foreach (['View:Dashboard', 'ViewAny:Video', 'Create:VideoComment', 'View:MyTrainings', 'ViewAny:Document', 'View:Document', 'View:MyLearningModules'] as $permission) {
+            $this->assertTrue($user->hasPermissionTo($permission), "Peran User belum punya {$permission}");
         }
-        $this->assertFalse($staff->hasPermissionTo('manage-trainings'));
-        $this->assertFalse($staff->hasPermissionTo('manage-users'));
+        $this->assertFalse($user->hasPermissionTo('ViewAny:Training'));
+        $this->assertFalse($user->hasPermissionTo('ViewAny:User'));
+        $this->assertFalse($user->hasPermissionTo('Access:OdReport'));
 
-        // OD Report diberikan per orang, bukan per jabatan.
-        $this->assertTrue($admin->hasPermissionTo('manage-od-report'));
-        $this->assertFalse($staff->hasPermissionTo('access-od-report'));
+        $trainer = Role::findByName(Role::TRAINER, 'web');
+        $this->assertTrue($trainer->hasPermissionTo('Update:Training'));
+        $this->assertTrue($trainer->hasPermissionTo('Create:Document'));
+        $this->assertFalse($trainer->hasPermissionTo('ViewAny:User'));
+
+        $this->assertTrue(Role::findByName(Role::OD_STAFF, 'web')->hasPermissionTo('Access:OdReport'));
+        $this->assertFalse(Role::findByName(Role::OD_STAFF, 'web')->hasPermissionTo('Manage:OdReport'));
+        $this->assertTrue(Role::findByName(Role::OD_LEADER, 'web')->hasPermissionTo('Manage:OdReport'));
+
+        // Admin membawa semua hak akses katalog; Super Admin tidak perlu baris apa pun karena lolos lewat Gate::before.
+        $this->assertSame(count(PermissionCatalog::names()), Role::findByName(Role::ADMIN, 'web')->permissions()->count());
+        $this->assertSame(0, Role::findByName(Role::SUPER_ADMIN, 'web')->permissions()->count());
+        $this->assertTrue($this->admin()->can('Delete:Role'));
+        $this->assertTrue($this->admin()->can('hak-akses-yang-belum-ada'));
     }
 
-    public function test_admin_can_create_new_role_with_selected_permissions()
+    public function test_every_catalog_permission_has_a_unique_name_and_exists_after_seeding(): void
     {
-        $roleName = 'Supervisor Testing '.rand(100, 999);
-        $permissions = ['view-dashboard', 'view-documents', 'comment-videos'];
+        $names = PermissionCatalog::names();
 
-        $response = $this->actingAs($this->admin())->post('/roles', [
-            'name' => $roleName,
-            'level' => 25,
-            'requires_approval' => '1',
-            'permissions' => $permissions,
-        ]);
-
-        $response->assertRedirect('/roles');
-        $response->assertSessionHas('success');
-
-        $role = Role::where('name', strtoupper($roleName))->first();
-        $this->assertNotNull($role);
-        $this->assertSame(25, $role->level);
-        $this->assertTrue($role->requires_approval);
-        $this->assertTrue($role->hasPermissionTo('view-dashboard'));
-        $this->assertTrue($role->hasPermissionTo('view-documents'));
-        $this->assertFalse($role->hasPermissionTo('manage-trainings'));
+        $this->assertSame($names, array_values(array_unique($names)));
+        $this->assertSame(array_sum(PermissionCatalog::counts()), count($names));
+        foreach ($names as $name) {
+            $this->assertMatchesRegularExpression('/^[A-Z][A-Za-z]+:[A-Z][A-Za-z]+$/', $name);
+            $this->assertDatabaseHas('permissions', ['name' => $name, 'guard_name' => 'web']);
+        }
     }
 
-    public function test_admin_can_update_role_permissions()
+    public function test_jabatan_carries_no_access_and_new_users_get_the_basic_role(): void
     {
-        $role = Role::create(['name' => 'CUSTOM ROLE '.rand(100, 999), 'guard_name' => 'web']);
-        $role->syncPermissions(['view-dashboard']);
+        $manager = User::factory()->jabatan('MANAGER')->create();
+        $staff = User::factory()->staff()->create();
 
-        $response = $this->actingAs($this->admin())->put('/roles/'.$role->id, [
-            'name' => $role->name,
-            'permissions' => ['view-dashboard', 'manage-trainings'],
-        ]);
-
-        $response->assertRedirect('/roles');
-        $response->assertSessionHas('success');
-
-        $role->refresh();
-        $this->assertTrue($role->hasPermissionTo('manage-trainings'));
+        // Jabatan berbeda, peran sama: hak aksesnya persis sama.
+        $this->assertSame([Role::USER], $manager->roles->pluck('name')->all());
+        $this->assertSame([Role::USER], $staff->roles->pluck('name')->all());
+        $this->assertSame('MANAGER', $manager->jabatan->name);
+        $this->assertFalse($manager->can('ViewAny:Training'));
+        $this->assertFalse(Role::where('name', 'MANAGER')->exists());
+        $this->assertTrue(Jabatan::where('name', 'MANAGER')->exists());
     }
 
-    public function test_built_in_jabatan_cannot_be_renamed_or_deleted()
+    public function test_role_permissions_enforce_route_access(): void
     {
-        $staff = Role::findByName('STAFF', 'web');
-
-        $this->actingAs($this->admin())->from('/roles')->put('/roles/'.$staff->id, [
-            'name' => 'KARYAWAN',
-            'permissions' => ['view-dashboard'],
-        ])->assertSessionHas('error');
-        $this->assertSame('STAFF', $staff->fresh()->name);
-
-        $this->actingAs($this->admin())->from('/roles')->delete('/roles/'.$staff->id)->assertSessionHas('error');
-        $this->assertModelExists($staff);
-    }
-
-    public function test_admin_can_assign_jabatan_and_trainer_access_to_user()
-    {
-        $user = User::factory()->staff()->create();
-
-        $response = $this->actingAs($this->admin())->post('/roles/assign', [
-            'user_id' => $user->id,
-            'role' => 'MANAGER',
-            'trainer' => '1',
-        ]);
-
-        $response->assertSessionHas('success');
-        $user = $user->fresh();
-        $this->assertTrue($user->hasRole('MANAGER'));
-        $this->assertFalse($user->hasRole('STAFF'));
-        $this->assertSame(1, $user->roles()->count());
-        $this->assertTrue($user->isTrainer());
-    }
-
-    public function test_user_assignment_tab_is_paginated_and_filtered_on_the_server()
-    {
-        User::factory()->count(30)->staff()->create();
-        $budi = User::factory()->staff()->create(['nama_lengkap' => 'ZZ BUDI PENCARIAN', 'username' => 'budi.cari']);
-        $manager = User::factory()->jabatan('MANAGER')->create(['nama_lengkap' => 'ZZ SITI MANAGER']);
-        $trainer = User::factory()->staff()->create(['nama_lengkap' => 'ZZ TONO TRAINER']);
-        $trainer->setTrainer(true);
-        $noRole = User::factory()->create(['nama_lengkap' => 'ZZ TANPA JABATAN']);
-
-        // Halaman pertama hanya memuat 25 user; sisanya ada di halaman berikutnya.
-        $this->actingAs($this->admin())->get('/roles')
-            ->assertOk()
-            ->assertViewHas('users', fn ($users) => $users->count() === 25 && $users->total() === 35)
-            ->assertViewHas('totalUsers', 35)
-            ->assertDontSee('ZZ BUDI PENCARIAN')
-            ->assertSee('page=2#tab-users', false);
-        $this->actingAs($this->admin())->get('/roles?page=2')->assertOk()->assertSee('ZZ BUDI PENCARIAN');
-
-        $names = fn (string $query) => $this->actingAs($this->admin())->get('/roles?'.$query)->assertOk()
-            ->viewData('users')->pluck('nama_lengkap')->all();
-
-        $this->assertSame(['ZZ BUDI PENCARIAN'], $names('search=budi.cari'));
-        // Kartu ringkasan dan label tab tetap menghitung semua user saat tabel disaring.
-        $this->actingAs($this->admin())->get('/roles?search=budi.cari')->assertViewHas('totalUsers', 35);
-        $this->assertSame(['ZZ SITI MANAGER'], $names('role=MANAGER'));
-        $this->assertSame(['ZZ TONO TRAINER'], $names('role=__trainer'));
-        $this->assertSame(['ZZ TANPA JABATAN'], $names('role=__none'));
-        $this->assertSame([], $names('role=MANAGER&search=budi'));
-        $this->assertCount(25, $names('search=Test+Division'));
-    }
-
-    public function test_only_super_admin_can_assign_admin_jabatan()
-    {
-        $roleManager = User::factory()->staff()->create();
-        $roleManager->givePermissionTo('manage-roles');
-        $user = User::factory()->staff()->create();
-
-        $this->actingAs($roleManager)->post('/roles/assign', [
-            'user_id' => $user->id,
-            'role' => 'ADMIN',
-        ])->assertSessionHas('error');
-
-        $this->assertFalse($user->fresh()->hasRole('ADMIN'));
-    }
-
-    public function test_role_permissions_enforce_route_access()
-    {
-        // 1. Staff without manage-trainings cannot access /training
         $staffUser = User::factory()->staff()->create();
 
-        $forbiddenResponse = $this->actingAs($staffUser)->get('/training');
-        $forbiddenResponse->assertSessionHas('error');
+        $this->actingAs($staffUser)->get('/training')->assertSessionHas('error');
 
-        // 2. Give trainer access (which grants manage-trainings)
-        $staffUser->setTrainer(true);
+        // Peran Trainer ditambahkan di samping peran dasarnya; hak aksesnya digabung.
+        $staffUser->assignRole(Role::TRAINER);
 
-        $allowedResponse = $this->actingAs($staffUser->fresh())->get('/training');
-        $allowedResponse->assertStatus(200);
+        $this->actingAs($staffUser->fresh())->get('/training')->assertOk();
+        $this->actingAs($staffUser->fresh())->get('/dashboard')->assertOk();
     }
 
-    public function test_user_creation_assigns_jabatan_and_trainer_access()
+    public function test_each_training_action_follows_its_own_permission(): void
+    {
+        $training = Training::create([
+            'title' => 'Pelatihan Baca Saja', 'trainer_id' => $this->admin()->id, 'training_date' => now()->addDay()->toDateString(),
+            'start_time' => '09:00', 'end_time' => '10:30', 'setup_completed_at' => now(),
+        ]);
+        $viewer = $this->userWith(['ViewAny:Training', 'View:Training']);
+
+        $this->actingAs($viewer)->get('/training')->assertOk();
+        $this->actingAs($viewer)->get("/training/{$training->id}")->assertOk();
+        $this->actingAs($viewer)->get('/training/create')->assertSessionHas('error');
+        $this->actingAs($viewer)->get("/training/{$training->id}/edit")->assertSessionHas('error');
+        $this->actingAs($viewer)->delete("/training/{$training->id}")->assertSessionHas('error');
+        $this->assertModelExists($training);
+
+        $editor = $this->userWith(['ViewAny:Training', 'View:Training', 'Update:Training']);
+        $this->actingAs($editor)->get("/training/{$training->id}/edit")->assertOk();
+        $this->actingAs($editor)->delete("/training/{$training->id}")->assertSessionHas('error');
+        $this->assertModelExists($training);
+    }
+
+    public function test_each_master_data_page_follows_its_own_permissions(): void
+    {
+        $viewer = $this->userWith(['ViewAny:Area']);
+
+        // Boleh melihat Area, tanpa tombol tambah/edit/hapus, dan tidak bisa menyimpan.
+        $this->actingAs($viewer)->get('/area')->assertOk()
+            ->assertSee('TEST AREA')
+            ->assertDontSee('data-record-add', false)
+            ->assertDontSee('data-record-edit', false)
+            ->assertDontSee('data-record-form', false);
+        $this->actingAs($viewer)->post('/area', ['name' => 'AREA GELAP'])->assertSessionHas('error');
+        $this->assertDatabaseMissing('areas', ['name' => 'AREA GELAP']);
+
+        // Master lain tetap tertutup, dan menunya tidak muncul.
+        foreach (['/divisi', '/position', '/jabatan', '/dokumentype'] as $url) {
+            $this->actingAs($viewer)->get($url)->assertSessionHas('error');
+        }
+        $this->actingAs($viewer);
+        $sidebar = view('layout.sidebarnav')->render();
+        $this->assertStringContainsString('href="/area"', $sidebar);
+        $this->assertStringNotContainsString('href="/divisi"', $sidebar);
+        $this->assertStringNotContainsString('href="/jabatan"', $sidebar);
+
+        $editor = $this->userWith(['ViewAny:Area', 'Create:Area', 'Update:Area']);
+        $this->actingAs($editor)->get('/area')->assertOk()->assertSee('data-record-add', false)->assertSee('data-record-edit', false)->assertDontSee('>Hapus</button>', false);
+        $this->actingAs($editor)->post('/area', ['name' => 'Area Baru'])->assertSessionHas('success');
+        $this->assertDatabaseHas('areas', ['name' => 'AREA BARU']);
+    }
+
+    public function test_user_creation_assigns_jabatan_and_roles(): void
     {
         $username = 'testuser_'.rand(1000, 9999);
         $payload = [
@@ -202,53 +164,64 @@ class RolePermissionTest extends TestCase
             'password' => 'secret123',
             'area_id' => 1,
             'divisi_id' => 1,
-            'role_id' => $this->jabatanId('STAFF'),
-            'trainer' => '1',
-            'od_access' => User::OD_LEADER,
+            'jabatan_id' => Jabatan::named('STAFF')->id,
+            'roles' => [$this->roleId(Role::USER), $this->roleId(Role::TRAINER), $this->roleId(Role::OD_LEADER)],
+            'roles_submitted' => '1',
             'email' => $username.'@example.com',
             'no_hp' => '081234567890',
         ];
 
-        $response = $this->actingAs($this->admin())->post('/user', $payload);
-        $response->assertRedirect('user');
-        $response->assertSessionHas('success');
+        $this->actingAs($this->admin())->post('/user', $payload)->assertRedirect('user')->assertSessionHas('success');
 
         $createdUser = User::where('username', $username)->first();
         $this->assertNotNull($createdUser);
         $this->assertSame('TESTING ROLE USER', $createdUser->nama_lengkap);
         $this->assertSame('081234567890', $createdUser->no_hp);
         $this->assertSame('STAFF', $createdUser->jabatan->name);
-        $this->assertTrue($createdUser->isTrainer());
-        $this->assertFalse($createdUser->hasRole('ADMIN'));
-        $this->assertSame(User::OD_LEADER, $createdUser->odReportAccess());
-        $this->assertTrue($createdUser->can('manage-od-report'));
-
-        $createdUser->setOdReportAccess(User::OD_STAFF);
-        $createdUser->refresh();
-        $this->assertSame(User::OD_STAFF, $createdUser->odReportAccess());
-        $this->assertFalse($createdUser->can('manage-od-report'));
+        $this->assertEqualsCanonicalizing([Role::USER, Role::TRAINER, Role::OD_LEADER], $createdUser->roles->pluck('name')->all());
+        $this->assertFalse($createdUser->isAdmin());
+        $this->assertTrue($createdUser->can('Update:Training'));
+        $this->assertTrue($createdUser->can('Manage:OdReport'));
+        // Semuanya lewat peran; tidak ada hak akses yang menempel langsung ke orangnya.
+        $this->assertCount(0, $createdUser->getDirectPermissions());
     }
 
-    public function test_user_update_with_role_syncs_jabatan()
+    public function test_user_update_changes_jabatan_and_roles_independently(): void
     {
-        $user = User::factory()->staff()->create(['area_id' => 1, 'divisi_id' => 1]);
-
-        $response = $this->actingAs($this->admin())->put('/user/'.$user->id, [
+        $user = User::factory()->staff()->trainer()->create(['area_id' => 1, 'divisi_id' => 1]);
+        $payload = [
             'username' => $user->username,
             'nama_lengkap' => $user->nama_lengkap,
             'area_id' => $user->area_id,
             'divisi_id' => $user->divisi_id,
-            'role_id' => $this->jabatanId('COORDINATOR'),
-            'trainer' => '1',
-        ]);
+        ];
 
-        $response->assertRedirect('user');
-        $response->assertSessionHas('success');
+        // Ganti jabatan saja: peran tidak berubah.
+        $this->actingAs($this->admin())->put('/user/'.$user->id, [...$payload, 'jabatan_id' => Jabatan::named('COORDINATOR')->id])
+            ->assertRedirect('user')->assertSessionHas('success');
+        $user = $user->fresh();
+        $this->assertSame('COORDINATOR', $user->jabatan->name);
+        $this->assertEqualsCanonicalizing([Role::USER, Role::TRAINER], $user->roles->pluck('name')->all());
 
-        $user->refresh();
-        $this->assertTrue($user->hasRole('COORDINATOR'));
-        $this->assertFalse($user->hasRole('STAFF'));
-        $this->assertTrue($user->isTrainer());
+        // Ganti peran saja: jabatan tidak berubah.
+        $this->actingAs($this->admin())->put('/user/'.$user->id, [...$payload, 'jabatan_id' => $user->jabatan_id, 'roles' => [$this->roleId(Role::USER)]])
+            ->assertRedirect('user');
+        $user = $user->fresh();
+        $this->assertSame('COORDINATOR', $user->jabatan->name);
+        $this->assertSame([Role::USER], $user->roles->pluck('name')->all());
+        $this->assertFalse($user->can('ViewAny:Training'));
+    }
+
+    public function test_user_form_offers_jabatan_and_roles_as_separate_fields(): void
+    {
+        $this->actingAs($this->admin())->get('/user/create')->assertOk()
+            ->assertSee('name="jabatan_id"', false)
+            ->assertSee('name="roles[]"', false)
+            ->assertSee('data-role="'.Role::TRAINER.'"', false)
+            ->assertSee('data-role="'.Role::SUPER_ADMIN.'"', false)
+            ->assertSee('Peran Akses')
+            ->assertDontSee('name="trainer"', false)
+            ->assertDontSee('name="od_access"', false);
     }
 
     public function test_sidebar_menus_are_hidden_when_user_lacks_permissions()
@@ -290,7 +263,8 @@ class RolePermissionTest extends TestCase
         $this->assertStringContainsString('/my-trainings', $sidebarAdmin);
         $this->assertStringContainsString('/user', $sidebarAdmin);
         $this->assertStringContainsString('/roles', $sidebarAdmin);
-        $this->assertStringContainsString('Jabatan & Hak Akses', $sidebarAdmin);
+        $this->assertStringContainsString('Peran & Hak Akses', $sidebarAdmin);
+        $this->assertStringContainsString('/jabatan', $sidebarAdmin);
         $this->assertStringContainsString('/area', $sidebarAdmin);
         $this->assertStringContainsString('/divisi', $sidebarAdmin);
         $this->assertStringContainsString('/position', $sidebarAdmin);
@@ -329,9 +303,9 @@ class RolePermissionTest extends TestCase
             ->assertSee('Permintaan Dokumen')
             ->assertSee('class="nav-link is-active"', false);
 
-        $noDashboardRole = Role::create(['name' => 'PESERTA KHUSUS', 'guard_name' => 'web', 'level' => 4]);
-        $noDashboardRole->syncPermissions(['view-my-trainings']);
-        $limitedUser = User::factory()->jabatan('PESERTA KHUSUS')->create();
+        $noDashboardRole = Role::create(['name' => 'Peserta Khusus', 'guard_name' => 'web']);
+        $noDashboardRole->syncPermissions(['View:MyTrainings']);
+        $limitedUser = User::factory()->staff()->roles('Peserta Khusus')->create();
 
         $this->actingAs($limitedUser)
             ->get(route('training.my-trainings'))

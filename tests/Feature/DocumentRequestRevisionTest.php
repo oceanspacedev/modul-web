@@ -8,6 +8,7 @@ use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentAttachment;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -34,7 +35,7 @@ class DocumentRequestRevisionTest extends TestCase
     private function member(string $access, string $name = 'ANGGOTA OD'): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -142,8 +143,8 @@ class DocumentRequestRevisionTest extends TestCase
 
     public function test_only_the_od_team_that_sees_the_request_can_download_its_attachments(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF SOP');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF SOP');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         DocumentCategory::where('code', 'SOP')->sole()->pics()->sync([$staff->id]);
         $this->submit($this->payload(process: ['lampiran' => [UploadedFile::fake()->create('alur.pdf', 50, 'application/pdf')]]));
         $request = DocumentRequest::sole();
@@ -157,7 +158,7 @@ class DocumentRequestRevisionTest extends TestCase
         // Lampiran pengajuan lain tidak bisa dibuka lewat pengajuan ini.
         $this->submit($this->payload(overrides: ['idempotency_key' => 'kedua']));
         $second = DocumentRequest::latest('id')->first();
-        $this->actingAs($this->member(User::OD_LEADER))->get(route('od-report.requests.attachment', [$second, $attachment]))->assertNotFound();
+        $this->actingAs($this->member(Role::OD_LEADER))->get(route('od-report.requests.attachment', [$second, $attachment]))->assertNotFound();
     }
 
     public function test_template_category_asks_for_title_kind_priority_and_the_filled_template(): void
@@ -188,7 +189,7 @@ class DocumentRequestRevisionTest extends TestCase
 
         // Tim OD melihat keterangan dan template terisi di detail.
         $request = DocumentRequest::sole();
-        $this->actingAs($this->member(User::OD_LEADER))->get(route('od-report.requests.show', $request))->assertOk()
+        $this->actingAs($this->member(Role::OD_LEADER))->get(route('od-report.requests.show', $request))->assertOk()
             ->assertSee('Job Description revisi')->assertSee('Template terisi')->assertSee('jd-admin-gudang.docx');
 
         // Kategori tanpa template tetap memakai form biasa, dan template-nya tidak bisa diunduh.
@@ -197,7 +198,7 @@ class DocumentRequestRevisionTest extends TestCase
 
     public function test_od_leader_uploads_and_removes_a_category_template(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $jd = DocumentCategory::with('stages')->where('code', 'JD')->firstOrFail();
         $form = [
             'code' => 'JD', 'name' => $jd->name, 'is_active' => 1,
@@ -220,7 +221,7 @@ class DocumentRequestRevisionTest extends TestCase
 
     public function test_tracking_shows_three_statuses_and_comments_from_the_od_team(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'SEKAR OD');
+        $leader = $this->member(Role::OD_LEADER, 'SEKAR OD');
         $this->submit($this->payload());
         $request = DocumentRequest::sole();
         $document = $request->processes()->sole();
@@ -262,7 +263,7 @@ class DocumentRequestRevisionTest extends TestCase
 
     public function test_staff_outside_the_request_cannot_comment(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         $this->submit($this->payload());
         $request = DocumentRequest::sole();
 

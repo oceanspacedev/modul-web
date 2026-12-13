@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -32,7 +33,7 @@ class OdRequestListTest extends TestCase
         Area::create(['name' => 'CV TOP SELULAR']);
 
         $this->leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $this->leader->setOdReportAccess(User::OD_LEADER);
+        $this->leader->assignRole(Role::OD_LEADER);
         $this->leader = $this->leader->fresh();
     }
 

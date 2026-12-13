@@ -7,6 +7,7 @@ use App\Models\DocumentDraft;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -18,10 +19,10 @@ use Tests\TestCase;
  */
 class DocumentBuilderFromRequestTest extends TestCase
 {
-    private function member(string $access = User::OD_STAFF): User
+    private function member(string $access = Role::OD_STAFF): User
     {
         $user = User::factory()->staff()->create();
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -169,7 +170,7 @@ class DocumentBuilderFromRequestTest extends TestCase
     public function test_a_draft_made_by_another_user_does_not_lock_out_the_pic(): void
     {
         $pic = $this->member();
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $process = $this->process($pic);
 
         // Leader menyusun item yang PIC-nya staff.
@@ -211,7 +212,7 @@ class DocumentBuilderFromRequestTest extends TestCase
     public function test_a_foreign_draft_stays_unmanaged_and_is_never_linked_to_the_pic(): void
     {
         $pic = $this->member();
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $process = $this->process($pic);
         $draft = DocumentDraft::create([
             'document_category_id' => $process->category->id, 'user_id' => $leader->id, 'od_document_id' => $process->id, 'title' => 'Draf Leader',

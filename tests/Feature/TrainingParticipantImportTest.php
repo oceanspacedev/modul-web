@@ -316,7 +316,7 @@ class TrainingParticipantImportTest extends TestCase
     public function test_new_positions_are_only_created_by_importers_who_manage_master_data(): void
     {
         $manager = User::factory()->staff()->trainer()->create();
-        $manager->givePermissionTo('manage-users');
+        $manager->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User', 'Delete:User', 'Restore:User']);
         $budi = User::factory()->staff()->create(['employee_id' => 'E-1', 'nama_lengkap' => 'BUDI', 'no_hp' => '081100000001', 'approval_id' => $manager->id]);
 
         $this->import([
@@ -430,7 +430,7 @@ class TrainingParticipantImportTest extends TestCase
         $this->assertSame(1, (int) $siti->area_id);
         $this->assertSame('RETAIL', $siti->divisi->name);
         $this->assertSame('HEAD STORE (WJ1)', $siti->position->name);
-        $this->assertSame(User::ROLE_STAFF, $siti->jabatan->name);
+        $this->assertSame('STAFF', $siti->jabatan->name);
         $this->assertNull($siti->approval_id);
         $this->assertSame([$siti->id], $this->participantIds());
 
@@ -487,8 +487,7 @@ class TrainingParticipantImportTest extends TestCase
         $this->assertSame(0, User::where('employee_id', 'like', '2024.06.01.%')->count());
         $this->assertStringContainsString('Hanya pengguna dengan izin Kelola User', $this->sentNotification($trainer)->errors[0]);
 
-        $scopedAdmin = User::factory()->state(['data_access' => User::DATA_ACCESS_SELECTED, 'area_id' => 1])->jabatan(User::ROLE_ADMIN)->create();
-        $scopedAdmin->dataAccessAreas()->sync([1]);
+        $scopedAdmin = User::factory()->areaAdmin(1)->create(['area_id' => 1]);
         $this->import($rows, $scopedAdmin);
 
         $andi = User::where('employee_id', '2024.06.01.01')->sole();

@@ -6,8 +6,8 @@ use App\Http\Requests\LearningModuleRequest;
 use App\Jobs\GenerateExportFile;
 use App\Models\Divisi;
 use App\Models\Document;
+use App\Models\Jabatan;
 use App\Models\LearningModule;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\Video;
 use App\Support\LearningModuleProgress;
@@ -30,7 +30,7 @@ class LearningModuleController extends Controller
         $table = new LearningModuleTable(
             $request,
             LearningModule::standalone()
-                ->with(['divisis', 'roles'])
+                ->with(['divisis', 'jabatans'])
                 ->withCount(['items', 'questions'])
                 ->withCount(['attempts as participants_count' => fn ($query) => $query->select(DB::raw('count(distinct user_id)'))]),
             Divisi::orderBy('name')->get(['id', 'name']),
@@ -78,7 +78,7 @@ class LearningModuleController extends Controller
      */
     public function show(LearningModule $module): View
     {
-        $module->load(['items.materialable', 'divisis', 'roles'])->loadCount('questions');
+        $module->load(['items.materialable', 'divisis', 'jabatans'])->loadCount('questions');
 
         return view('learning_module.show', [
             'title' => 'Rekap Modul: '.$module->title,
@@ -95,7 +95,7 @@ class LearningModuleController extends Controller
     public function participant(LearningModule $module, User $user): View
     {
         $module->load('items.materialable');
-        $user->load(['divisi', 'roles']);
+        $user->load(['divisi', 'jabatan']);
 
         return view('learning_module.participant', [
             'title' => 'Riwayat '.$user->nama_lengkap,
@@ -108,7 +108,7 @@ class LearningModuleController extends Controller
     public function edit(LearningModule $module): View
     {
         $this->abortIfOwned($module);
-        $module->load(['items.materialable', 'divisis', 'roles']);
+        $module->load(['items.materialable', 'divisis', 'jabatans']);
 
         return view('learning_module.form', [
             'title' => 'Edit Modul Belajar',
@@ -191,7 +191,7 @@ class LearningModuleController extends Controller
     {
         return [
             'divisis' => Divisi::orderBy('name')->get(),
-            'roles' => Role::where('name', '!=', User::ROLE_ADMIN)->orderByDesc('level')->orderBy('name')->get(),
+            'jabatans' => Jabatan::where('name', '!=', 'ADMIN')->orderByDesc('level')->orderBy('name')->get(),
             'videos' => Video::orderBy('title')->get(),
             'documents' => Document::orderBy('name')->get(),
         ];
@@ -203,7 +203,7 @@ class LearningModuleController extends Controller
     private function syncRelations(LearningModule $module, LearningModuleRequest $request): void
     {
         $module->divisis()->sync($request->validated('divisi_ids') ?? []);
-        $module->roles()->sync($request->validated('role_ids') ?? []);
+        $module->jabatans()->sync($request->validated('jabatan_ids') ?? []);
 
         $keepIds = [];
         foreach ($request->materialKeys() as $order => [$type, $id]) {

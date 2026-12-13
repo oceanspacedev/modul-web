@@ -35,7 +35,7 @@ class DocumentRequestFormTest extends TestCase
         Storage::fake();
 
         $this->leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $this->leader->setOdReportAccess(User::OD_LEADER);
+        $this->leader->assignRole(Role::OD_LEADER);
         $this->leader = $this->leader->fresh();
     }
 
@@ -354,9 +354,7 @@ class DocumentRequestFormTest extends TestCase
 
     public function test_job_title_uses_form_terms_and_a_shared_phone_is_not_guessed(): void
     {
-        $role = Role::firstOrCreate(['name' => 'TEAM LEADER', 'guard_name' => 'web']);
-        $leader = User::factory()->staff()->create(['email' => 'lead@mediaselular.com']);
-        $leader->syncRoles([$role]);
+        User::factory()->jabatan('TEAM LEADER')->create(['email' => 'lead@mediaselular.com']);
 
         $ik = $this->category('IK');
         $this->post(route('document-request.store'), $this->payload($ik, ['tujuan' => 'Uraian cukup panjang.'], ['email' => 'LEAD@mediaselular.com']))->assertSessionHasNoErrors();

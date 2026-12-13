@@ -6,6 +6,7 @@ use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -34,7 +35,7 @@ class DocumentReleaseFileTest extends TestCase
         Storage::fake();
 
         $this->leader = User::factory()->staff()->create();
-        $this->leader->setOdReportAccess(User::OD_LEADER);
+        $this->leader->assignRole(Role::OD_LEADER);
         $this->leader = $this->leader->fresh();
 
         $this->post(route('document-request.store'), [

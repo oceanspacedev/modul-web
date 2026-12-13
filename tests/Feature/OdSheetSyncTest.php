@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\SyncOdReportSheet;
 use App\Models\OdActivity;
 use App\Models\OdSetting;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\OdSheetSync;
 use Illuminate\Http\Client\Request;
@@ -36,7 +37,7 @@ class OdSheetSyncTest extends TestCase
     private function staff(): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'STAFF OD', 'position_id' => null]);
-        $user->setOdReportAccess(User::OD_STAFF);
+        $user->assignRole(Role::OD_STAFF);
 
         return $user->fresh();
     }
@@ -191,7 +192,7 @@ class OdSheetSyncTest extends TestCase
     private function leader(): User
     {
         $leader = User::factory()->staff()->create();
-        $leader->setOdReportAccess(User::OD_LEADER);
+        $leader->assignRole(Role::OD_LEADER);
 
         return $leader->fresh();
     }

@@ -9,17 +9,17 @@ class TrainingPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->checkPermissionTo('manage-trainings');
+        return $user->checkPermissionTo('ViewAny:Training');
     }
 
     public function view(User $user, Training $training): bool
     {
-        return $user->checkPermissionTo('manage-trainings');
+        return $user->checkPermissionTo('View:Training');
     }
 
     public function create(User $user): bool
     {
-        return $user->checkPermissionTo('manage-trainings');
+        return $user->checkPermissionTo('Create:Training');
     }
 
     /**
@@ -27,11 +27,11 @@ class TrainingPolicy
      */
     public function update(User $user, Training $training): bool
     {
-        return $user->checkPermissionTo('manage-trainings');
+        return $user->checkPermissionTo('Update:Training');
     }
 
     public function delete(User $user, Training $training): bool
     {
-        return $user->checkPermissionTo('manage-trainings');
+        return $user->checkPermissionTo('Delete:Training');
     }
 }

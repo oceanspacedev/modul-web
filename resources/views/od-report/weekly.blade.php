@@ -1,6 +1,6 @@
 @extends('layout.main_template')
 
-@php($showUser = auth()->user()->can('manage-od-report') && ! $memberId)
+@php($showUser = auth()->user()->can('Manage:OdReport') && ! $memberId)
 
 @section('content')
 <section class="content-header">

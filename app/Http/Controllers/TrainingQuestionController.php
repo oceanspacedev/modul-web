@@ -44,7 +44,7 @@ class TrainingQuestionController extends Controller
         $training->load(['questions', 'documents.versions', 'documents.dokumentype']);
         $allDocuments = Document::with('dokumentype')->orderBy('name')->get();
         $isGeminiConfigured = AiSettings::isConfigured();
-        $canImportDocumentQuestions = $request->user()->checkPermissionTo('manage-documents');
+        $canImportDocumentQuestions = $request->user()->can('Update:Document');
         $quizDocuments = $canImportDocumentQuestions
             ? Document::hasQuizQuestions()
                 ->with(['quizModule' => fn ($query) => $query->withCount('questions')])
@@ -139,7 +139,7 @@ class TrainingQuestionController extends Controller
     public function importDocument(Request $request, Training $training, TrainingDocumentQuestionImporter $importer): RedirectResponse
     {
         // Soal beserta kunci jawabannya hanya tersedia bagi pengelola kuis dokumen.
-        abort_unless($request->user()->checkPermissionTo('manage-documents'), 403);
+        abort_unless($request->user()->can('Update:Document'), 403);
 
         $validated = $request->validate([
             'quiz_document_id' => ['required', 'integer'],

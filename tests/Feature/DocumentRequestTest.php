@@ -6,6 +6,7 @@ use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\OdReportService;
 use Illuminate\Http\UploadedFile;
@@ -31,7 +32,7 @@ class DocumentRequestTest extends TestCase
     private function member(string $access, string $name): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -60,7 +61,7 @@ class DocumentRequestTest extends TestCase
 
     public function test_public_request_creates_ik_documents_for_the_default_pic(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF IK');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF IK');
         DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
 
         $this->get(route('document-request.create'))->assertOk()->assertSee('Permintaan Dokumen')->assertSee('Instruksi Kerja');
@@ -132,7 +133,7 @@ class DocumentRequestTest extends TestCase
         $document = OdDocument::orderBy('sort')->get()->last();
         $document->update(['sistem' => 'Accurate lama']);
         $this->assertNull($document->fresh()->shownSistem());
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $this->actingAs($leader)->get(route('od-report.requests.show', $document->documentRequest))->assertOk()->assertDontSee('Accurate lama');
     }
 
@@ -273,7 +274,7 @@ class DocumentRequestTest extends TestCase
 
     public function test_od_team_moves_processes_through_stages_and_release_closes_the_document(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $this->post(route('document-request.store'), $this->payload());
         $request = DocumentRequest::sole();
         [$first, $second] = $request->processes()->get()->all();
@@ -334,8 +335,8 @@ class DocumentRequestTest extends TestCase
 
     public function test_stale_form_does_not_overwrite_and_staff_only_see_their_requests(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
         $this->post(route('document-request.store'), $this->payload());
         $request = DocumentRequest::sole();

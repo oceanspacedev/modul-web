@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Role;
+use App\Models\Jabatan;
 use App\Models\Training;
 use App\Models\TrainingParticipant;
 use App\Models\TrainingQuestion;
@@ -200,7 +200,7 @@ class SimulateDummyParticipants extends Command
             );
 
             if (! $user->jabatan) {
-                $user->assignJabatan(Role::findByName(User::ROLE_STAFF, 'web'));
+                $user->assignJabatan(Jabatan::staff());
             }
 
             // Create or get participant token

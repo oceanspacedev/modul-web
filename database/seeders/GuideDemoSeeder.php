@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\Divisi;
 use App\Models\Document;
 use App\Models\DokumenType;
+use App\Models\Jabatan;
 use App\Models\LearningModule;
 use App\Models\OdActivity;
 use App\Models\OdDocument;
@@ -91,8 +92,7 @@ class GuideDemoSeeder extends Seeder
     private function users(array $areas, array $divisis): array
     {
         $password = Hash::make(self::PASSWORD);
-        $role = fn (string $name) => Role::findByName($name, 'web');
-        $make = function (string $name, string $username, string $divisi, string $jabatan, int $number, ?User $approval = null) use ($password, $divisis, $role): User {
+        $make = function (string $name, string $username, string $divisi, string $jabatan, int $number, ?User $approval = null) use ($password, $divisis): User {
             $user = User::create([
                 'nama_lengkap' => mb_strtoupper($name),
                 'username' => $username,
@@ -106,20 +106,19 @@ class GuideDemoSeeder extends Seeder
                 'approval_id' => $approval?->id,
                 'last_seen' => now()->subMinutes($number * 7),
             ]);
-            $user->assignJabatan($role($jabatan), true);
+            $user->assignJabatan($jabatan);
 
             return $user;
         };
 
-        $admin = $make('Rina Kartika', 'admin', 'Human Capital', User::ROLE_ADMIN, 1);
-        $admin->update(['data_access' => User::DATA_ACCESS_ALL]);
-        $admin->setOdReportAccess(User::OD_LEADER);
+        $admin = $make('Rina Kartika', 'admin', 'Human Capital', 'ADMIN', 1);
+        $admin->syncRoles([Role::SUPER_ADMIN, Role::OD_LEADER]);
 
         $manager = $make('Hendra Wijaya', 'hendra', 'Customer Service', 'MANAGER', 2);
         $trainer = $make('Bagus Pratama', 'bagus', 'Human Capital', 'TEAM LEADER', 3, $manager);
-        $trainer->setTrainer(true);
-        $odStaff = $make('Dewi Lestari', 'dewi', 'Human Capital', User::ROLE_STAFF, 4, $manager);
-        $odStaff->setOdReportAccess(User::OD_STAFF);
+        $trainer->assignRole(Role::TRAINER);
+        $odStaff = $make('Dewi Lestari', 'dewi', 'Human Capital', 'STAFF', 4, $manager);
+        $odStaff->assignRole(Role::OD_STAFF);
 
         $names = [
             'Andi Saputra', 'Citra Ayu', 'Deni Firmansyah', 'Eka Putri', 'Fajar Nugroho', 'Gita Rahayu',
@@ -131,7 +130,7 @@ class GuideDemoSeeder extends Seeder
         $staff = [];
         foreach ($names as $i => $name) {
             $username = strtolower(explode(' ', $name)[0]);
-            $staff[$username] = $make($name, $username, $divisiNames[$i % count($divisiNames)], User::ROLE_STAFF, 10 + $i, $manager);
+            $staff[$username] = $make($name, $username, $divisiNames[$i % count($divisiNames)], 'STAFF', 10 + $i, $manager);
         }
 
         return ['admin' => $admin, 'manager' => $manager, 'trainer' => $trainer, 'odStaff' => $odStaff, ...$staff];
@@ -143,7 +142,7 @@ class GuideDemoSeeder extends Seeder
      */
     private function library(array $divisis, User $admin): array
     {
-        $staffRole = Role::findByName(User::ROLE_STAFF, 'web');
+        $staffJabatan = Jabatan::staff();
         $types = DokumenType::pluck('id', 'name');
 
         $documents = [];
@@ -157,7 +156,7 @@ class GuideDemoSeeder extends Seeder
             $documents[] = Document::create([
                 'name' => $name,
                 'divisi_id' => $divisis[$divisi]->id,
-                'role_id' => $staffRole->id,
+                'jabatan_id' => $staffJabatan->id,
                 'document_type' => $types[$type],
                 'path' => $path,
                 'version' => 1,

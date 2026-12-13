@@ -109,7 +109,7 @@
                                     @if ($errors->has('pic_user_ids') || $errors->has('pic_user_ids.*'))
                                         <div class="invalid-feedback d-block">{{ $errors->first('pic_user_ids') ?: $errors->first('pic_user_ids.*') }}</div>
                                     @endif
-                                    <small class="form-text text-muted">Pengajuan baru otomatis di-plot ke PIC ini. Bila dipilih lebih dari satu, bergiliran ke yang dokumen berjalannya paling sedikit.</small>
+                                    <small class="form-text text-muted">Pengajuan baru otomatis di-plot ke PIC ini. Bila dipilih lebih dari satu, bergiliran ke yang pengajuan berjalannya paling sedikit.</small>
                                 </div>
                                 <div class="form-group col-4">
                                     <label for="sort">Urutan</label>

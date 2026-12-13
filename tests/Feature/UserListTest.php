@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -74,7 +75,10 @@ class UserListTest extends TestCase
         $this->assertMatchesRegularExpression('/<td data-col="nama" class="dt-col-primary">\s*<a href="[^"]*\/user\/'.$this->andi->id.'\/edit" class="dt-primary-link/', $html);
         $this->assertStringContainsString('<td data-col="no_hp" class="dt-num">081299998888</td>', $html);
         $this->assertMatchesRegularExpression('/<td data-col="approval">\s*<span[^>]*>CITRA LESTARI<\/span>/', $html);
-        $this->assertMatchesRegularExpression('/<td data-col="jabatan">\s*<span class="badge badge-primary">MANAGER<\/span>/', $html);
+        // Jabatan dan peran akses adalah dua kolom yang berbeda.
+        $this->assertMatchesRegularExpression('/<td data-col="jabatan">\s*<span class="badge badge-secondary">MANAGER<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<td data-col="peran">\s*<span class="badge badge-primary">User<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<td data-col="peran">\s*<span class="badge badge-danger">Super Admin<\/span>/', $html);
         $this->assertMatchesRegularExpression('/<td data-col="terakhir_aktif" class="dt-num">\s*10\/11\/2026 08:00\s*<\/td>/', $html);
 
         // Kolom tambahan menunggu dipilih dari tombol Kolom; yang lain tampil.
@@ -123,12 +127,18 @@ class UserListTest extends TestCase
 
     public function test_filters_use_the_existing_parameters_and_show_as_chips(): void
     {
-        $manager = Role::findByName('MANAGER', 'web');
+        $manager = Jabatan::named('MANAGER');
 
-        $this->assertSame(['ANDI WIJAYA'], $this->names(['role_id' => $manager->id]));
-        $this->list(['role_id' => $manager->id])
+        $this->assertSame(['ANDI WIJAYA'], $this->names(['jabatan_id' => $manager->id]));
+        $this->list(['jabatan_id' => $manager->id])
             ->assertSee('<span class="dt-chip-value">MANAGER</span>', false)
-            ->assertSee('<input type="hidden" name="role_id" value="'.$manager->id.'">', false);
+            ->assertSee('<input type="hidden" name="jabatan_id" value="'.$manager->id.'">', false);
+
+        // Filter Peran memakai role_id, yang ditautkan dari halaman Peran & Hak Akses.
+        $this->andi->assignRole(Role::TRAINER);
+        $trainer = Role::findByName(Role::TRAINER, 'web');
+        $this->assertSame(['ANDI WIJAYA'], $this->names(['role_id' => $trainer->id]));
+        $this->list(['role_id' => $trainer->id])->assertSee('<span class="dt-chip-value">Trainer</span>', false);
 
         $this->assertSame(['BUDI SANTOSO'], $this->names(['area_id' => $this->otherArea->id]));
         $this->assertSame(['ANDI WIJAYA'], $this->names(['approval_id' => $this->citra->id]));
@@ -143,7 +153,7 @@ class UserListTest extends TestCase
 
     public function test_unknown_or_malformed_query_values_are_ignored(): void
     {
-        $this->assertSame(self::NAMES, $this->names(['area_id' => 999, 'role_id' => 'x', 'sort' => 'password', 'arah' => 'naik']));
+        $this->assertSame(self::NAMES, $this->names(['area_id' => 999, 'jabatan_id' => 'x', 'sort' => 'password', 'arah' => 'naik']));
         $this->list(['area_id' => 999])->assertDontSee('dt-chip-value', false);
 
         $this->actingAs($this->admin)->get('/user?sort[]=nama&arah[]=desc&area_id[]=1&search[]=andi&tab[]=arsip')->assertOk();

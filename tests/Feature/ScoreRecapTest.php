@@ -251,7 +251,7 @@ class ScoreRecapTest extends TestCase
     public function test_sections_follow_the_users_permissions(): void
     {
         $trainingManager = User::factory()->staff()->create();
-        $trainingManager->givePermissionTo('manage-trainings');
+        $trainingManager->givePermissionTo(['ViewAny:Training', 'View:Training', 'Create:Training', 'Update:Training', 'Delete:Training']);
 
         $this->actingAs($trainingManager)->get(route('score-recap.index'))
             ->assertOk()

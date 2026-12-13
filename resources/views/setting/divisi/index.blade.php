@@ -11,9 +11,11 @@
         <div class="container-fluid">
             <x-page-header title="Divisi" subtitle="Divisi per area, kepala divisi, dan jumlah karyawannya." eyebrow="Pengaturan / Master Data">
                 <x-slot:actions>
-                    <button type="button" class="btn btn-primary" data-record-add="#divisiPanel">
-                        <i class="fas fa-plus"></i> Tambah Divisi
-                    </button>
+                    @can('Create:Divisi')
+                        <button type="button" class="btn btn-primary" data-record-add="#divisiPanel">
+                            <i class="fas fa-plus"></i> Tambah Divisi
+                        </button>
+                    @endcan
                 </x-slot:actions>
             </x-page-header>
         </div>
@@ -66,7 +68,11 @@
                                         @switch($key)
                                             @case('nama')
                                                 <td data-col="nama" class="dt-col-primary">
-                                                    <a href="#" class="dt-primary-link dt-truncate" title="{{ $divisi->name }}" data-record-edit="#divisiPanel" data-record="{{ json_encode(['id' => $divisi->id, 'name' => $divisi->name, 'area_id' => $divisi->area_id, 'manager_id' => $divisi->manager_id]) }}">{{ $divisi->name }}</a>
+                                                    @can('Update:Divisi')
+                                                        <a href="#" class="dt-primary-link dt-truncate" title="{{ $divisi->name }}" data-record-edit="#divisiPanel" data-record="{{ json_encode(['id' => $divisi->id, 'name' => $divisi->name, 'area_id' => $divisi->area_id, 'manager_id' => $divisi->manager_id]) }}">{{ $divisi->name }}</a>
+                                                    @else
+                                                        <span class="dt-primary-text dt-truncate" title="{{ $divisi->name }}">{{ $divisi->name }}</span>
+                                                    @endcan
                                                 </td>
                                                 @break
                                             @case('karyawan')
@@ -83,12 +89,16 @@
                                     @endforeach
                                     <td class="text-right text-nowrap col-sticky-end">
                                         <div class="d-inline-flex align-items-center gap-1">
-                                            <button type="button" class="btn btn-default btn-xs" data-record-edit="#divisiPanel" data-record="{{ json_encode(['id' => $divisi->id, 'name' => $divisi->name, 'area_id' => $divisi->area_id, 'manager_id' => $divisi->manager_id]) }}">Edit</button>
-                                            <form action="{{ route('divisi.destroy', $divisi) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus divisi '.$divisi->name.'?' }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
-                                            </form>
+                                            @can('Update:Divisi')
+                                                <button type="button" class="btn btn-default btn-xs" data-record-edit="#divisiPanel" data-record="{{ json_encode(['id' => $divisi->id, 'name' => $divisi->name, 'area_id' => $divisi->area_id, 'manager_id' => $divisi->manager_id]) }}">Edit</button>
+                                            @endcan
+                                            @can('Delete:Divisi')
+                                                <form action="{{ route('divisi.destroy', $divisi) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus divisi '.$divisi->name.'?' }}">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
+                                                </form>
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>
@@ -101,7 +111,7 @@
                                                     <a href="{{ route('divisi.index') }}" class="btn btn-default btn-sm">Tampilkan semua divisi</a>
                                                 </x-empty-state>
                                             @else
-                                                <x-empty-state icon="fa-sitemap" title="Belum ada divisi" text="Tambahkan divisi pertama untuk mengelompokkan karyawan."><button type="button" class="btn btn-primary btn-sm" data-record-add="#divisiPanel">Tambah Divisi</button></x-empty-state>
+                                                <x-empty-state icon="fa-sitemap" title="Belum ada divisi" text="Tambahkan divisi pertama untuk mengelompokkan karyawan.">@can('Create:Divisi')<button type="button" class="btn btn-primary btn-sm" data-record-add="#divisiPanel">Tambah Divisi</button>@endcan</x-empty-state>
                                             @endif
                                         </div>
                                     </td>
@@ -115,6 +125,8 @@
         </div>
     </section>
 
+    {{-- Panel tambah/edit hanya untuk yang boleh menambah atau mengubah. --}}
+    @canany(['Create:Divisi', 'Update:Divisi'])
     <x-record-panel id="divisiPanel" noun="Divisi" :store-url="route('divisi.store')" :update-url="route('divisi.update', '__ID__')">
         <div class="form-group">
             <label for="name">Nama Divisi <span class="text-danger">*</span></label>
@@ -150,6 +162,7 @@
             <small class="form-text text-muted">Disarankan sebagai approval line default karyawan divisi ini.</small>
         </div>
     </x-record-panel>
+    @endcanany
 <style>
     .table-empty-wrap { container-type: inline-size; }
     .table-empty-wrap .table tbody td.table-empty-cell { padding: 0 !important; }

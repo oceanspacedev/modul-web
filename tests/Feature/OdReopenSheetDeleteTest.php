@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\OdActivity;
 use App\Models\OdSetting;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
@@ -38,7 +39,7 @@ class OdReopenSheetDeleteTest extends TestCase
     private function staff(): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'STAFF OD']);
-        $user->setOdReportAccess(User::OD_STAFF);
+        $user->assignRole(Role::OD_STAFF);
 
         return $user->fresh();
     }

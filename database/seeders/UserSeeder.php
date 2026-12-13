@@ -20,9 +20,9 @@ class UserSeeder extends Seeder
             'username' => 'admin',
             'password' => 'complete123',
             'divisi_id' => 12,
-            'data_access' => User::DATA_ACCESS_ALL,
         ]);
 
-        $admin->assignJabatan(Role::findByName(User::ROLE_ADMIN, 'web'), dataAccessChosen: true);
+        $admin->assignJabatan('ADMIN');
+        $admin->syncRoles([Role::SUPER_ADMIN]);
     }
 }

@@ -107,7 +107,7 @@ class OdReportController extends Controller
         $user = $request->user();
         $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('bulan')) ? $request->query('bulan') : $this->defaultMonth();
 
-        if (! $user->can('manage-od-report')) {
+        if (! $user->can('Manage:OdReport')) {
             return [$month, collect([$user]), $user->getKey()];
         }
 

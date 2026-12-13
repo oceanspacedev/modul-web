@@ -24,7 +24,7 @@ class OdExportController extends Controller
 
     public function __invoke(Request $request): RedirectResponse
     {
-        $canPickMember = $request->user()->can('manage-od-report');
+        $canPickMember = $request->user()->can('Manage:OdReport');
 
         $rules = [
             'type' => ['required', Rule::in(array_keys(self::TYPES))],

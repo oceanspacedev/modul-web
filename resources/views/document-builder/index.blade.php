@@ -2,7 +2,7 @@
 
 {{-- Dokumen Builder: satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\DocumentDraftTable). --}}
 @php
-    $isLeader = auth()->user()->can('manage-od-report');
+    $isLeader = auth()->user()->can('Manage:OdReport');
     $columns = $table->columns();
     $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
 @endphp

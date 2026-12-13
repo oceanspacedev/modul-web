@@ -7,10 +7,15 @@
     $routeBase    awalan nama route resource-nya (area, position, dokumentype)
     $noun         sebutan datanya di kalimat (area, posisi, tipe dokumen)
     $panel        selector x-record-panel halaman ini (mis. #areaPanel); Tambah dan Edit membukanya
+    $subject      subjek hak aksesnya di PermissionCatalog (Area, Position, DokumenType); tombol Tambah, Edit, dan Hapus
+                  hanya tampil untuk yang punya Create/Update/Delete:<subject>
     $emptyIcon, $emptyText, $addLabel   isi tampilan saat belum ada data
 --}}
 @php
     $columns = $table->columns();
+    $canCreate = auth()->user()->can('Create:'.$subject);
+    $canUpdate = auth()->user()->can('Update:'.$subject);
+    $canDelete = auth()->user()->can('Delete:'.$subject);
     $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';
 @endphp
 
@@ -48,7 +53,11 @@
                             @php $key = $column['key']; @endphp
                             @if ($key === 'nama')
                                 <td data-col="nama" class="dt-col-primary">
-                                    <a href="#" class="dt-primary-link dt-truncate" title="{{ $record->name }}" data-record-edit="{{ $panel }}" data-record="{{ json_encode(['id' => $record->id, 'name' => $record->name]) }}">{{ $record->name }}</a>
+                                    @if ($canUpdate)
+                                        <a href="#" class="dt-primary-link dt-truncate" title="{{ $record->name }}" data-record-edit="{{ $panel }}" data-record="{{ json_encode(['id' => $record->id, 'name' => $record->name]) }}">{{ $record->name }}</a>
+                                    @else
+                                        <span class="dt-primary-text dt-truncate" title="{{ $record->name }}">{{ $record->name }}</span>
+                                    @endif
                                 </td>
                             @elseif ($table->isCount($key))
                                 <td data-col="{{ $key }}" class="dt-num">{{ $table->countOf($record, $key) }}</td>
@@ -58,12 +67,16 @@
                         @endforeach
                         <td class="text-right text-nowrap col-sticky-end">
                             <div class="d-inline-flex align-items-center gap-1">
-                                <button type="button" class="btn btn-default btn-xs" data-record-edit="{{ $panel }}" data-record="{{ json_encode(['id' => $record->id, 'name' => $record->name]) }}">Edit</button>
-                                <form action="{{ route($routeBase.'.destroy', $record) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus '.$noun.' '.$record->name.'?' }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
-                                </form>
+                                @if ($canUpdate)
+                                    <button type="button" class="btn btn-default btn-xs" data-record-edit="{{ $panel }}" data-record="{{ json_encode(['id' => $record->id, 'name' => $record->name]) }}">Edit</button>
+                                @endif
+                                @if ($canDelete)
+                                    <form action="{{ route($routeBase.'.destroy', $record) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus '.$noun.' '.$record->name.'?' }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
+                                    </form>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -76,7 +89,7 @@
                                         <a href="{{ route($routeBase.'.index') }}" class="btn btn-default btn-sm">Tampilkan semua {{ $noun }}</a>
                                     </x-empty-state>
                                 @else
-                                    <x-empty-state :icon="$emptyIcon" :title="'Belum ada '.$noun" :text="$emptyText"><button type="button" class="btn btn-primary btn-sm" data-record-add="{{ $panel }}">{{ $addLabel }}</button></x-empty-state>
+                                    <x-empty-state :icon="$emptyIcon" :title="'Belum ada '.$noun" :text="$emptyText">@if ($canCreate)<button type="button" class="btn btn-primary btn-sm" data-record-add="{{ $panel }}">{{ $addLabel }}</button>@endif</x-empty-state>
                                 @endif
                             </div>
                         </td>

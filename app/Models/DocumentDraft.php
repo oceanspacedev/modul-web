@@ -125,14 +125,14 @@ class DocumentDraft extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
-        if (! $user->can('manage-od-report')) {
+        if (! $user->can('Manage:OdReport')) {
             $query->where('user_id', $user->getKey());
         }
     }
 
     public function canBeManagedBy(User $user): bool
     {
-        return $user->can('manage-od-report') || $this->user_id === $user->getKey();
+        return $user->can('Manage:OdReport') || $this->user_id === $user->getKey();
     }
 
     /** Template kategori draf ini (butuh relasi category). */

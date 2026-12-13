@@ -13,6 +13,7 @@ use App\Models\TrainingQuizResult;
 use App\Models\User;
 use App\Models\Video;
 use App\Services\OdReportService;
+use App\Support\Access\PermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -22,7 +23,7 @@ class DashboardController extends Controller
     /**
      * Satu Dashboard untuk semua, isinya mengikuti hak akses user: bagian OD Report untuk yang punya akses OD, dan
      * tiap ringkasan lain (pengguna, pelatihan, video, dokumen, master data) hanya untuk yang boleh membuka menunya
-     * serta punya izin view-dashboard. Route-nya memakai gate open-dashboard (view-dashboard atau akses OD).
+     * serta punya izin View:Dashboard. Route-nya memakai gate open-dashboard (View:Dashboard atau akses OD).
      */
     public function index(Request $request, OdReportService $odReports): View
     {
@@ -33,7 +34,7 @@ class DashboardController extends Controller
             'title' => 'Dashboard',
             'active' => 'dashboard',
             'show' => $show,
-            'od' => $user->can('access-od-report') ? $odReports->dashboard($user) : null,
+            'od' => $user->can('Access:OdReport') ? $odReports->dashboard($user) : null,
             'data' => in_array(true, $show, true) ? $this->overview($show) : null,
         ]);
     }
@@ -45,14 +46,14 @@ class DashboardController extends Controller
      */
     private function visibleSections(User $user): array
     {
-        $stats = $user->can('view-dashboard');
+        $stats = $user->can('View:Dashboard');
 
         return [
-            'users' => $stats && $user->can('manage-users'),
-            'trainings' => $stats && $user->can('manage-trainings'),
-            'videos' => $stats && $user->canAny(['view-videos', 'manage-videos']),
-            'documents' => $stats && $user->canAny(['view-documents', 'manage-documents']),
-            'masterData' => $stats && $user->can('manage-master-data'),
+            'users' => $stats && $user->can('ViewAny:User'),
+            'trainings' => $stats && $user->can('ViewAny:Training'),
+            'videos' => $stats && $user->can('ViewAny:Video'),
+            'documents' => $stats && $user->can('ViewAny:Document'),
+            'masterData' => $stats && $user->canAny(PermissionCatalog::MASTER_DATA_MENUS),
         ];
     }
 

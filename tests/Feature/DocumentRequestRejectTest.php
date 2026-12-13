@@ -6,6 +6,7 @@ use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
@@ -30,7 +31,7 @@ class DocumentRequestRejectTest extends TestCase
     private function member(string $access, string $name): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -59,7 +60,7 @@ class DocumentRequestRejectTest extends TestCase
 
     public function test_rejecting_a_whole_request_needs_a_reason_and_tells_the_requester(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $request = $this->submit();
         $all = $request->processes()->pluck('id')->all();
 
@@ -114,7 +115,7 @@ class DocumentRequestRejectTest extends TestCase
 
     public function test_one_document_can_be_rejected_and_reopened_while_the_rest_keeps_running(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $request = $this->submit();
         [$first, $second] = $request->processes()->get()->all();
 
@@ -149,8 +150,8 @@ class DocumentRequestRejectTest extends TestCase
 
     public function test_cancelled_documents_reopen_only_by_their_pic_and_within_their_request(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
         $request = $this->submit();
         $first = $request->processes()->first();
@@ -176,8 +177,8 @@ class DocumentRequestRejectTest extends TestCase
 
     public function test_staff_can_only_reject_their_own_documents_and_released_ones_stay(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         DocumentCategory::where('code', 'IK')->sole()->pics()->sync([$staff->id]);
         $request = $this->submit();
         [$first, $second] = $request->processes()->get()->all();

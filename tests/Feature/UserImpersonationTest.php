@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Jabatan;
 use App\Models\Role;
 use App\Models\User;
 use Spatie\Permission\PermissionRegistrar;
@@ -22,8 +23,10 @@ class UserImpersonationTest extends TestCase
     private function supervisorWithTeam(bool $canImpersonate = true): array
     {
         $supervisor = User::factory()->staff()->create(['nama_lengkap' => 'ATASAN TIM', 'area_id' => 1]);
-        $supervisor->givePermissionTo('manage-users');
-        $supervisor->setImpersonator($canImpersonate);
+        $supervisor->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User', 'Delete:User', 'Restore:User']);
+        if ($canImpersonate) {
+            $supervisor->givePermissionTo('Impersonate:User');
+        }
 
         $member = User::factory()->staff()->create(['nama_lengkap' => 'ANGGOTA TIM', 'area_id' => 1, 'approval_id' => $supervisor->id]);
         $outsider = User::factory()->staff()->create(['nama_lengkap' => 'KARYAWAN LUAR TIM', 'area_id' => 1]);
@@ -37,45 +40,60 @@ class UserImpersonationTest extends TestCase
     }
 
     /**
-     * Karyawan yang hak impersonate-nya berasal dari jabatan (bukan grant langsung).
+     * Peran buatan yang hanya membawa hak impersonate.
      */
-    private function employeeWithImpersonateFromRole(): User
+    private function supportRole(): Role
     {
-        Role::findByName('STAFF', 'web')->givePermissionTo(User::IMPERSONATE_PERMISSION);
+        $role = Role::create(['name' => 'Support', 'guard_name' => 'web']);
+        $role->givePermissionTo('Impersonate:User');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        return User::factory()->staff()->create(['area_id' => 1]);
+        return $role;
     }
 
-    public function test_super_admin_grants_and_revokes_impersonate_from_the_user_form(): void
+    /**
+     * @param  array<int, int>  $roleIds
+     * @return array<string, mixed>
+     */
+    private function payloadFor(User $employee, array $roleIds, array $extra = []): array
     {
-        $employee = User::factory()->staff()->create(['area_id' => 1]);
-        $payload = [
+        return [
             'employee_id' => $employee->employee_id,
             'nama_lengkap' => $employee->nama_lengkap,
             'username' => $employee->username,
             'email' => $employee->email,
             'area_id' => 1,
             'divisi_id' => $employee->divisi_id,
-            'role_id' => Role::findByName('STAFF', 'web')->id,
+            'jabatan_id' => Jabatan::named('STAFF')->id,
+            'roles' => $roleIds,
+            ...$extra,
         ];
+    }
+
+    public function test_super_admin_grants_and_revokes_impersonate_through_a_role_on_the_user_form(): void
+    {
+        $employee = User::factory()->staff()->create(['area_id' => 1]);
+        $support = $this->supportRole();
+        $basic = Role::findByName(Role::USER, 'web');
 
         $this->actingAs($this->superAdmin())->get("/user/{$employee->id}/edit")
             ->assertOk()
-            ->assertSee('name="impersonate"', false);
+            ->assertSee('name="roles[]"', false)
+            ->assertSee('data-role="Support"', false);
 
-        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", [...$payload, 'impersonate' => '1'])->assertRedirect('/user');
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, [$basic->id, $support->id]))->assertRedirect('/user');
         $this->assertTrue($employee->fresh()->canImpersonate());
 
-        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", [...$payload, 'impersonate' => '0'])->assertRedirect('/user');
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, [$basic->id]))->assertRedirect('/user');
         $this->assertFalse($employee->fresh()->canImpersonate());
     }
 
-    public function test_impersonate_permission_is_listed_on_the_role_page(): void
+    public function test_impersonate_permission_is_listed_on_the_role_form(): void
     {
-        $this->actingAs($this->superAdmin())->get('/roles')
+        $this->actingAs($this->superAdmin())->get('/roles/create')
             ->assertOk()
-            ->assertSee('Masuk sebagai User Lain (Impersonate)');
+            ->assertSee('Masuk sebagai pengguna lain yang bisa ia kelola')
+            ->assertSee('value="Impersonate:User"', false);
     }
 
     public function test_user_with_permission_impersonates_and_leaves(): void
@@ -168,63 +186,43 @@ class UserImpersonationTest extends TestCase
         $this->assertNull($member->fresh()->last_seen);
     }
 
-    public function test_impersonate_granted_by_jabatan_is_shown_checked_and_disabled(): void
-    {
-        $employee = $this->employeeWithImpersonateFromRole();
-
-        $html = $this->actingAs($this->superAdmin())->get("/user/{$employee->id}/edit")
-            ->assertOk()
-            ->assertSee('berasal dari jabatan STAFF')
-            ->getContent();
-
-        // Kotak dicentang (hak efektif) tapi mati, plus input tersembunyi impersonate=0 seperti sebelumnya.
-        $this->assertStringContainsString('name="impersonate" value="1" checked disabled', $html);
-        $this->assertStringContainsString('<input type="hidden" name="impersonate" value="0">', $html);
-        $this->assertFalse($employee->canImpersonateDirectly());
-    }
-
-    public function test_impersonate_granted_directly_stays_editable(): void
+    public function test_impersonate_granted_directly_is_shown_as_access_outside_roles_and_can_be_revoked(): void
     {
         $employee = User::factory()->staff()->create(['area_id' => 1]);
-        $employee->setImpersonator(true);
+        $employee->givePermissionTo('Impersonate:User');
+        $basic = Role::findByName(Role::USER, 'web');
 
-        $html = $this->actingAs($this->superAdmin())->get("/user/{$employee->id}/edit")
+        $this->actingAs($this->superAdmin())->get("/user/{$employee->id}/edit")
             ->assertOk()
-            ->assertDontSee('berasal dari jabatan')
-            ->getContent();
+            ->assertSee('Hak akses di luar peran.')
+            ->assertSee('Pengguna: Masuk sebagai pengguna lain yang bisa ia kelola')
+            ->assertSee('name="revoke_direct_permissions"', false);
 
-        $this->assertStringContainsString('name="impersonate" value="1" checked', $html);
-        $this->assertStringNotContainsString('name="impersonate" value="1" checked disabled', $html);
+        // Menyimpan form tanpa mencentang "Cabut" tidak mengubah hak akses langsungnya.
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, [$basic->id]))->assertRedirect('/user');
+        $this->assertTrue($employee->fresh()->canImpersonate());
+
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, [$basic->id], ['revoke_direct_permissions' => '1']))
+            ->assertRedirect('/user');
+        $this->assertFalse($employee->fresh()->canImpersonate());
     }
 
-    public function test_saving_a_user_with_impersonate_from_jabatan_keeps_the_right_without_granting_it_directly(): void
+    public function test_user_without_direct_permissions_sees_no_notice_about_access_outside_roles(): void
     {
-        $employee = $this->employeeWithImpersonateFromRole();
-        $staffRoleId = Role::findByName('STAFF', 'web')->id;
+        $employee = User::factory()->staff()->create(['area_id' => 1]);
+        $employee->assignRole($this->supportRole());
 
-        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", [
-            'employee_id' => $employee->employee_id,
-            'nama_lengkap' => $employee->nama_lengkap,
-            'username' => $employee->username,
-            'email' => $employee->email,
-            'area_id' => 1,
-            'divisi_id' => $employee->divisi_id,
-            'role_id' => $staffRoleId,
-            // Form selalu mengirim hidden 0; kotak yang mati tidak ikut terkirim.
-            'impersonate' => '0',
-        ])->assertRedirect('/user');
-
-        $fresh = $employee->fresh();
-        $this->assertTrue($fresh->checkPermissionTo(User::IMPERSONATE_PERMISSION), 'Hak dari jabatan tidak boleh tercabut.');
-        $this->assertFalse($fresh->canImpersonateDirectly(), 'Jangan sampai muncul grant langsung yang duplikat.');
-        $this->assertTrue(Role::findByName('STAFF', 'web')->hasPermissionTo(User::IMPERSONATE_PERMISSION));
+        $this->actingAs($this->superAdmin())->get("/user/{$employee->id}/edit")
+            ->assertOk()
+            ->assertDontSee('Hak akses di luar peran.')
+            ->assertDontSee('name="revoke_direct_permissions"', false);
     }
 
     public function test_impersonate_button_is_hidden_while_impersonating(): void
     {
         $manager = User::factory()->staff()->create(['area_id' => 1, 'nama_lengkap' => 'MANAJER TIM']);
-        $manager->givePermissionTo('manage-users');
-        $manager->setImpersonator(true);
+        $manager->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User', 'Delete:User', 'Restore:User']);
+        $manager->givePermissionTo('Impersonate:User');
         $member = User::factory()->staff()->create(['area_id' => 1, 'approval_id' => $manager->id]);
 
         $this->actingAs($manager->fresh())->get('/user')

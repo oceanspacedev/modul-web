@@ -126,9 +126,9 @@ class TrainingDocumentQuestionImportTest extends TestCase
         $training->documents()->attach($available);
 
         $trainingManager = User::factory()->staff()->create();
-        $trainingManager->givePermissionTo('manage-trainings');
+        $trainingManager->givePermissionTo(['ViewAny:Training', 'View:Training', 'Create:Training', 'Update:Training', 'Delete:Training']);
         $documentManager = User::factory()->staff()->create();
-        $documentManager->givePermissionTo('manage-documents');
+        $documentManager->givePermissionTo(['ViewAny:Document', 'View:Document', 'Create:Document', 'Update:Document', 'Delete:Document', 'Restore:Document']);
         $url = route('training.questions.import-document', $training);
         $questionPage = route('training.questions.index', ['training' => $training, 'quiz_document' => $available->id]);
 

@@ -27,7 +27,7 @@ class TrainingRekapWorkbook implements Export, WithMultipleSheets
     {
         $training->load([
             'trainer', 'questions', 'attendanceFields', 'evaluationQuestions',
-            'participants.user' => fn ($query) => $query->withTrashed()->with(['divisi', 'position', 'area', 'roles']),
+            'participants.user' => fn ($query) => $query->withTrashed()->with(['divisi', 'position', 'area', 'jabatan']),
             'participants.quizResult', 'participants.pretestResult', 'participants.evaluation',
         ]);
 
