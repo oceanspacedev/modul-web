@@ -62,6 +62,9 @@ class Training extends Model
     /** Menit toleransi kiriman presensi (mis. foto yang sedang diunggah) setelah jam tutupnya lewat. */
     public const ATTENDANCE_GRACE_MINUTES = 2;
 
+    /** Status yang menutup pelatihan (lihat isClosed()). */
+    public const CLOSED_STATUSES = [TrainingStatus::Completed, TrainingStatus::Cancelled];
+
     protected $guarded = ['id'];
 
     /**
@@ -524,7 +527,7 @@ class Training extends Model
 
     public function isClosed(): bool
     {
-        return in_array($this->status, [TrainingStatus::Completed, TrainingStatus::Cancelled], true);
+        return in_array($this->status, self::CLOSED_STATUSES, true);
     }
 
     public static function startDueSessions(): void

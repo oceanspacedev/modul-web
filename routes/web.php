@@ -291,7 +291,8 @@ Route::middleware('auth')->group(function () {
     Route::controller(MeetingAccountController::class)->prefix('training/meeting-accounts')->name('training.meeting-accounts.')->group(function () {
         Route::get('/', 'index')->name('index')->middleware('cache.headers:no_store;private');
         Route::post('/', 'store')->name('store');
-        Route::patch('{meetingAccount}', 'update')->whereNumber('meetingAccount')->name('update');
+        // PUT dipakai panel tambah/edit di halaman daftar (x-record-panel); PATCH tetap diterima.
+        Route::match(['put', 'patch'], '{meetingAccount}', 'update')->whereNumber('meetingAccount')->name('update');
         Route::delete('{meetingAccount}', 'destroy')->whereNumber('meetingAccount')->name('destroy');
     });
 

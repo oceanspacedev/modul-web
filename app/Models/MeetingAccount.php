@@ -28,6 +28,15 @@ class MeetingAccount extends Model
         return $this->hasMany(Training::class, 'meeting_account_id');
     }
 
+    /**
+     * Pelatihan yang masih memakai akun ini: belum selesai atau dibatalkan. Selama ada, akun tidak bisa dihapus.
+     * Pelatihan yang sudah dihapus tidak ikut, karena tidak bisa dibuka lagi.
+     */
+    public function activeTrainings(): HasMany
+    {
+        return $this->trainings()->whereNotIn('status', Training::CLOSED_STATUSES);
+    }
+
     public function meetingProvider(): ?MeetingProvider
     {
         return MeetingProviders::find($this->provider);
