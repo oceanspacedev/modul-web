@@ -143,6 +143,8 @@ class TrainingFullLifecycleTest extends TestCase
 
         $this->actingAs($this->admin)->get("/training/{$training->id}")->assertOk();
 
+        $this->post("/training/{$training->id}/toggle-quiz")->assertSessionHas('error');
+        $this->post(route('training.status', $training), ['status' => 'ongoing'])->assertSessionHas('success');
         $toggleRes = $this->actingAs($this->admin)->post("/training/{$training->id}/toggle-quiz");
         $toggleRes->assertSessionHas('success');
         $this->assertTrue((bool) $training->fresh()->is_quiz_active);
@@ -153,8 +155,14 @@ class TrainingFullLifecycleTest extends TestCase
         $notification = $this->admin->notifications()->firstOrFail();
         Storage::disk('local')->assertExists($notification->data['download_path']);
 
-        $exportRes = $this->actingAs($this->admin)->get(route('notifications.download', $notification->id));
-        $exportRes->assertStatus(200);
+        $url = route('notifications.download', $notification->id);
+        $inbox = $this->actingAs($this->admin)->get(route('notifications.index'))->assertOk();
+        // Both the bell menu and the inbox should link directly to the workbook.
+        $this->assertSame(2, substr_count($inbox->getContent(), 'href="'.$url.'"'));
+
+        $exportRes = $this->actingAs($this->admin)->get($url);
+        $exportRes->assertOk()->assertDownload($notification->data['download_name']);
+        $this->assertSame(Storage::disk('local')->get($notification->data['download_path']), $exportRes->streamedContent());
         $this->assertTrue(
             str_contains($exportRes->headers->get('Content-Type'), 'spreadsheet') ||
             str_contains($exportRes->headers->get('Content-Type'), 'text/csv') ||
@@ -487,10 +495,7 @@ KUNCI: Menjadi unit kerja yang transparan, akuntabel, dan adaptif.';
         $myTrainingsRes->assertSee('Pelatihan Dashboard Karyawan');
     }
 
-    /**
-     * 5. Test Anti-Cheat Alarm & Auto-Submit System
-     */
-    public function test_anti_cheat_detection_and_auto_submit_lifecycle()
+    public function test_quiz_activity_is_informational_and_does_not_force_submission(): void
     {
         $training = Training::create([
             'title' => 'Pelatihan Anti-Cheat Test',
@@ -520,56 +525,35 @@ KUNCI: Menjadi unit kerja yang transparan, akuntabel, dan adaptif.';
             'attendance_status' => 'hadir',
         ]);
 
-        // 5.1 Access quiz and verify Anti-Cheat UI elements
-        $quizPageRes = $this->get("/training/portal/{$token}/quiz");
-        $quizPageRes->assertStatus(200);
-        $quizPageRes->assertSee('Toleransi Keluar: 3x');
-        $quizPageRes->assertSee('Peringatan Pindah Layar');
-        $quizPageRes->assertSee('Matikan Alarm');
-        $quizPageRes->assertSee('tabSwitchCount');
+        $this->get("/training/portal/{$token}/quiz")->assertOk()
+            ->assertSee('Petunjuk Pengerjaan Posttest')
+            ->assertSee('id="quizStart" disabled', false)
+            ->assertSee('id="formQuiz" hidden', false)
+            ->assertDontSee('Matikan Alarm')->assertDontSee('MAX_VIOLATIONS');
 
-        // 5.2 Simulate Force Submit due to 3 violations
-        $logs = [
-            ['type' => 'Pindah Tab Browser', 'count' => 1, 'time' => now()->subMinutes(2)->toISOString()],
-            ['type' => 'Buka Aplikasi Lain', 'count' => 2, 'time' => now()->subMinutes(1)->toISOString()],
-            ['type' => 'Pindah Tab Browser', 'count' => 3, 'time' => now()->toISOString()],
-        ];
-
-        $submitRes = $this->post("/training/portal/{$token}/quiz", [
-            'answers' => [
-                $q->id => 'a',
-            ],
-            'tab_switch_count' => 3,
+        $start = now()->subMinutes(5)->getTimestampMs();
+        $periods = [];
+        foreach ([[1, 4], [5, 10], [5, 10], [20, 60], [70, 150]] as [$from, $until]) {
+            $periods[] = ['from' => $start + $from * 1000, 'until' => $start + $until * 1000, 'returned' => true];
+        }
+        $this->post("/training/portal/{$token}/quiz", [
+            'answers' => [$q->id => 'a'],
+            'quiz_activity' => json_encode(['acceptedAt' => $start - 1000, 'startedAt' => $start, 'periods' => $periods]),
             'is_force_submitted' => 1,
-            'violation_logs' => json_encode($logs),
-        ]);
+        ])->assertRedirect("/training/portal/{$token}/result")->assertSessionHas('success');
 
-        $submitRes->assertRedirect("/training/portal/{$token}/result");
-        $submitRes->assertSessionHas('warning');
-
-        // 5.3 Verify Database values
-        $result = TrainingQuizResult::where('training_participant_id', $participant->id)->first();
-        $this->assertNotNull($result);
-        $this->assertEquals(3, $result->tab_switch_count);
-        $this->assertTrue((bool) $result->is_force_submitted);
-        $this->assertCount(3, $result->violation_logs);
-
-        // 5.4 Check Participant Result page shows auto-submit alert
-        $resultPageRes = $this->get("/training/portal/{$token}/result");
-        $resultPageRes->assertStatus(200);
-        $resultPageRes->assertSee('Kuis Dikumpulkan Otomatis (Terdeteksi Berpindah Tab)');
-        $resultPageRes->assertSee('3 kali');
-
-        // 5.5 Check Admin Detail view shows cheat badge and audit log
-        $adminViewRes = $this->actingAs($this->admin)->get("/training/{$training->id}");
-        $adminViewRes->assertStatus(200);
-        $adminViewRes->assertSee('Curang (Auto-Submit)');
-        $adminViewRes->assertSee(route('training.answer-sheet', [$training, $result]), false);
-
-        // The audit log sits in the answer sheet, which the detail page loads on demand.
-        $answerSheetRes = $this->actingAs($this->admin)->get(route('training.answer-sheet', [$training, $result]));
-        $answerSheetRes->assertStatus(200);
-        $answerSheetRes->assertSee('Catatan Integritas');
-        $answerSheetRes->assertSee('3 kali');
+        $result = TrainingQuizResult::where('training_participant_id', $participant->id)->sole();
+        $this->assertSame(3, $result->tab_switch_count);
+        $this->assertFalse($result->is_force_submitted);
+        $this->assertSame('Mandiri', $result->submissionLabel());
+        $this->assertSame(125, $result->selectedActivity()['seconds']);
+        $this->assertSame(100.0, $result->score);
+        $this->get("/training/portal/{$token}/result")->assertOk()
+            ->assertSee('Halaman tidak terlihat 2 menit 5 detik (3 kali)')->assertDontSee('melanggar');
+        $this->actingAs($this->admin)->get("/training/{$training->id}")->assertOk()
+            ->assertSee('Perlu ditinjau')->assertDontSee('Curang');
+        $this->get(route('training.answer-sheet', [$training, $result]))->assertOk()
+            ->assertSee('Riwayat pengerjaan')->assertSee('Petunjuk disetujui')
+            ->assertSee('1 dari 1 soal dijawab')->assertSee('Perlu ditinjau');
     }
 }

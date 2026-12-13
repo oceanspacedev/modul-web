@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Exports\LearningModuleScoresSheet;
 use App\Exports\ScoreRecapExport;
 use App\Exports\TrainingScoresSheet;
+use App\Exports\TrainingStepSheet;
 use App\Models\Document;
 use App\Models\LearningModule;
 use App\Models\LearningModuleAttempt;
@@ -17,11 +18,17 @@ use App\Services\MaterialQuizService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 
 class ScoreRecapTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private User $admin;
 
     private User $budi;
@@ -204,6 +211,41 @@ class ScoreRecapTest extends TestCase
         $this->actingAs($this->admin)->get(route('notifications.download', $notification->id))
             ->assertOk()
             ->assertDownload($notification->data['download_name']);
+    }
+
+    public function test_a_score_of_zero_is_written_as_zero_not_left_blank(): void
+    {
+        Storage::fake('local');
+
+        // Budi salah semua di posttest pelatihan; di setUp ia juga salah semua di pretest modul.
+        $training = Training::where('title', 'K3 Gudang')->sole();
+        $training->participants()->where('user_id', $this->budi->id)->sole()
+            ->quizResult()->update(['score' => 0, 'mc_score' => 0, 'correct_answers' => 0]);
+
+        // Isi sel sebagai teks: sel yang tidak ditulis terbaca "" dan angka 0 terbaca "0".
+        $cell = function (Worksheet $sheet, int $headingRow, string $heading, string $name): string {
+            $columns = range(1, 40);
+            $column = collect($columns)->first(fn (int $c) => $sheet->getCell([$c, $headingRow])->getValue() === $heading);
+            $row = collect(range($headingRow + 1, $headingRow + 20))
+                ->first(fn (int $r) => collect($columns)->contains(fn (int $c) => $sheet->getCell([$c, $r])->getValue() === $name));
+
+            return (string) $sheet->getCell([$column, $row])->getValue();
+        };
+
+        $recap = new ScoreRecapExport(now()->subDay()->toImmutable(), now()->toImmutable(), ['trainings', 'standalone']);
+        Storage::disk('local')->put('rekap-nilai.xlsx', Excel::raw($recap, ExcelFormat::XLSX));
+        $workbook = IOFactory::load(Storage::disk('local')->path('rekap-nilai.xlsx'));
+        $this->assertSame('0', $cell($workbook->getSheetByName('Pelatihan'), 1, 'Nilai Posttest (0-100)', 'BUDI'));
+        $this->assertSame('80', $cell($workbook->getSheetByName('Pelatihan'), 1, 'Nilai Posttest (0-100)', 'SITI'));
+        $this->assertSame('0', $cell($workbook->getSheetByName('Modul & Kuis Materi'), 1, 'Nilai Pretest', 'BUDI'));
+
+        // Rekap satu pelatihan: nilai 0 tertulis di sheet depan dan sheet rinciannya.
+        $workbook = $this->rekapSpreadsheet($training);
+        $summary = $workbook->getSheetByName('Hasil Keseluruhan');
+        $this->assertSame('0', $cell($summary, $this->rekapHeadingRow($summary), 'Nilai Posttest (0-100)', 'BUDI'));
+        $this->assertSame('0', $cell($workbook->getSheetByName('Hasil Posttest'), TrainingStepSheet::HEADING_ROW, 'Nilai Posttest (0-100)', 'BUDI'));
+        // Yang belum ada tetap "-", bukan 0.
+        $this->assertSame('-', $cell($workbook->getSheetByName('Presensi'), TrainingStepSheet::HEADING_ROW, 'Waktu Absen', 'BUDI'));
     }
 
     public function test_sections_follow_the_users_permissions(): void

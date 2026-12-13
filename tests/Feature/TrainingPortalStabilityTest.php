@@ -8,6 +8,7 @@ use App\Models\TrainingQuestion;
 use App\Models\TrainingQuizResult;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 
 /**
@@ -16,6 +17,8 @@ use Tests\TestCase;
  */
 class TrainingPortalStabilityTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private const PORTAL = '/training/portal/token_stabil';
 
     private Training $training;
@@ -40,7 +43,7 @@ class TrainingPortalStabilityTest extends TestCase
             'option_a' => 'Helm', 'option_b' => 'Topi', 'correct_answer' => 'a',
         ]);
         $this->participant = TrainingParticipant::create([
-            'training_id' => $this->training->id, 'user_id' => $staff->id, 'token' => 'token_stabil', 'attendance_status' => 'pending',
+            'training_id' => $this->training->id, 'user_id' => $staff->id, 'token' => 'token_stabil', 'attendance_status' => 'hadir',
         ]);
     }
 
@@ -98,6 +101,31 @@ class TrainingPortalStabilityTest extends TestCase
         $this->assertSame(2, $result->fresh()->attempt_count);
     }
 
+    public function test_export_distinguishes_deadline_from_a_historical_forced_submission(): void
+    {
+        $this->postJson(self::PORTAL.'/quiz', ['attempt_number' => 1, 'is_time_up' => '1'])->assertOk();
+        $row = $this->rekapDetailRows($this->training->fresh())['Dewi Peserta'];
+        $this->assertSame('Waktu habis', $row['Status Pengiriman Posttest']);
+        $this->assertSame('1 soal belum dijawab', $row['Keterangan Posttest']);
+
+        TrainingQuizResult::sole()->update(['violation_logs' => [], 'tab_switch_count' => 3, 'is_force_submitted' => true]);
+        $row = $this->rekapDetailRows($this->training->fresh())['Dewi Peserta'];
+        $this->assertSame('Otomatis (aturan lama)', $row['Status Pengiriman Posttest']);
+        $this->assertSame('Perubahan fokus 3 kali (data lama)', $row['Keterangan Posttest']);
+    }
+
+    public function test_lower_retake_keeps_both_activity_records_and_the_original_score(): void
+    {
+        $this->training->update(['quiz_max_attempts' => 2]);
+        $this->submit('a', 1);
+        $this->postJson(self::PORTAL.'/quiz', ['attempt_number' => 2, 'is_time_up' => '1'])->assertOk();
+        $result = TrainingQuizResult::sole();
+        $this->assertSame(100.0, $result->score);
+        $this->assertSame('Mandiri', $result->submissionLabel());
+        $this->assertSame('Waktu habis', $result->violation_logs['attempts'][2]['reason']);
+        $this->assertSame(0, $result->violation_logs['attempts'][2]['answered']);
+    }
+
     public function test_the_database_allows_one_result_per_participant_and_phase(): void
     {
         $row = [
@@ -145,5 +173,8 @@ class TrainingPortalStabilityTest extends TestCase
         $result = TrainingQuizResult::where('training_participant_id', $this->participant->id)->sole();
         $this->assertSame(1, $result->attempt_count);
         $this->assertSame(100.0, $result->score);
+        $this->assertTrue($result->wasAutoSubmitted());
+        $this->assertSame('Waktu habis', $result->submissionLabel());
+        $this->assertCount(1, $result->violation_logs['attempts']);
     }
 }

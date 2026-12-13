@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\TrainingStatus;
-use App\Exports\TrainingRekapExport;
 use App\Models\Training;
 use App\Models\TrainingEvaluation;
 use App\Models\TrainingParticipant;
@@ -12,6 +11,7 @@ use App\Models\TrainingQuizResult;
 use App\Models\User;
 use App\Services\WhatsAppService;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 
 /**
@@ -21,6 +21,8 @@ use Tests\TestCase;
  */
 class TrainingScenarioTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private User $admin;
 
     protected function setUp(): void
@@ -86,14 +88,16 @@ class TrainingScenarioTest extends TestCase
         return preg_match_all('/<div\b/', $html) - preg_match_all('/<\/div>/', $html);
     }
 
-    /** Baris data peserta pertama di sheet rekap, dipetakan ke judul kolomnya. */
+    /** Baris Budi di sheet rincian rekap (Presensi, Hasil Pretest, Hasil Posttest digabung), per judul kolom. */
     private function rekapRow(Training $training): array
     {
-        $training->load(['trainer', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult']);
-        $rows = (new TrainingRekapExport($training))->array();
-        $header = collect($rows)->search(fn ($row) => ($row[0] ?? null) === 'No');
+        return $this->rekapDetailRows($training)['Budi Peserta'];
+    }
 
-        return array_combine($rows[$header], $rows[$header + 1]);
+    /** Baris Budi di sheet Hasil Keseluruhan, per judul kolom. */
+    private function summaryRow(Training $training): array
+    {
+        return $this->rekapSummaryRows($training)['Budi Peserta'];
     }
 
     /**
@@ -117,6 +121,7 @@ class TrainingScenarioTest extends TestCase
     public function test_every_combination_runs_on_every_page(bool $pretest, bool $posttest, bool $evaluation): void
     {
         $training = $this->training($pretest, $posttest, $evaluation);
+        $training->participants()->sole()->update(['attendance_status' => 'hadir']);
 
         // Pemateri: halaman detail hanya menampilkan apa yang dipakai pelatihan ini.
         $detail = $this->actingAs($this->admin)->get(route('training.show', $training))->assertOk();
@@ -166,18 +171,30 @@ class TrainingScenarioTest extends TestCase
             $this->get('/training/portal/token_skenario/quiz')->assertRedirect('/training/portal/token_skenario');
         }
 
-        // Rekap: hanya langkah yang diadakan yang mendapat kolom, dan pretest/posttest memakai kolom yang sama.
+        // Rekap: ringkasan di depan, lalu satu sheet rincian hanya untuk langkah yang diadakan. Pretest dan posttest
+        // memakai kolom yang sama.
+        $sheets = array_keys($this->rekapSheets($training));
+        $this->assertSame('Hasil Keseluruhan', $sheets[0]);
+        $this->assertNotContains('Ringkasan Tim', $sheets);
+        $this->assertNotContains('Keterangan', $sheets);
         $row = $this->rekapRow($training);
+        $summary = $this->summaryRow($training);
         foreach (['Pretest' => $pretest, 'Posttest' => $posttest] as $label => $used) {
+            $this->assertSame($used, in_array("Hasil {$label}", $sheets, true));
             $this->assertSame($used, array_key_exists("Status {$label}", $row));
             $this->assertSame($used, array_key_exists("Nilai {$label} (0-100)", $row));
+            $this->assertSame($used, array_key_exists("Nilai {$label} (0-100)", $summary));
+            // Yang belum dikerjakan disebut di kolom Keterangan sheet depan, hanya untuk langkah yang diadakan.
+            $this->assertSame($used, str_contains($summary['Keterangan'], 'Belum '.strtolower($label)));
             if ($used) {
                 $this->assertSame('Belum Mengerjakan', $row["Status {$label}"]);
                 // Belum mengerjakan tidak ditulis 0, supaya tidak tertukar dengan peserta yang nilainya memang 0.
                 $this->assertSame('-', $row["Nilai {$label} (0-100)"]);
+                $this->assertSame('-', $summary["Nilai {$label} (0-100)"]);
             }
         }
-        $this->assertSame($evaluation, array_key_exists('Status Evaluasi', $row));
+        $this->assertSame($evaluation, in_array('Evaluasi', $sheets, true));
+        $this->assertSame($evaluation, str_contains($summary['Keterangan'], 'Belum isi evaluasi'));
         $this->assertArrayNotHasKey('Status Kuis', $row);
         // Soalnya pilihan ganda saja: tidak ada kolom PG/essay terpisah.
         $this->assertSame([], array_values(array_filter(array_keys($row), fn (string $heading) => str_contains($heading, 'Essay') || str_contains($heading, 'PG'))));
@@ -205,6 +222,8 @@ class TrainingScenarioTest extends TestCase
         $this->actingAs($training->participants()->sole()->user)->get(route('training.my-trainings'))->assertOk()->assertSee('Selesai')->assertSee('100');
         $this->assertSame(100.0, $this->rekapRow($training)['Nilai Pretest (0-100)']);
         $this->assertArrayNotHasKey('Status Posttest', $this->rekapRow($training));
+        $this->assertSame(100.0, $this->summaryRow($training)['Nilai Pretest (0-100)']);
+        $this->assertArrayNotHasKey('Nilai Posttest (0-100)', $this->summaryRow($training));
     }
 
     public function test_training_with_both_phases_shows_the_pretest_next_to_the_posttest(): void
@@ -243,15 +262,15 @@ class TrainingScenarioTest extends TestCase
         $this->assertSame(0.0, $row['Nilai Pretest (0-100)']);
         // Pretest dan posttest punya kolom yang sama, dan tanpa soal essay tidak ada kolom PG/essay.
         $columns = fn (array $row, string $label) => array_map(fn (string $heading) => str_replace($label, '', $heading), array_values(array_filter(array_keys($row), fn (string $heading) => str_contains($heading, $label))));
-        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Pelanggaran Tab ', 'Status Submit ', 'Waktu Submit '], $columns($row, 'Pretest'));
+        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Keterangan ', 'Status Pengiriman ', 'Waktu Submit '], $columns($row, 'Pretest'));
         $this->assertSame($columns($row, 'Pretest'), $columns($row, 'Posttest'));
 
         // Soal essay hanya di posttest: kolom PG, essay, dan nilai akhir muncul untuk posttest saja.
         TrainingQuestion::create(['training_id' => $training->id, 'type' => 'essay', 'question' => 'Jelaskan APD.', 'used_in' => 'posttest']);
         $row = $this->rekapRow($training->fresh());
-        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Pelanggaran Tab ', 'Status Submit ', 'Waktu Submit '], $columns($row, 'Pretest'));
+        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Keterangan ', 'Status Pengiriman ', 'Waktu Submit '], $columns($row, 'Pretest'));
         $this->assertSame(
-            ['Status ', 'Nilai PG  (0-100)', 'Status Essay ', 'Nilai Essay  (0-100)', 'Nilai Akhir  (0-100)', 'Catatan Essay ', 'Pelanggaran Tab ', 'Status Submit ', 'Waktu Submit '],
+            ['Status ', 'Nilai PG  (0-100)', 'Status Essay ', 'Nilai Essay  (0-100)', 'Nilai Akhir  (0-100)', 'Catatan Essay ', 'Keterangan ', 'Status Pengiriman ', 'Waktu Submit '],
             $columns($row, 'Posttest'),
         );
         $this->assertSame(100.0, $row['Nilai Akhir Posttest (0-100)']);
@@ -267,19 +286,25 @@ class TrainingScenarioTest extends TestCase
 
     public function test_recap_keeps_the_camera_status_when_attendance_is_not_used(): void
     {
+        $this->travelTo(now()->setTime(9, 30));
         $training = $this->training(pretest: false, posttest: true, evaluation: false);
         $training->participants()->sole()->update(['camera_status' => 'partial', 'camera_on_percent' => 40]);
 
-        // Dengan presensi: menempel di Status Kehadiran, tanpa kolom tersendiri.
-        $row = $this->rekapRow($training->fresh());
-        $this->assertSame('Belum Absen (Tidak Full On Cam)', $row['Status Kehadiran']);
-        $this->assertArrayNotHasKey('Status Kamera', $row);
+        // Dengan presensi: menempel di Status Kehadiran sheet Presensi tanpa
+        // kolom tersendiri.
+        $this->assertSame('Belum Absen (TIDAK FULL ONCAM)', $this->rekapRow($training->fresh())['Status Kehadiran']);
+        $summary = $this->summaryRow($training->fresh());
+        $this->assertSame(['Belum Absen', '-'], [$summary['Kehadiran'], $summary['Keterangan']]);
+        $this->assertArrayNotHasKey('Status Kamera', $summary);
 
-        // Tanpa presensi kolom kehadiran hilang, jadi rekap kamera pelatihan daring mendapat kolom sendiri.
+        // Tanpa presensi sheet Presensi dan kolom kehadiran hilang, jadi rekap kamera pelatihan daring mendapat kolom
+        // sendiri di sheet depan.
         $training->update(['has_attendance' => false]);
-        $row = $this->rekapRow($training->fresh());
-        $this->assertArrayNotHasKey('Status Kehadiran', $row);
-        $this->assertSame('Tidak Full On Cam (40% on cam)', $row['Status Kamera']);
+        $this->assertNotContains('Presensi', array_keys($this->rekapSheets($training->fresh())));
+        $this->assertArrayNotHasKey('Status Kehadiran', $this->rekapRow($training->fresh()));
+        $summary = $this->summaryRow($training->fresh());
+        $this->assertArrayNotHasKey('Kehadiran', $summary);
+        $this->assertSame(['TIDAK FULL ONCAM', 'Belum posttest'], [$summary['Status Kamera'], $summary['Keterangan']]);
     }
 
     public function test_non_zoom_meetings_keep_off_cam_tools_without_zoom_monitoring(): void
@@ -306,6 +331,7 @@ class TrainingScenarioTest extends TestCase
     public function test_evaluation_only_training_guides_the_participant_to_the_form(): void
     {
         $training = $this->training(pretest: false, posttest: false, evaluation: true);
+        $training->participants()->sole()->update(['attendance_status' => 'hadir']);
 
         // Sesi berlangsung, tapi form baru bisa diisi setelah pemateri membukanya.
         $this->assertSame(['label' => 'Menunggu pemateri', 'kind' => 'idle'], $this->participant($training)->nextStep());
@@ -335,6 +361,7 @@ class TrainingScenarioTest extends TestCase
     public function test_posttest_with_evaluation_tells_the_participant_to_fill_the_form_first(): void
     {
         $training = $this->training(pretest: false, posttest: true, evaluation: true);
+        $training->participants()->sole()->update(['attendance_status' => 'hadir']);
         $this->assertSame('Menunggu pemateri', $this->participant($training)->nextStep()['label']);
 
         // Pemateri membuka evaluasi sebelum posttest, jadi mengisinya tidak memotong waktu posttest.

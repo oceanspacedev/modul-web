@@ -55,13 +55,7 @@
                 </div>
             </div>
 
-            @if($closesAt)
-                <p class="game-lead">
-                    {{ $phase === 'pretest' ? 'Pretest' : 'Kuis' }} ditutup otomatis pukul <strong>{{ $closesAt->format('H:i') }} WIB</strong>. Saat waktu habis, jawaban yang sudah masuk otomatis dikumpulkan.
-                </p>
-            @endif
-
-            <button type="button" class="btn btn-primary btn-lg" id="btnStartGame">Mulai Game Kuis</button>
+            @include('training.partials.quiz-instructions')
         </div>
 
         {{-- Layar 2: satu soal per layar --}}
@@ -159,6 +153,7 @@
     <form action="{{ $phaseUrls['quiz'] }}" method="POST" id="hiddenSubmitForm" style="display: none;">
         @csrf
         <input type="hidden" name="attempt_number" value="{{ $attemptNumber }}">
+        <input type="hidden" name="is_time_up" value="0">
         <div id="hiddenAnswersContainer"></div>
     </form>
 
@@ -190,6 +185,7 @@
     </script>
 
     @include('training.partials.quiz-deadline-script')
+    @include('training.partials.quiz-activity')
 
     <!-- Audio FX & Game Controller -->
     <script>
@@ -309,7 +305,6 @@
         let timeLeft = QUESTION_TIME;
         let timerInterval = null;
         let canAnswer = false;
-        let gameStarted = false;
         let gameEnded = false;
 
         const lobbyScreen = document.getElementById('lobbyScreen');
@@ -329,22 +324,16 @@
         const timerFill = document.getElementById('timerFill');
         const questionCard = document.getElementById('questionCard');
 
-        document.getElementById('btnStartGame').addEventListener('click', () => {
+        const gameForm = document.getElementById('hiddenSubmitForm');
+        const quizActivity = window.prepareTrainingQuiz(gameForm, () => {
             playClickSound();
-            gameStarted = true;
             lobbyScreen.style.display = 'none';
             gameplayScreen.style.display = 'flex';
             loadQuestion(0);
         });
 
-        // Batas waktu habis: yang sedang bermain langsung dikumpulkan dengan jawaban yang sudah masuk; yang belum
-        // mulai dikembalikan ke halaman pelatihan tanpa memakai jatah percobaan.
-        window.startQuizDeadline(function() {
+        gameForm.addEventListener('quiz-expired', () => {
             if (gameEnded) return;
-            if (!gameStarted) {
-                window.location.href = @json($phaseUrls['portal']);
-                return;
-            }
             // Essay yang sedang diketik ikut dikumpulkan.
             const current = QUIZ_QUESTIONS[currentQuestionIndex];
             if (canAnswer && current && current.type === 'essay') {
@@ -688,6 +677,7 @@
         function endGame() {
             if (gameEnded) return;
             gameEnded = true;
+            quizActivity.finish();
             canAnswer = false;
             clearInterval(timerInterval);
             if (gameplayScreen) gameplayScreen.style.display = 'none';

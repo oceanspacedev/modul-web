@@ -66,6 +66,7 @@ class TrainingLiveStatsTest extends TestCase
             'attended' => 3,
             'absent' => 1,
             'pending' => 1,
+            'review' => 0,
             'quizSubmitted' => 2,
             'avgScore' => 77.5,
             // Pelatihan ini hanya punya posttest, jadi angka pretest pembandingnya kosong.

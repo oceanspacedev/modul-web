@@ -38,6 +38,8 @@
                 {{ ucfirst(\App\Support\QuizRules::remainingLabel($training->quizAttemptsLeft($pretestResult, 'pretest'))) }}; nilai tertinggi yang dipakai.
             </p>
         @endif
+    @elseif($closedMessage)
+        <p class="text-muted small mb-0">Tidak ada jawaban pretest yang tersimpan.</p>
     @elseif($training->isPhaseActive('pretest'))
         <p class="text-muted small mb-3">
             Kerjakan pretest sebelum sesi dimulai. {{ \App\Support\QuizRules::summary($training->maxAttempts('pretest'), $training->showsAnswers('pretest')) }}.

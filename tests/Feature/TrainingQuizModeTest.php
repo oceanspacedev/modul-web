@@ -73,13 +73,14 @@ class TrainingQuizModeTest extends TestCase
         $training->update(['is_quiz_active' => true]);
 
         $participant = TrainingParticipant::where('training_id', $training->id)->first();
+        $participant->update(['attendance_status' => 'hadir']);
         $token = $participant->token;
 
         // 2. Participant visits quiz in Game Mode -> Should see Quizizz Game Interface
         $gameQuizRes = $this->get("/training/portal/{$token}/quiz");
         $gameQuizRes->assertStatus(200);
         $gameQuizRes->assertSee('Mode game');
-        $gameQuizRes->assertSee('Mulai Game Kuis');
+        $gameQuizRes->assertSee('Mulai Posttest')->assertSee('quizConsent');
         $gameQuizRes->assertSee('Apa ibukota Indonesia masa kini?');
         $gameQuizRes->assertSee('podium-stage');
         $gameQuizRes->assertSee('podiumCol1');
@@ -94,7 +95,7 @@ class TrainingQuizModeTest extends TestCase
         $formalQuizRes = $this->get("/training/portal/{$token}/quiz");
         $formalQuizRes->assertStatus(200);
         $formalQuizRes->assertSee('Kuis Evaluasi Pelatihan');
-        $formalQuizRes->assertSee('Toleransi Keluar: 3x');
+        $formalQuizRes->assertSee('Petunjuk Pengerjaan Posttest')->assertSee('quizConsent');
 
         // 5. Switch back to Game Mode and submit answers via AJAX
         $this->actingAs($this->admin)->post(route('training.quiz-rules', $training), ['quiz' => ['posttest' => '1', 'posttest_max_attempts' => '1', 'mode' => 'game']]);

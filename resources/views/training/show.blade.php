@@ -77,16 +77,19 @@
                 @if($training->hasQuiz())
                     <a href="{{ route('training.questions.index', $training) }}" class="btn btn-default">Soal Kuis ({{ $training->questions->count() }})</a>
                 @endif
+                {{-- Laporan adalah tujuan akhir pelatihan: tombolnya terlihat langsung, bukan di dalam menu. --}}
+                <form action="{{ route('training.export', $training) }}" method="POST" class="m-0">
+                    @csrf
+                    <button type="submit" class="btn btn-default" title="Laporan Excel: ringkasan hasil tiap peserta per koordinator di sheet pertama, rincian presensi, nilai, dan evaluasi di sheet berikutnya. File dikirim ke menu Notifikasi.">
+                        <i class="fas fa-file-excel mr-1" aria-hidden="true"></i>Ekspor Rekap
+                    </button>
+                </form>
                 <div class="dropdown">
                     <button class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" aria-expanded="false">
                         Opsi pelatihan
                     </button>
                     <div class="dropdown-menu dropdown-menu-right">
                         <a class="dropdown-item" href="{{ route('training.edit', $training) }}">Edit informasi</a>
-                        <form action="{{ route('training.export', $training) }}" method="POST" class="m-0">
-                            @csrf
-                            <button type="submit" class="dropdown-item">Ekspor rekap</button>
-                        </form>
                         @if($training->hasQuiz() && $stats['quizSubmitted'] + $stats['pretestSubmitted'] > 0)
                             <form action="{{ route('training.regrade', $training) }}" method="POST" class="m-0"
                                 data-confirm="Hitung ulang nilai semua peserta memakai kunci jawaban saat ini? Jawaban peserta dan nilai esai tidak berubah.">
@@ -137,7 +140,7 @@
                             <span aria-hidden="true">/</span><span class="sr-only">hadir dari</span>
                             <span data-training-stat="total">{{ $stats['total'] }}</span>
                         </dd>
-                        <dd class="training-total-meta"><span id="statPending">{{ $stats['pending'] }}</span> belum absen · <span id="statAbsent">{{ $stats['absent'] }}</span> tidak hadir</dd>
+                        <dd class="training-total-meta"><span id="statPending">{{ $stats['pending'] }}</span> {{ mb_strtolower($training->attendancePendingLabel()) }} · <span id="statAbsent">{{ $stats['absent'] }}</span> tidak hadir @unless($training->attendanceFromMeeting()) · <span data-training-stat="review">{{ $stats['review'] }}</span> perlu dicek @endunless</dd>
                     </div>
                 @endif
                 @foreach($quizStats as $label => $keys)
@@ -219,13 +222,16 @@
                         <p class="text-muted small">
                             Susun langkah sesuai jalannya sesi Anda. Urutan ini menentukan susunan kartu dan nomor "Langkah" di halaman
                             peserta, juga susunan baris di Kontrol Sesi. Tiap langkah tetap Anda buka sendiri dari Kontrol Sesi.
+                            @if($training->has_attendance && ! $training->attendanceFromMeeting())
+                                Presensi portal selalu ditempatkan sebelum evaluasi dan posttest.
+                            @endif
                         </p>
                         @php
                             $usedSteps = $training->portalSteps();
                             // Langkah yang dimatikan tetap bisa diurutkan, supaya posisinya sudah benar saat dinyalakan.
                             $stepNotes = [
                                 'pretest' => 'dimatikan di Aturan Kuis',
-                                'attendance' => 'presensi tidak dipakai',
+                                'attendance' => $training->attendanceFromMeeting() ? 'diambil dari catatan meeting, tanpa langkah di portal' : 'presensi tidak dipakai',
                                 'evaluation' => $training->has_evaluation ? 'belum ada pertanyaan' : 'form evaluasi nonaktif',
                                 'posttest' => 'dimatikan di Aturan Kuis',
                             ];
@@ -387,6 +393,27 @@
 
             <p id="cameraSaveNotice" class="training-notice training-notice-success training-roster-notice d-none" role="status"></p>
 
+            @if($training->attendanceFromMeeting() && $stats['pending'] > 0 && $stats['total'] > 0)
+                @if($hasMeetingRecords)
+                    {{-- Presensi dari catatan meeting baru resmi setelah disimpan pelatih di halaman meeting. --}}
+                    <p class="training-notice training-notice-warning training-roster-notice" role="status">
+                        <span>Presensi {{ $stats['pending'] }} peserta belum direkap. Presensi pelatihan ini diambil dari catatan {{ $meetingLabel }}: periksa pasangan namanya, lalu simpan.</span>
+                        <a href="{{ route('training.meeting.show', $training) }}#meeting-attendance" class="btn btn-default btn-sm">Periksa dan simpan</a>
+                    </p>
+                @elseif($training->canTakeAttendanceFromMeeting())
+                    {{-- Sebelum sesi belum ada yang perlu direkap: yang perlu diingat adalah merekam rapatnya. --}}
+                    <p class="training-notice training-notice-info training-roster-notice" role="status">
+                        <span>Presensi pelatihan ini diambil dari kehadiran di {{ $meetingLabel }}, jadi peserta tidak mengisi presensi. {{ $training->hasLiveMeetingMonitoring() ? 'Saat sesi dimulai, jalankan monitoring supaya kehadirannya terekam.' : 'Setelah rapat selesai, tarik kehadirannya di halaman meeting.' }}</span>
+                        <a href="{{ route('training.meeting.show', $training) }}" class="btn btn-default btn-sm">{{ $training->hasLiveMeetingMonitoring() ? 'Buka Monitoring' : 'Buka Halaman Meeting' }}</a>
+                    </p>
+                @else
+                    <p class="training-notice training-notice-warning training-roster-notice" role="status">
+                        <span>Presensi pelatihan ini diambil dari kehadiran di {{ $meetingLabel }}, tetapi monitoringnya nonaktif sehingga kehadiran peserta tidak akan terekam.</span>
+                        <a href="{{ route('training.edit', $training) }}" class="btn btn-default btn-sm">Aktifkan monitoring</a>
+                    </p>
+                @endif
+            @endif
+
             @if($waCounts[$waTable::WA_FAILED] > 0 && $table->activeWa() !== $waTable::WA_FAILED)
                 <p class="training-notice training-notice-warning training-roster-notice" role="status">
                     <span>{{ $waCounts[$waTable::WA_FAILED] }} peserta gagal menerima undangan WhatsApp otomatis. Gunakan <strong>Kirim manual</strong> pada baris peserta.</span>
@@ -514,22 +541,51 @@
                                         @case('wa_percobaan')
                                             <td data-col="wa_percobaan" class="dt-num" data-wa-attempts>{{ $waSummary['autoSuccess'] + $waSummary['autoFailed'] }}</td>
                                             @break
+                                        @case('link')
+                                            <td data-col="link">
+                                                <button type="button" class="training-wa-link" data-toggle="modal" data-target="#portalOpenModal_{{ $part->id }}"
+                                                    title="Lihat riwayat buka link"
+                                                    aria-label="Link portal {{ $userName }}: {{ $part->portal_first_opened_at ? 'sudah dibuka' : 'belum dibuka' }}. Buka riwayat.">
+                                                    <span class="badge {{ $part->portal_first_opened_at ? 'badge-success' : 'badge-secondary' }}">{{ $part->portal_first_opened_at ? 'Sudah dibuka' : 'Belum dibuka' }}</span>
+                                                </button>
+                                            </td>
+                                            @break
+                                        @case('link_pertama')
+                                        @case('link_terakhir')
+                                            @php $openedAt = $key === 'link_pertama' ? $part->portal_first_opened_at : $part->portal_last_opened_at; @endphp
+                                            <td data-col="{{ $key }}" class="dt-num">{!! $openedAt ? e($openedAt->timezone(config('app.timezone'))->format('d/m/Y H:i')) : $emptyCell !!}</td>
+                                            @break
+                                        @case('link_jumlah')
+                                            <td data-col="link_jumlah" class="dt-num">{{ $part->portal_open_count }}</td>
+                                            @break
                                         @case('presensi')
                                             <td data-col="presensi">
-                                                @if($part->attendance_status === 'hadir')
-                                                    <span class="badge badge-success">Hadir</span>
-                                                @elseif($part->attendance_status === 'tidak_hadir')
-                                                    <span class="badge badge-danger">Tidak hadir</span>
-                                                @else
-                                                    <span class="badge badge-secondary">Belum absen</span>
+                                                @php
+                                                    $label = $part->attendanceLabel($training);
+                                                    $color = match ($label) {
+                                                        'Hadir' => 'success', 'Tidak Hadir' => 'danger', 'Perlu dicek' => 'warning', default => 'secondary',
+                                                    };
+                                                @endphp
+                                                <span class="badge badge-{{ $color }}">{{ $label }}</span>
+                                                @if($label === 'Perlu dicek')
+                                                    <small class="d-block">{{ $part->attendanceConflict() }}</small>
                                                 @endif
                                             </td>
                                             @break
+                                        @case('presensi_keterangan')
+                                            {{-- Tidak dipotong: alasan sebuah status ada di ujung catatannya. --}}
+                                            <td data-col="presensi_keterangan" class="text-wrap" style="min-width: 18rem">
+                                                @if(filled($part->attendance_notes)){{ $part->attendance_notes }}@else{!! $emptyCell !!}@endif
+                                            </td>
+                                            @break
                                         @case('kamera')
+                                            {{-- Rekap kamera yang disimpan pelatih; bila belum ada, kamera yang terekam saat presensinya
+                                                 disimpan dari catatan meeting (sama dengan kolom Kamera di rekap Excel). --}}
+                                            @php $cameraKind = $part->camera_status?->value ?? ($part->attendance_details['camera_status'] ?? null); @endphp
                                             <td data-col="kamera">
                                                 <span class="camera-badge-box" id="cameraBadge_{{ $part->id }}">
-                                                    @if($part->camera_status)
-                                                        <span class="training-camera is-{{ $part->camera_status->value }}"><i class="fas fa-video mr-1" aria-hidden="true"></i>{{ $part->cameraSummary() }}</span>
+                                                    @if($cameraKind !== null && $part->meetingCameraSummary() !== null)
+                                                        <span class="training-camera is-{{ $cameraKind }}"><i class="fas fa-video mr-1" aria-hidden="true"></i>{{ $part->meetingCameraSummary() }}</span>
                                                     @else
                                                         <span class="dt-empty" aria-label="Belum ada data kamera">–</span>
                                                     @endif
@@ -541,9 +597,9 @@
                                             <td data-col="{{ $key }}" class="dt-num">
                                                 @if($result)
                                                     <span class="training-score">{{ str_replace('.', ',', (string) $result->score) }}</span>
-                                                    @if($result->is_force_submitted || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
+                                                    @if($result->wasAutoSubmitted() || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
                                                         <button type="button" class="training-score-flag" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}"
-                                                            aria-label="{{ $column['label'] }} {{ $userName }}: {{ $result->is_force_submitted ? 'dikirim otomatis' : ($result->essay_status === 'pending' ? 'esai perlu dinilai' : 'berpindah tab') }}">
+                                                            aria-label="{{ $column['label'] }} {{ $userName }}: {{ $result->wasAutoSubmitted() ? 'dikirim otomatis' : ($result->essay_status === 'pending' ? 'esai perlu dinilai' : $result->activityDescription()) }}">
                                                             <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
                                                         </button>
                                                     @endif
@@ -578,6 +634,7 @@
                                     <div class="dropdown-menu dropdown-menu-right" style="max-height: 280px; overflow-y: auto;">
                                         <button type="button" class="dropdown-item" data-toggle="modal" data-target="#participantDetails_{{ $part->id }}">Rincian peserta</button>
                                         <button type="button" class="dropdown-item" data-toggle="modal" data-target="#waLogModal_{{ $part->id }}">Riwayat WhatsApp</button>
+                                        <button type="button" class="dropdown-item" data-toggle="modal" data-target="#portalOpenModal_{{ $part->id }}">Riwayat buka link</button>
                                         {{-- Lembar jawaban hanya untuk fase yang dipakai dan sudah dikerjakan peserta ini. --}}
                                         @if($pretest && $pretest->answers)
                                             <a class="dropdown-item answer-sheet-link" href="#" data-url="{{ route('training.answer-sheet', [$training, $pretest]) }}">
@@ -591,9 +648,9 @@
                                         @endif
 
                                         <div class="dropdown-divider"></div>
-                                        <a class="dropdown-item copy-link-btn" href="javascript:void(0)" data-link="{{ url('/training/portal/' . $part->token) }}">
+                                        <button type="button" class="dropdown-item copy-link-btn" data-link="{{ url('/training/portal/' . $part->token) }}">
                                             Salin tautan peserta
-                                        </a>
+                                        </button>
 
                                         <form action="/training/{{ $training->id }}/send-wa/{{ $part->id }}" method="POST" class="d-inline">
                                             @csrf
@@ -616,9 +673,9 @@
                                         {{-- Aksi yang menghapus data dikumpulkan di bawah, dan hanya muncul bila datanya memang ada. --}}
                                         <div class="dropdown-divider"></div>
                                         @if($training->has_attendance && $part->attendance_status !== 'pending')
-                                            <form action="/training/{{ $training->id }}/reset-attendance/{{ $part->id }}" method="POST" class="d-inline" data-confirm="{{ 'Kembalikan status presensi '.$userName.' menjadi Belum Absen?' }}">
+                                            <form action="/training/{{ $training->id }}/reset-attendance/{{ $part->id }}" method="POST" class="d-inline" data-confirm="{{ 'Reset presensi '.$userName.'? Bukti dan isian presensi akan dihapus.' }}">
                                                 @csrf
-                                                <button type="submit" class="dropdown-item text-danger">Reset Presensi (Belum Absen)</button>
+                                                <button type="submit" class="dropdown-item text-danger">Reset Presensi</button>
                                             </form>
                                         @endif
                                         @if($quiz || $pretest)
@@ -745,6 +802,56 @@
                     </div>
                 </div>
 
+                <div class="modal fade text-left" id="portalOpenModal_{{ $part->id }}" tabindex="-1" role="dialog" aria-labelledby="portalOpenTitle_{{ $part->id }}" aria-hidden="true">
+                    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="portalOpenTitle_{{ $part->id }}">Riwayat Buka Link Portal: {{ $userName }}</h5>
+                                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+                            </div>
+                            <div class="modal-body text-wrap">
+                                @if($part->portal_first_opened_at)
+                                    <p class="mb-3">
+                                        Dibuka {{ $part->portal_open_count }}x · pertama {{ $part->portal_first_opened_at->timezone(config('app.timezone'))->isoFormat('D MMM Y, HH:mm:ss') }}
+                                        · terakhir {{ $part->portal_last_opened_at->timezone(config('app.timezone'))->isoFormat('D MMM Y, HH:mm:ss') }}
+                                    </p>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm mb-0">
+                                            <thead>
+                                                <tr>
+                                                    <th>Waktu</th>
+                                                    <th>Halaman</th>
+                                                    <th>Perangkat</th>
+                                                    <th>Alamat IP</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach($part->portalOpens as $portalOpen)
+                                                    <tr>
+                                                        <td class="text-nowrap">{{ $portalOpen->created_at->timezone(config('app.timezone'))->isoFormat('D MMM Y, HH:mm:ss') }}</td>
+                                                        <td class="text-nowrap">{{ $portalOpen->pageLabel() }}</td>
+                                                        <td title="{{ $portalOpen->user_agent }}">{{ $portalOpen->deviceLabel() ?? 'Tidak dikenali' }}</td>
+                                                        <td class="text-nowrap">{{ $portalOpen->ip_address ?? '-' }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    @if($part->portal_open_count > $part->portalOpens->count())
+                                        <p class="text-muted text-sm mt-3 mb-0">Menampilkan {{ $part->portalOpens->count() }} riwayat terbaru.</p>
+                                    @endif
+                                @else
+                                    <p class="mb-2">Link portal peserta ini belum pernah dibuka.</p>
+                                @endif
+                                <p class="text-muted text-sm mt-3 mb-0">
+                                    Yang dicatat adalah halaman portal yang benar-benar dimuat di browser peserta. Pratinjau link otomatis dari WhatsApp dan pemateri yang membuka link peserta tidak dihitung.
+                                    Pencatatan dimulai sejak fitur ini aktif, jadi link yang dibuka sebelumnya tidak tercatat.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 @include('training.detail.participant-details')
 
                 <!-- MODAL ATUR PRESENSI MANUAL -->
@@ -769,12 +876,23 @@
                                     </div>
                                     <div class="form-group mb-3">
                                         <label class="mb-1">Status Kehadiran</label>
+                                        @if($part->attendanceLabel($training) === 'Perlu dicek')
+                                            <p class="small text-warning">{{ $part->attendanceConflict() }}. Pilih Hadir atau Tidak Hadir untuk mengonfirmasi hasil pemeriksaan.</p>
+                                        @endif
                                         <select name="attendance_status" class="form-control form-control-sm">
-                                            <option value="pending" {{ $part->attendance_status === 'pending' ? 'selected' : '' }}>Belum Absen</option>
+                                            <option value="pending" {{ $part->attendance_status === 'pending' ? 'selected' : '' }}>{{ ! $training->attendanceFromMeeting() && $training->portalAttendanceEnded() ? 'Tanpa konfirmasi' : $training->attendancePendingLabel() }}</option>
                                             <option value="hadir" {{ $part->attendance_status === 'hadir' ? 'selected' : '' }}>Hadir</option>
                                             <option value="tidak_hadir" {{ $part->attendance_status === 'tidak_hadir' ? 'selected' : '' }}>Tidak Hadir</option>
                                         </select>
-                                        <small class="text-muted d-block mt-1">Pilih 'Belum Absen' untuk mengizinkan peserta absen kembali.</small>
+                                        <small class="text-muted d-block mt-1">
+                                            @if($training->attendanceFromMeeting())
+                                                Presensi pelatihan ini diambil dari catatan meeting. Yang Anda atur di sini tetap dipakai sampai presensi disimpan ulang dari halaman meeting.
+                                            @elseif($training->portalAttendanceEnded())
+                                                Tanpa konfirmasi, hasil mengikuti bukti dan aktivitas peserta. Untuk menerima presensi lagi, buka kembali sesi presensi.
+                                            @else
+                                                Pilih 'Belum Absen' untuk mengizinkan peserta absen kembali.
+                                            @endif
+                                        </small>
                                     </div>
                                     <div class="form-group mb-0">
                                         <label class="mb-1">Catatan / Alasan</label>
@@ -872,7 +990,7 @@
                     {{-- Deskripsi Otomatis --}}
                     <div class="form-group mb-3">
                         <label>Deskripsi & Catatan Sesi (Opsional)</label>
-                        <textarea name="description" class="form-control" rows="3" placeholder="Rangkuman materi atau topik yang dibahas...">Rekaman video materi sesi pelatihan {{ $training->title }} yang dilaksanakan pada {{ \Carbon\Carbon::parse($training->training_date)->format('d F Y') }}.</textarea>
+                        <textarea name="description" class="form-control" rows="3" placeholder="Rangkuman materi atau topik yang dibahas...">Rekaman video materi sesi pelatihan {{ $training->title }} yang dilaksanakan pada {{ \Carbon\Carbon::parse($training->training_date)->translatedFormat('j F Y') }}.</textarea>
                     </div>
 
                     {{-- Thumbnail Cover (Opsional) --}}
@@ -1102,12 +1220,7 @@
 
                     <div class="border-top pt-3 camera-review-footer">
                         <div id="cameraSaveSummary" class="text-sm mb-2" aria-live="polite"></div>
-                        @if($training->has_attendance)
-                            <div class="custom-control custom-checkbox mb-2 d-none" id="markTidakHadirWrap">
-                                <input type="checkbox" class="custom-control-input" id="checkMarkTidakHadir">
-                                <label class="custom-control-label text-sm" for="checkMarkTidakHadir" id="markTidakHadirLabel"></label>
-                            </div>
-                        @endif
+                        <p class="text-xs text-muted mb-2">Rekap kamera tidak mengubah presensi.</p>
                         <div class="alert alert-danger d-none" id="cameraSaveAlert" role="alert"></div>
                         <div class="d-flex justify-content-between flex-wrap" style="gap: 8px;">
                             <button type="button" class="btn btn-default" id="btnBackToUpload">
@@ -1195,16 +1308,55 @@ function toggleVideoTypeInShow(type) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    const copyButtons = document.querySelectorAll('.copy-link-btn');
-    copyButtons.forEach(btn => {
-        btn.addEventListener('click', function() {
-            const link = this.getAttribute('data-link');
-            navigator.clipboard.writeText(link).then(() => {
-                alert('Tautan akses peserta berhasil disalin:\n' + link);
-            }).catch(err => {
-                prompt('Salin tautan:', link);
-            });
-        });
+    async function copyParticipantLink(link) {
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(link);
+                return true;
+            } catch {
+                // Browser dapat menolak akses clipboard meskipun API tersedia.
+            }
+        }
+
+        // Pada HTTP lokal, salin melalui seleksi teks saat tombol diklik.
+        const field = document.createElement('textarea');
+        field.value = link;
+        field.readOnly = true;
+        field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+        document.body.appendChild(field);
+        try {
+            field.select();
+            return document.execCommand('copy');
+        } catch {
+            return false;
+        } finally {
+            field.remove();
+        }
+    }
+
+    let copyNotice;
+    let copyTimer;
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('.copy-link-btn');
+        if (!button) return;
+
+        const link = button.dataset.link;
+        if (!await copyParticipantLink(link)) {
+            window.prompt('Salin tautan peserta secara manual:', link);
+            return;
+        }
+
+        if (!copyNotice) {
+            copyNotice = document.createElement('div');
+            copyNotice.setAttribute('role', 'status');
+            copyNotice.className = 'alert alert-success shadow position-fixed';
+            copyNotice.style.cssText = 'bottom:1rem;right:1rem;z-index:1080';
+            document.body.appendChild(copyNotice);
+        }
+        copyNotice.textContent = 'Tautan peserta berhasil disalin.';
+        copyNotice.hidden = false;
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { copyNotice.hidden = true; }, 3000);
     });
 
     // Lembar jawaban dimuat saat dibuka, supaya halaman tidak merender semua soal untuk setiap peserta.
@@ -1561,7 +1713,6 @@ if (typeof $ !== 'undefined') {
     const groupCheck = document.getElementById('camGroupCheck');
     const groupData = document.getElementById('camGroupData');
     const groupEmpty = document.getElementById('camGroupEmpty');
-    const checkMarkTidakHadir = document.getElementById('checkMarkTidakHadir');
     const btnBackToUpload = document.getElementById('btnBackToUpload');
     const btnConfirmSave = document.getElementById('btnConfirmSave');
     const HAS_MONITOR_DATA = @json($hasMeetingCameraData);
@@ -2432,8 +2583,6 @@ if (typeof $ !== 'undefined') {
         const unchanged = participantRows().filter(isUntouchedPrior).length;
         const check = groupCheck.querySelectorAll('tr:not(.camera-group-row)').length;
         const replaced = rows.filter(tr => tr.dataset.prior && tr.dataset.prior !== tr.dataset.status).length;
-        const offRows = rows.filter(tr => tr.dataset.status === 'off_cam');
-        const hadir = offRows.filter(tr => (participantsById.get(tr.dataset.participantId) || {}).attendance_status === 'hadir').length;
 
         const summary = document.getElementById('cameraSaveSummary');
         const extra = [];
@@ -2451,13 +2600,6 @@ if (typeof $ !== 'undefined') {
             btnConfirmSave.disabled = rows.length === 0;
         }
 
-        const wrap = document.getElementById('markTidakHadirWrap');
-        if (wrap) {
-            wrap.classList.toggle('d-none', off === 0);
-            if (off === 0 && checkMarkTidakHadir) checkMarkTidakHadir.checked = false;
-            document.getElementById('markTidakHadirLabel').innerHTML = `Tandai juga ${off} peserta Full Off Cam sebagai Tidak Hadir di presensi`
-                + (hadir ? `<span class="d-block text-danger text-xs">${hadir} di antaranya sudah mengisi presensi Hadir dan akan diganti.</span>` : '');
-        }
     }
 
     // Status picker, match confirmation, pairing and ignore: one delegated handler
@@ -2551,7 +2693,6 @@ if (typeof $ !== 'undefined') {
     function resetCameraReview() {
         reviewSources = new Set();
         if (searchInput) searchInput.value = '';
-        if (checkMarkTidakHadir) checkMarkTidakHadir.checked = false;
         hideReviewAlert();
         buildParticipantRows();
     }
@@ -2586,7 +2727,6 @@ if (typeof $ !== 'undefined') {
         $('#scanZoomModal').on('show.bs.modal', function (e) {
             if (e.target !== this || !stepLoading.classList.contains('d-none')) return;
             if (!rowsBuilt) buildParticipantRows();
-            if (checkMarkTidakHadir) checkMarkTidakHadir.checked = false;
             const info = document.getElementById('zoomMonitorInfo');
             if (info) info.classList.add('d-none');
             document.getElementById('cameraResumeNote').classList.add('d-none');
@@ -2630,7 +2770,6 @@ if (typeof $ !== 'undefined') {
                 camera_status: tr.dataset.status,
                 camera_on_percent: tr.dataset.percent === '' ? null : +tr.dataset.percent,
             }));
-            const markTidakHadir = !!(checkMarkTidakHadir && checkMarkTidakHadir.checked);
 
             hideReviewAlert();
             btnConfirmSave.dataset.saving = '1';
@@ -2641,7 +2780,7 @@ if (typeof $ !== 'undefined') {
             fetch(SAVE_CAMERA_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
-                body: JSON.stringify({ items, mark_off_cam_as_tidak_hadir: markTidakHadir }),
+                body: JSON.stringify({ items }),
             })
             .then(res => res.json().catch(() => ({})).then(data => ({ res, data })))
             .then(({ res, data }) => {
@@ -2652,26 +2791,15 @@ if (typeof $ !== 'undefined') {
                     return;
                 }
 
-                let markedAbsent = 0;
                 items.forEach(item => {
                     const p = participantsById.get(String(item.participant_id));
                     if (p) {
                         p.camera_status = item.camera_status;
                         p.camera_on_percent = item.camera_on_percent;
                     }
-                    const absent = markTidakHadir && item.camera_status === 'off_cam';
-                    if (absent) {
-                        markedAbsent++;
-                        if (p) p.attendance_status = 'tidak_hadir';
-                    }
                     const badge = document.getElementById(`cameraBadge_${item.participant_id}`);
                     if (!badge) return;
                     badge.innerHTML = `<span class="training-camera is-${item.camera_status}"><i class="fas fa-video mr-1" aria-hidden="true"></i>${escapeHtml(CAMERA_LABELS[item.camera_status])}${item.camera_on_percent !== null ? ` (${item.camera_on_percent}% on cam)` : ''}</span>`;
-                    const presence = absent ? badge.closest('tr').querySelector('[data-col="presensi"] .badge') : null;
-                    if (presence) {
-                        presence.className = 'badge badge-danger';
-                        presence.textContent = 'Tidak hadir';
-                    }
                 });
 
                 // Kolom Kamera belum tampil (belum ada rekap): muat ulang supaya server merender kolomnya.
@@ -2681,8 +2809,7 @@ if (typeof $ !== 'undefined') {
                 }
 
                 const count = status => items.filter(i => i.camera_status === status).length;
-                saveNotice.textContent = `Rekap kamera tersimpan untuk ${items.length} peserta: ${count('on_cam')} On Cam, ${count('partial')} Tidak Full On Cam, ${count('off_cam')} Full Off Cam.`
-                    + (markedAbsent ? ` ${markedAbsent} peserta ditandai Tidak Hadir` + (data.replaced_hadir ? ` (${data.replaced_hadir} sebelumnya tercatat Hadir).` : '.') : '');
+                saveNotice.textContent = `Rekap kamera tersimpan untuk ${items.length} peserta: ${count('on_cam')} On Cam, ${count('partial')} Tidak Full On Cam, ${count('off_cam')} Full Off Cam.`;
                 saveNotice.classList.remove('d-none');
 
                 if (typeof $ !== 'undefined') $('#scanZoomModal').modal('hide');

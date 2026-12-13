@@ -260,6 +260,8 @@ class QuizImageTest extends TestCase
             'training_id' => $training->id,
             'user_id' => User::factory()->create(['divisi_id' => $divisi->id])->id,
             'token' => 'tok-'.uniqid(),
+            // Posttest hanya untuk peserta yang sudah tercatat hadir.
+            'attendance_status' => 'hadir',
         ]);
         $training->questions()->create([
             'type' => 'multiple_choice',

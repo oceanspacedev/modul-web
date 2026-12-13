@@ -148,6 +148,11 @@ class WhatsAppService
         $msg .= "Waktu: {$timeFormatted}\n";
         // Pelatihan tatap muka tidak punya tautan meeting.
         $msg .= $training->meeting_link ? "Tautan {$training->meetingPlatformLabel()}: {$training->meeting_link}\n\n" : "\n";
+        // Presensi dari catatan meeting: peserta tidak mengisi apa pun, tetapi namanya di meeting harus bisa dikenali.
+        if ($training->attendanceFromMeeting()) {
+            $platform = $training->meetingPlatformLabel() ?? 'meeting';
+            $msg .= "Presensi dicatat dari kehadiran Anda di {$platform}, tanpa perlu mengisi apa pun. Pakai nama lengkap Anda sebagai nama di {$platform} agar kehadiran Anda dikenali.\n\n";
+        }
         $msg .= 'Untuk '.self::portalActivities($training).", silakan buka tautan berikut:\n";
         $msg .= "{$portalUrl}\n\n";
         $msg .= 'Mohon hadir tepat waktu. Terima kasih atas perhatian dan kerja samanya.';
@@ -180,6 +185,7 @@ class WhatsAppService
     /**
      * What the participant does on the portal for this training, e.g. "melakukan konfirmasi kehadiran dan pengerjaan
      * kuis evaluasi". Only what the training actually has is mentioned (attendance, pretest, posttest, evaluation).
+     * Attendance taken from the meeting records has no portal step, so it is not mentioned here.
      */
     private static function portalActivities(Training $training): string
     {
@@ -191,7 +197,7 @@ class WhatsAppService
         };
 
         $activities = array_filter([
-            $training->has_attendance ? 'konfirmasi kehadiran' : null,
+            $training->has_attendance && ! $training->attendanceFromMeeting() ? 'konfirmasi kehadiran' : null,
             $quiz,
             $training->has_evaluation ? 'pengisian form evaluasi' : null,
         ]);

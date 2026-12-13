@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class Training extends Model
 {
@@ -36,6 +37,11 @@ class Training extends Model
     public const STEP_SESSION = 'session';
 
     public const STEP_ATTENDANCE = 'attendance';
+
+    /** Nilai attendance_source: peserta mengisi form presensi di portal, atau pelatih menyimpannya dari catatan meeting. */
+    public const ATTENDANCE_MANUAL = 'manual';
+
+    public const ATTENDANCE_FROM_MEETING = 'meeting';
 
     public const STEP_EVALUATION = 'evaluation';
 
@@ -69,6 +75,7 @@ class Training extends Model
         'has_posttest' => true,
         'has_evaluation' => false,
         'has_attendance' => true,
+        'attendance_source' => self::ATTENDANCE_MANUAL,
         'show_quiz_answers' => true,
         'quiz_max_attempts' => 1,
         'pretest_shows_answers' => false,
@@ -214,7 +221,16 @@ class Training extends Model
         $known = array_keys(self::PORTAL_STEPS);
         $stored = array_values(array_unique(array_intersect($this->portal_steps ?? [], $known)));
 
-        return [...$stored, ...array_values(array_diff($known, $stored))];
+        $steps = [...$stored, ...array_values(array_diff($known, $stored))];
+        if ($this->has_attendance && ! $this->attendanceFromMeeting()) {
+            $first = min(array_search(self::STEP_EVALUATION, $steps), array_search(self::STEP_POSTTEST, $steps));
+            if (array_search(self::STEP_ATTENDANCE, $steps) > $first) {
+                $steps = array_values(array_diff($steps, [self::STEP_ATTENDANCE]));
+                array_splice($steps, $first, 0, [self::STEP_ATTENDANCE]);
+            }
+        }
+
+        return $steps;
     }
 
     /**
@@ -228,7 +244,8 @@ class Training extends Model
         $used = [
             self::STEP_PRETEST => (bool) $this->has_pretest,
             self::STEP_SESSION => true,
-            self::STEP_ATTENDANCE => (bool) $this->has_attendance,
+            // Presensi dari catatan meeting disimpan pelatih, jadi peserta tidak punya langkah presensi.
+            self::STEP_ATTENDANCE => $this->has_attendance && ! $this->attendanceFromMeeting(),
             self::STEP_EVALUATION => $this->hasEvaluationForm(),
             self::STEP_POSTTEST => (bool) $this->has_posttest,
         ];
@@ -301,7 +318,7 @@ class Training extends Model
      */
     public function isPhaseActive(string $phase): bool
     {
-        if (! $this->hasPhase($phase) || ! $this->{self::activeColumn($phase)}) {
+        if ($this->isClosed() || ! $this->hasPhase($phase) || ! $this->{self::activeColumn($phase)}) {
             return false;
         }
 
@@ -318,7 +335,7 @@ class Training extends Model
     {
         $opensAt = $this->{self::opensAtColumn($phase)};
 
-        return $this->hasPhase($phase) && $this->{self::activeColumn($phase)} && $opensAt?->isFuture() ? $opensAt : null;
+        return ! $this->isClosed() && $this->hasPhase($phase) && $this->{self::activeColumn($phase)} && $opensAt?->isFuture() ? $opensAt : null;
     }
 
     /**
@@ -347,7 +364,7 @@ class Training extends Model
     {
         $closesAt = $this->{self::closesAtColumn($phase)};
 
-        return $this->hasPhase($phase) && $this->{self::activeColumn($phase)} && $closesAt !== null && ! $closesAt->isFuture();
+        return ! $this->isClosed() && $this->hasPhase($phase) && $this->{self::activeColumn($phase)} && $closesAt !== null && ! $closesAt->isFuture();
     }
 
     /**
@@ -356,6 +373,121 @@ class Training extends Model
     public static function timeLabel(Carbon $at): string
     {
         return ($at->isToday() ? '' : $at->translatedFormat('j M').' ').'pukul '.$at->format('H:i');
+    }
+
+    /**
+     * Presensi pelatihan ini diambil dari catatan meeting: pelatih memverifikasi dan menyimpannya di halaman meeting
+     * (MeetingAttendanceReport), dan peserta tidak mengisi form presensi di portal. Hanya untuk pelatihan online.
+     */
+    public function attendanceFromMeeting(): bool
+    {
+        return $this->has_attendance && $this->attendance_source === self::ATTENDANCE_FROM_MEETING && $this->isOnline();
+    }
+
+    /**
+     * Pelatihan ini bisa mengambil presensi dari catatan meeting: monitoring aktif dengan akun penyelenggara, dan
+     * tautannya memuat kode rapat. Tanpa itu tidak ada catatan untuk dijadikan presensi.
+     */
+    public function canTakeAttendanceFromMeeting(): bool
+    {
+        return $this->hasMeetingMonitoring() && $this->meetingCode() !== null;
+    }
+
+    /**
+     * Presensi dari catatan meeting bisa dipilih untuk pelatihan ini: pelatihannya online, dan monitoringnya aktif
+     * atau sudah ada rapat yang terekam (catatan lama tetap bisa dijadikan presensi walau monitoring kini mati).
+     */
+    public function meetingAttendanceAvailable(): bool
+    {
+        return $this->isOnline() && ($this->canTakeAttendanceFromMeeting() || $this->hasMeetingRecords());
+    }
+
+    /** Sudah ada rapat pelatihan ini yang terekam monitoring. */
+    public function hasMeetingRecords(): bool
+    {
+        return TrainingMeetingMonitor::where('training_id', $this->id)->exists();
+    }
+
+    /**
+     * Sebutan peserta yang presensinya belum ada: "Belum absen" selama peserta mengisinya sendiri di portal, "Belum
+     * direkap" bila presensinya disimpan pelatih dari catatan meeting.
+     */
+    public function attendancePendingLabel(): string
+    {
+        return $this->attendanceFromMeeting() ? 'Belum direkap' : 'Belum absen';
+    }
+
+    /**
+     * Pilihan sumber presensi di form buat, edit, dan halaman meeting.
+     *
+     * @return array<string, mixed>
+     */
+    public static function attendanceRuleValidation(): array
+    {
+        return [
+            'attendance_source' => ['sometimes', 'required', Rule::in([self::ATTENDANCE_MANUAL, self::ATTENDANCE_FROM_MEETING])],
+        ];
+    }
+
+    /**
+     * Nama isian aturan presensi di pesan validasi, sama dengan label di form.
+     *
+     * @return array<string, string>
+     */
+    public static function attendanceRuleAttributes(): array
+    {
+        return [
+            'attendance_source' => 'cara presensi',
+        ];
+    }
+
+    /** Presensi portal yang masih terbuka atau dijadwalkan belum bisa disimpulkan dari data kosong. */
+    public function portalAttendanceEnded(): bool
+    {
+        if ($this->status === TrainingStatus::Cancelled || $this->isAttendanceOpenOrScheduled() || $this->acceptsAttendanceSubmission()) {
+            return false;
+        }
+
+        return $this->status === TrainingStatus::Completed || $this->training_date?->isBefore(today()) === true;
+    }
+
+    /** Jam mulai pelatihan (tanggal + jam mulai). */
+    public function startsAt(): ?Carbon
+    {
+        return $this->timeOnTrainingDate($this->start_time);
+    }
+
+    /**
+     * Aturan penilaian dari catatan meeting (diatur pelatih di halaman meeting): peserta yang masuk sampai jam ini
+     * tepat waktu. Bawaannya jam mulai pelatihan.
+     */
+    public function meetingOnTimeUntil(): ?Carbon
+    {
+        return $this->timeOnTrainingDate($this->meeting_on_time_until) ?? $this->startsAt();
+    }
+
+    /**
+     * Kamera peserta baru dihitung sejak jam ini: yang terjadi selama menunggu mulai tidak ikut dinilai. Bawaannya jam
+     * mulai pelatihan.
+     */
+    public function meetingCameraFrom(): ?Carbon
+    {
+        return $this->timeOnTrainingDate($this->meeting_camera_from) ?? $this->startsAt();
+    }
+
+    /** Kamera peserta dihitung sampai jam ini; null berarti sampai pencatatan meeting selesai. */
+    public function meetingCameraUntil(): ?Carbon
+    {
+        return $this->timeOnTrainingDate($this->meeting_camera_until);
+    }
+
+    private function timeOnTrainingDate(?string $time): ?Carbon
+    {
+        if ($this->training_date === null || blank($time)) {
+            return null;
+        }
+
+        return $this->training_date->copy()->setTimeFromTimeString($time);
     }
 
     /**
@@ -390,6 +522,21 @@ class Training extends Model
         return $minutes ? ($from ?? now())->copy()->addMinutes($minutes) : null;
     }
 
+    public function isClosed(): bool
+    {
+        return in_array($this->status, [TrainingStatus::Completed, TrainingStatus::Cancelled], true);
+    }
+
+    public static function startDueSessions(): void
+    {
+        self::where('status', TrainingStatus::Scheduled)->where(function ($query) {
+            foreach (self::TIMED_STEPS as $phase) {
+                $query->orWhere(fn ($step) => $step->where(self::activeColumn($phase), true)
+                    ->where(self::opensAtColumn($phase), '<=', now()));
+            }
+        })->update(['status' => TrainingStatus::Ongoing]);
+    }
+
     /**
      * Buka fase untuk semua peserta. $opensAt null berarti terbuka sekarang, selain itu terbuka sendiri pada jam itu;
      * $closesAt null berarti terbuka sampai dikunci manual.
@@ -397,6 +544,7 @@ class Training extends Model
     public function openPhase(string $phase, ?Carbon $closesAt, ?Carbon $opensAt = null): void
     {
         $this->update([
+            ...($this->status === TrainingStatus::Scheduled && ! $opensAt?->isFuture() ? ['status' => TrainingStatus::Ongoing] : []),
             self::activeColumn($phase) => true,
             self::opensAtColumn($phase) => $opensAt,
             self::closesAtColumn($phase) => $closesAt,
@@ -565,6 +713,14 @@ class Training extends Model
         // Presensi yang baru ditutup (atau tidak lagi dipakai) tidak menyimpan jadwal. Hanya saat kolomnya memang
         // berubah, supaya model yang dimuat sebagian kolomnya tidak ikut tertutup.
         static::saving(function (Training $training): void {
+            if ($training->isClosed() && $training->isDirty(['status', ...array_map(self::activeColumn(...), self::TIMED_STEPS)])) {
+                foreach (self::TIMED_STEPS as $phase) {
+                    $training->{self::activeColumn($phase)} = false;
+                    $training->{self::opensAtColumn($phase)} = null;
+                    $training->{self::closesAtColumn($phase)} = null;
+                }
+            }
+
             // Sesi monitoring lama tidak dapat dilanjutkan setelah pengaturan meeting berubah.
             if ($training->isDirty(['meeting_link', 'meeting_platform', 'meeting_monitoring_enabled', 'meeting_account_id'])) {
                 $training->meeting_monitoring_revision = (string) Str::uuid();
@@ -575,6 +731,18 @@ class Training extends Model
                 $training->is_attendance_active = false;
                 $training->attendance_opens_at = null;
                 $training->attendance_closes_at = null;
+            }
+
+            // Presensi yang diambil dari catatan meeting tidak punya form di portal untuk dibuka atau dijadwalkan.
+            if ($training->attendance_source === self::ATTENDANCE_FROM_MEETING && $training->isOnline()
+                && $training->isDirty(['attendance_source', 'meeting_link', 'is_attendance_active', 'attendance_opens_at', 'attendance_closes_at'])) {
+                $training->is_attendance_active = false;
+                $training->attendance_opens_at = null;
+                $training->attendance_closes_at = null;
+            }
+
+            if ($training->status === TrainingStatus::Scheduled && $training->isDirty('is_attendance_active') && $training->isAttendanceOpen()) {
+                $training->status = TrainingStatus::Ongoing;
             }
 
             // Sama untuk form evaluasi yang ditutup atau dimatikan.
@@ -667,8 +835,8 @@ class Training extends Model
 
     /**
      * Form evaluasi sedang dibuka, terlepas dari ada/tidaknya pertanyaan: dibuka pemateri, jam bukanya (bila
-     * dijadwalkan) sudah tiba, dan jam tutupnya (bila berbatas waktu) belum lewat. Tidak mengikuti status pelatihan
-     * maupun posttest; sebelum pemateri membukanya, form tertutup.
+     * dijadwalkan) sudah tiba, dan jam tutupnya (bila berbatas waktu) belum lewat. Form ditutup saat pelatihan selesai
+     * atau dibatalkan, terlepas dari jadwal posttest.
      */
     public function evaluationWindowOpen(): bool
     {

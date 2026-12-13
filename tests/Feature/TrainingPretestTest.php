@@ -40,7 +40,7 @@ class TrainingPretestTest extends TestCase
         TrainingQuestion::create(['training_id' => $this->training->id, 'type' => 'essay', 'question' => 'Jelaskan prosedur evakuasi.']);
         $this->participant = TrainingParticipant::create([
             'training_id' => $this->training->id, 'user_id' => User::factory()->staff()->create()->id,
-            'token' => 'token_pretest', 'attendance_status' => 'pending',
+            'token' => 'token_pretest', 'attendance_status' => 'hadir',
         ]);
     }
 

@@ -12,7 +12,57 @@
             @endforeach
         </select>
         <button type="submit" class="btn btn-default btn-sm">Simpan status</button>
+        @if($training->isClosed())
+            <small class="text-muted">Ubah status menjadi Berlangsung untuk membuka kembali langkah peserta.</small>
+        @endif
     </form>
+    @if($training->status !== App\Enums\TrainingStatus::Completed)
+        <dialog id="finish-training" class="border-0 rounded shadow p-4" style="max-width:min(30rem,94vw)" aria-labelledby="finish-heading">
+            <h3 id="finish-heading" class="h5">Selesaikan pelatihan?</h3>
+            <p>Semua langkah akan ditutup, termasuk yang dijadwalkan. Pastikan peserta sudah mengirim jawaban.</p>
+            <p data-preview role="status"></p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-default" data-cancel>Kembali</button>
+                <a class="btn btn-outline-primary" href="{{ route('training.show', $training) }}#peserta" data-check>Periksa Peserta</a>
+                <button type="button" class="btn btn-primary" data-finish disabled>Selesaikan Pelatihan</button>
+            </div>
+        </dialog>
+        <script>
+            (() => {
+                const form = document.getElementById('formStatusPelatihan');
+                const dialog = document.getElementById('finish-training');
+                const finish = dialog.querySelector('[data-finish]');
+                const preview = dialog.querySelector('[data-preview]');
+                dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+                dialog.querySelector('[data-check]').onclick = () => dialog.close();
+                finish.onclick = () => form.submit();
+                form.addEventListener('submit', async event => {
+                    if (form.elements.status.value !== 'completed') return;
+                    event.preventDefault();
+                    finish.disabled = true;
+                    preview.textContent = 'Menghitung peserta…';
+                    dialog.showModal();
+                    try {
+                        const response = await fetch(@js(route('training.live-stats', [$training, 'preview' => 1])), {headers: {Accept: 'application/json'}});
+                        if (!response.ok) throw new Error();
+                        const data = await response.json();
+                        preview.textContent = data.total + ' peserta';
+                        @if($training->has_attendance)
+                            preview.textContent += ' · ' + data.attended + ' hadir · ' + data.absent + ' tidak hadir';
+                            @if($training->attendanceFromMeeting())
+                                if (data.pending) preview.textContent += ' · ' + data.pending + ' belum direkap. Cocokkan nama dan simpan presensi meeting.';
+                            @else
+                                preview.textContent += ' · ' + data.review + ' perlu dicek. Peserta tanpa konfirmasi atau aktivitas akan tercatat Tidak Hadir.';
+                            @endif
+                        @endif
+                        finish.disabled = false;
+                    } catch {
+                        preview.textContent = 'Jumlah peserta gagal dimuat. Kembali dan coba lagi.';
+                    }
+                });
+            })();
+        </script>
+    @endif
 
     <div class="list-group list-group-flush border-top">
         @php $pretestQuestionCount = $training->questionsFor('pretest')->count(); @endphp

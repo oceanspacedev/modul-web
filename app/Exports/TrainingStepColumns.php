@@ -7,14 +7,15 @@ use App\Models\TrainingEvaluationQuestion;
 use App\Models\TrainingParticipant;
 use App\Models\TrainingQuizResult;
 use App\Support\StorageUrl;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Kolom rekap per langkah peserta (presensi, pretest, form evaluasi, posttest), dipakai rekap satu pelatihan
- * (TrainingRekapExport, rinci) dan rekap nilai gabungan (TrainingScoresSheet, ringkas). Hanya langkah yang dipakai
- * pelatihan yang mendapat kolom, dalam Urutan Langkah Peserta. Pretest dan posttest memakai kolom yang sama, dan
- * kolomnya mengikuti soal yang dibuat: fase tanpa soal essay cukup satu kolom nilai, tanpa kolom PG/essay terpisah.
- * Langkah sesi tidak punya kolom.
+ * Kolom rekap per langkah peserta (presensi, pretest, form evaluasi, posttest), dipakai sheet rincian rekap satu
+ * pelatihan (TrainingStepSheet di TrainingRekapWorkbook, rinci) dan rekap nilai gabungan (TrainingScoresSheet,
+ * ringkas). Hanya langkah yang dipakai pelatihan yang mendapat kolom, dalam Urutan Langkah Peserta. Pretest dan
+ * posttest memakai kolom yang sama, dan kolomnya mengikuti soal yang dibuat: fase tanpa soal essay cukup satu kolom
+ * nilai, tanpa kolom PG/essay terpisah. Langkah sesi tidak punya kolom.
  */
 class TrainingStepColumns
 {
@@ -23,15 +24,8 @@ class TrainingStepColumns
         Training::STEP_POSTTEST => [Training::PHASE_POSTTEST, 'Posttest'],
     ];
 
-    /**
-     * Langkah pelatihan ini yang mendapat kolom, dalam urutan pilihan pemateri.
-     *
-     * @return list<string>
-     */
-    public static function stepsOf(Training $training): array
-    {
-        return array_values(array_filter($training->portalStepOrder(), fn (string $step) => self::uses($training, $step)));
-    }
+    /** Kolom rekap rinci untuk presensi yang diambil dari catatan meeting (Training::attendanceFromMeeting()). */
+    public const MEETING_ATTENDANCE_HEADINGS = ['Jam Masuk Meeting', 'Ketepatan Waktu', 'Lama di Meeting (menit)', 'Kamera', 'Nama di Meeting'];
 
     public static function uses(Training $training, string $step): bool
     {
@@ -61,8 +55,8 @@ class TrainingStepColumns
     }
 
     /**
-     * @param  bool  $detailed  rekap satu pelatihan: ditambah waktu/bukti presensi dan catatan, pelanggaran, serta
-     *                          status submit kuis
+     * @param  bool  $detailed  rekap satu pelatihan: ditambah waktu/bukti presensi (atau dasar presensi dari catatan
+     *                          meeting), catatan essay, aktivitas, serta status pengiriman kuis
      * @param  bool  $essay  fase ini punya soal essay: nilai dipecah menjadi PG, essay, dan akhir
      * @param  Training|null  $training  rekap rinci presensi: satu kolom tambahan per kolom form presensinya
      * @return list<string>
@@ -78,15 +72,18 @@ class TrainingStepColumns
                     ? ["Nilai PG {$label} (0-100)", "Status Essay {$label}", "Nilai Essay {$label} (0-100)", "Nilai Akhir {$label} (0-100)"]
                     : ["Nilai {$label} (0-100)"]),
                 ...($essay && $detailed ? ["Catatan Essay {$label}"] : []),
-                ...($detailed ? ["Pelanggaran Tab {$label}", "Status Submit {$label}"] : []),
+                ...($detailed ? ["Keterangan {$label}", "Status Pengiriman {$label}"] : []),
                 "Waktu Submit {$label}",
             ];
         }
 
         return match ($step) {
-            Training::STEP_ATTENDANCE => $detailed
-                ? ['Status Kehadiran', 'Waktu Absen', 'Bukti Screenshot', ...self::attendanceFieldHeadings($training)]
-                : ['Kehadiran'],
+            Training::STEP_ATTENDANCE => match (true) {
+                ! $detailed => ['Kehadiran'],
+                // Presensi dari catatan meeting: dasar keputusannya, bukan bukti dan isian form portal.
+                (bool) $training?->attendanceFromMeeting() => ['Status Kehadiran', ...self::MEETING_ATTENDANCE_HEADINGS],
+                default => ['Status Kehadiran', 'Waktu Absen', $training?->isOnline() ? 'Bukti Screenshot' : 'Foto Kehadiran', ...self::attendanceFieldHeadings($training)],
+            },
             Training::STEP_EVALUATION => ['Status Evaluasi', 'Rata-rata Evaluasi (1-5)', 'Waktu Isi Evaluasi'],
             default => [],
         };
@@ -110,16 +107,27 @@ class TrainingStepColumns
         }
 
         if ($step === Training::STEP_ATTENDANCE) {
-            $camera = $participant->camera_status ? ' ('.$participant->camera_status->label().')' : '';
-            $status = match ($participant->attendance_status) {
-                'hadir' => 'Hadir',
-                'tidak_hadir' => 'Tidak Hadir',
-                default => 'Belum Absen',
-            };
+            $fromMeeting = $training->attendanceFromMeeting();
+            $camera = $participant->reportCameraLabel($training);
+            $status = $participant->attendanceLabel($training);
+
+            if ($detailed && $fromMeeting) {
+                // Kamera punya kolom sendiri di sini, jadi tidak ditempel ke status.
+                $firstAt = $participant->attendance_details['first_at'] ?? null;
+
+                return [
+                    $status,
+                    $firstAt ? Carbon::parse($firstAt)->format('d-m-Y H:i') : '-',
+                    $participant->meetingPunctuality() ?? '-',
+                    $participant->meetingMinutes() ?? '-',
+                    $camera ?? '-',
+                    $participant->attendance_meeting_name ?? '-',
+                ];
+            }
 
             return $detailed ? [
-                $status.$camera,
-                $participant->attended_at?->format('d-m-Y H:i') ?? '-',
+                $camera && ! in_array($status, ['Tidak Hadir', 'Perlu dicek'], true) ? $status.' ('.$camera.')' : $status,
+                $status === 'Hadir' ? ($participant->attended_at?->format('d-m-Y H:i') ?? '-') : '-',
                 // File dibuka lama setelah export, jadi tautannya ditandatangani selama yang diizinkan S3.
                 $participant->attendance_proof ? StorageUrl::for($participant->attendance_proof, StorageUrl::MAX_TTL_MINUTES) : '-',
                 ...self::attendanceFields($training)->map(function (TrainingEvaluationQuestion $field) use ($participant) {
@@ -162,7 +170,7 @@ class TrainingStepColumns
     public static function photoHeadings(Training $training): array
     {
         return [
-            'Bukti Screenshot',
+            $training->isOnline() ? 'Bukti Screenshot' : 'Foto Kehadiran',
             ...self::attendanceFields($training)->filter->isPhoto()->map(fn (TrainingEvaluationQuestion $field) => 'Presensi: '.$field->question)->all(),
         ];
     }
@@ -200,8 +208,8 @@ class TrainingStepColumns
             $result ? (float) $result->score : '-',
             ...($essay && $detailed ? [$result ? ($result->essay_feedback ?? '-') : '-'] : []),
             ...($detailed ? [
-                $result ? (($result->tab_switch_count ?? 0).' kali') : '-',
-                $result ? ($result->is_force_submitted ? 'Auto-Submit (Melanggar)' : 'Normal') : '-',
+                $result?->activityDescription() ?? '-',
+                $result?->submissionLabel() ?? '-',
             ] : []),
             $result?->submitted_at?->format('d-m-Y H:i') ?? '-',
         ];

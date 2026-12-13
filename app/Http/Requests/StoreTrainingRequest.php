@@ -48,6 +48,7 @@ class StoreTrainingRequest extends FormRequest
             'has_attendance' => ['nullable', 'boolean'],
             'is_attendance_active' => ['nullable', 'boolean'],
             'require_attendance_proof' => ['nullable', 'boolean'],
+            ...Training::attendanceRuleValidation(),
         ];
     }
 
@@ -73,6 +74,7 @@ class StoreTrainingRequest extends FormRequest
             'documents' => 'dokumen materi',
             'documents.*' => 'dokumen materi',
             'status' => 'status',
+            ...Training::attendanceRuleAttributes(),
         ];
     }
 
@@ -83,9 +85,44 @@ class StoreTrainingRequest extends FormRequest
      */
     public function trainingData(?Training $training = null): array
     {
+        $meeting = $this->meetingData($training);
+
         return [
             ...$this->safe()->only(['title', 'trainer_id', 'description', 'training_date', 'start_time', 'end_time']),
-            ...$this->meetingData($training),
+            ...$meeting,
+            ...$this->attendanceData($meeting, $training),
+        ];
+    }
+
+    /**
+     * Cara presensi (form di portal atau catatan meeting); kosong bila form tidak mengirim
+     * pilihan itu atau pelatihannya tidak memakai presensi. Presensi dari catatan meeting hanya bisa dipilih bila
+     * monitoring meetingnya aktif atau rapatnya sudah terekam (lihat Training::meetingAttendanceAvailable()), karena
+     * tanpa itu tidak ada catatan untuk dijadikan presensi.
+     *
+     * @param  array<string, mixed>  $meeting  hasil meetingData()
+     * @return array<string, mixed>
+     */
+    private function attendanceData(array $meeting, ?Training $training): array
+    {
+        $usesAttendance = $this->has('has_attendance') ? $this->boolean('has_attendance') : ($training?->has_attendance ?? true);
+        if (! $this->has('attendance_source') || ! $usesAttendance) {
+            return [];
+        }
+
+        $source = $this->validated('attendance_source');
+        // Pelatihan yang presensinya sudah dari meeting, atau sudah punya rapat yang terekam, tetap boleh walau
+        // monitoringnya kini mati: catatan lamanya masih bisa dijadikan presensi.
+        $hasRecords = $training !== null && filled($meeting['meeting_link'])
+            && ($training->attendance_source === Training::ATTENDANCE_FROM_MEETING || $training->hasMeetingRecords());
+        if ($source === Training::ATTENDANCE_FROM_MEETING && ! $meeting['meeting_monitoring_enabled'] && ! $hasRecords) {
+            throw ValidationException::withMessages([
+                'attendance_source' => 'Presensi dari kehadiran di meeting memerlukan monitoring yang aktif. Aktifkan monitoring dan pilih akun penyelenggaranya, atau pilih presensi di portal.',
+            ]);
+        }
+
+        return [
+            'attendance_source' => $source,
         ];
     }
 

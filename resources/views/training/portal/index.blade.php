@@ -73,7 +73,9 @@
             // Evaluasi yang diurutkan sebelum posttest: selama belum terisi, tombol kuis mengarah ke form evaluasi.
             $awaitsEvaluation = $training->requiresEvaluationBeforePosttest($participant);
             $evaluationFollowsPosttest = $training->evaluationFollowsPosttest();
-            $quizActive = $training->isPhaseActive('posttest');
+            $closedMessage = $training->isClosed() ? 'Pelatihan '.mb_strtolower($training->status->label()).'.' : null;
+            $attendanceBarrier = $participant->attendanceBarrier($training);
+            $quizActive = ! $attendanceBarrier && $training->isPhaseActive('posttest');
             // Teks bukti presensi: tangkapan layar untuk pelatihan daring, foto di lokasi untuk tatap muka.
             $meetingLabel = $training->meetingPlatformLabel();
             $proofText = $training->isOnline() ? [
@@ -214,7 +216,7 @@
             const watchPretest          = {{ $training->has_pretest && ! $pretestResult ? 'true' : 'false' }};
             // Form evaluasi juga dirender server: muat ulang saat pemateri menyalakan/mematikan atau membukanya.
             const currentHasEvaluation  = {{ $training->hasEvaluationForm() ? 'true' : 'false' }};
-            const currentEvaluationOpen = {{ $training->isEvaluationOpen() ? 'true' : 'false' }};
+            const currentEvaluationOpen = {{ ! $attendanceBarrier && $training->isEvaluationOpen() ? 'true' : 'false' }};
             const watchEvaluation       = {{ $evaluation ? 'false' : 'true' }};
             // Evaluasi yang diurutkan sebelum kuis dan belum diisi: tombol kuis mengarah ke form evaluasi, dan itu hanya
             // dirender server. Form evaluasi kini bisa sudah terbuka sebelum kuis, jadi dibukanya kuis harus memuat ulang.
@@ -223,6 +225,7 @@
             // Form presensi yang disusun pemateri hanya dirender server: saat presensi dibuka, halaman dimuat ulang.
             const customAttendance      = {{ $training->hasAttendanceForm() ? 'true' : 'false' }};
             const attendanceStatus      = '{{ $participant->attendance_status }}';
+            // Presensi dari catatan meeting disimpan pemateri, bukan diisi peserta; hasilnya tampil di kartu sesi.
             const hasQuizResult         = {{ $participant->quizResult ? 'true' : 'false' }};
 
             // ---- HTML builders (pakai nilai requireProof dari API, bukan Blade) ----
@@ -510,6 +513,12 @@
                             return;
                         }
 
+                        // Pemateri baru saja menyimpan presensi dari catatan meeting: muat ulang untuk menampilkannya.
+                        if (data.attendance_status !== attendanceStatus || data.training_status !== @js($training->status->value)) {
+                            reloadSoon();
+                            return;
+                        }
+
                         // Ditunda selama peserta sedang mengisi presensi (foto terpilih / alasan diketik) supaya isiannya
                         // tidak hilang; pengecekan berikutnya mencoba lagi.
                         if (watchEvaluation && !attendanceInProgress()
@@ -541,7 +550,7 @@
                                 }
                                 if (attendanceBadge) {
                                     attendanceBadge.className   = 'badge badge-warning';
-                                    attendanceBadge.textContent = 'Belum Konfirmasi';
+                                    attendanceBadge.textContent = 'Belum Absen';
                                 }
                             } else if (!attendanceOpen && currentAttendanceActive) {
                                 // Presensi ditutup atau waktunya habis → kembali ke pesan terkunci. Bila waktunya baru

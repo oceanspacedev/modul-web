@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Training;
 use App\Models\TrainingEvaluation;
 use App\Models\TrainingParticipant;
+use App\Models\TrainingPortalOpen;
 use App\Models\TrainingQuizResult;
 use App\Support\TrainingEvaluationForm;
+use App\Support\TrainingQuizActivity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -71,6 +73,7 @@ class TrainingPortalController extends Controller
         ]);
 
         $training = $participant->training;
+        $participant->recordPortalOpen(request(), TrainingPortalOpen::PAGE_PORTAL);
 
         return view('training.portal.index', [
             'title' => 'Portal Pelatihan: '.$training->title,
@@ -90,6 +93,10 @@ class TrainingPortalController extends Controller
 
         if (! $training->has_attendance) {
             return back()->with('warning', 'Pelatihan ini tidak memakai presensi.');
+        }
+
+        if ($training->attendanceFromMeeting()) {
+            return back()->with('warning', 'Presensi pelatihan ini dicatat dari kehadiran Anda di '.($training->meetingPlatformLabel() ?? 'meeting').', jadi tidak perlu diisi di sini.');
         }
 
         // Presensi punya jam buka dan jam tutup sendiri; kiriman masih diterima sebentar setelah jam tutupnya lewat.
@@ -239,6 +246,10 @@ class TrainingPortalController extends Controller
             );
         }
 
+        if ($phase === Training::PHASE_POSTTEST && ($reason = $participant->attendanceBarrier($training))) {
+            return redirect($urls['portal'])->with('warning', $reason);
+        }
+
         // Selama form evaluasi dibuka pemateri, form itu diisi sebelum posttest. Hanya pintu masuk kuis yang dijaga: jawaban peserta yang sudah
         // mengerjakan saat pemateri menyalakan evaluasi tetap diterima.
         if ($phase === Training::PHASE_POSTTEST && $training->requiresEvaluationBeforePosttest($participant)) {
@@ -262,6 +273,8 @@ class TrainingPortalController extends Controller
                 ->take(10)
                 ->get();
         }
+
+        $participant->recordPortalOpen(request(), $phase === Training::PHASE_PRETEST ? TrainingPortalOpen::PAGE_PRETEST : TrainingPortalOpen::PAGE_POSTTEST);
 
         return view($viewName, [
             'title' => ($phase === Training::PHASE_PRETEST ? 'Pretest: ' : 'Kuis Evaluasi: ').$training->title,
@@ -287,6 +300,10 @@ class TrainingPortalController extends Controller
         $participant = $this->findParticipant($token, ['training', 'quizResult', 'pretestResult']);
         $training = $participant->training;
         $urls = $this->phaseUrls($token, $phase);
+
+        if ($phase === Training::PHASE_POSTTEST && ($reason = $participant->attendanceBarrier($training))) {
+            return redirect($urls['portal'])->with('warning', $reason);
+        }
 
         if ($training->canRetakeQuiz($participant->resultFor($phase), $phase)) {
             return redirect($urls['quiz']);
@@ -314,6 +331,16 @@ class TrainingPortalController extends Controller
         }
 
         $questions = $training->questionsFor($phase);
+        $reason = match (true) {
+            $training->isClosed() => 'Pelatihan sudah ditutup.',
+            $phase === Training::PHASE_POSTTEST => $participant->attendanceBarrier($training),
+            default => null,
+        };
+        if ($reason) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $reason], 422)
+                : redirect($urls['portal'])->with('warning', $reason);
+        }
         $totalQuestions = $questions->count();
         $submittedAnswers = $request->input('answers', []);
 
@@ -349,14 +376,13 @@ class TrainingPortalController extends Controller
             }
         }
 
-        $tabSwitchCount = (int) $request->input('tab_switch_count', 0);
-        $isForceSubmitted = (bool) $request->input('is_force_submitted', false);
-        // Halaman kuis mengumpulkan sendiri saat batas waktu habis; kiriman itu tetap diterima seperti biasa.
         $isTimeUp = $request->boolean('is_time_up');
-        $violationLogsInput = $request->input('violation_logs');
-        $violationLogs = is_string($violationLogsInput)
-            ? json_decode($violationLogsInput, true)
-            : (is_array($violationLogsInput) ? $violationLogsInput : []);
+        $activity = TrainingQuizActivity::fromSubmission(
+            $request->input('quiz_activity'),
+            $isTimeUp ? 'Waktu habis' : ($training->quizMode($phase) === 'game' ? 'Game selesai' : 'Mandiri'),
+            collect($answersDetails)->filter(fn ($answer) => filled($answer['user_answer']))->count(),
+            $totalQuestions,
+        );
 
         $mcScore = $mcTotal > 0 ? round(($correctCount / $mcTotal) * 100, 2) : 100;
         $essayStatus = ($essayTotal > 0) ? 'pending' : 'none';
@@ -370,9 +396,8 @@ class TrainingPortalController extends Controller
             'essay_status' => $essayStatus,
             'essay_feedback' => null,
             'reviewed_at' => null,
-            'tab_switch_count' => $tabSwitchCount,
-            'is_force_submitted' => $isForceSubmitted,
-            'violation_logs' => $violationLogs,
+            'tab_switch_count' => count($activity['periods']),
+            'is_force_submitted' => false,
             'answers' => $answersDetails,
             'submitted_at' => now(),
         ];
@@ -383,7 +408,7 @@ class TrainingPortalController extends Controller
         $attemptNumber = $request->filled('attempt_number') ? $request->integer('attempt_number') : null;
         $keptPreviousScore = null;
 
-        $outcome = DB::transaction(function () use ($participant, $training, $phase, $attemptData, $mcScore, $attemptNumber, &$keptPreviousScore) {
+        $outcome = DB::transaction(function () use ($participant, $training, $phase, $attemptData, $mcScore, $attemptNumber, $activity, &$keptPreviousScore) {
             TrainingParticipant::whereKey($participant->id)->lockForUpdate()->first();
 
             $previous = TrainingQuizResult::where('training_participant_id', $participant->id)
@@ -400,13 +425,24 @@ class TrainingPortalController extends Controller
                 return 'exhausted';
             }
 
-            // A retake only replaces the result when it scores higher, so the highest score counts.
+            // Simpan riwayat setiap percobaan, meski nilai terbaik tetap dari percobaan sebelumnya.
+            $attemptCount = $previous ? ($previous->attempt_count ?? 1) + 1 : 1;
+            $history = $previous?->violation_logs ?? [];
+            if (! isset($history['attempts'])) {
+                $history = ['legacy' => $history, 'attempts' => []];
+            }
+            $history['attempts'][$attemptCount] = $activity;
+            $improved = ! $previous || $mcScore > (float) $previous->score;
+            if ($improved) {
+                $history['selected'] = $attemptCount;
+            }
+            $attemptData['violation_logs'] = $history;
+
             if ($previous) {
-                $attemptCount = ($previous->attempt_count ?? 1) + 1;
-                if ($mcScore > (float) $previous->score) {
+                if ($improved) {
                     $previous->update([...$attemptData, 'attempt_count' => $attemptCount]);
                 } else {
-                    $previous->update(['attempt_count' => $attemptCount]);
+                    $previous->update(['attempt_count' => $attemptCount, 'violation_logs' => $history]);
                     $keptPreviousScore = (float) $previous->score;
                 }
             } else {
@@ -465,11 +501,10 @@ class TrainingPortalController extends Controller
         }
 
         $flashMsg = match (true) {
-            $isForceSubmitted => 'Kuis telah otomatis dikumpulkan karena Anda terdeteksi berpindah tab melebihi batas toleransi!',
             $isTimeUp => 'Waktu pengerjaan habis. Jawaban yang sudah Anda isi otomatis dikumpulkan.',
             default => 'Jawaban kuis Anda berhasil dikirim dan tersimpan di sistem!',
         };
-        $flashType = $isForceSubmitted || $isTimeUp ? 'warning' : 'success';
+        $flashType = $isTimeUp ? 'warning' : 'success';
 
         if ($keptPreviousScore !== null) {
             $flashMsg = "Nilai percobaan ini {$mcScore}. Nilai tertinggi Anda ({$keptPreviousScore}) tetap dipakai.";
@@ -521,6 +556,8 @@ class TrainingPortalController extends Controller
             return redirect("/training/portal/{$token}")->with('warning', 'Anda belum menyelesaikan kuis.');
         }
 
+        $participant->recordPortalOpen(request(), TrainingPortalOpen::PAGE_RESULT);
+
         return view('training.portal.result', [
             'title' => ($phase === Training::PHASE_PRETEST ? 'Hasil Pretest: ' : 'Hasil Kuis: ').$training->title,
             'participant' => $participant,
@@ -554,6 +591,8 @@ class TrainingPortalController extends Controller
         if ($blocked = $this->evaluationBlocked($training, $participant, "/training/portal/{$token}")) {
             return $blocked;
         }
+
+        $participant->recordPortalOpen(request(), TrainingPortalOpen::PAGE_EVALUATION);
 
         return view('training.portal.evaluation', [
             'title' => 'Evaluasi Pelatihan: '.$training->title,
@@ -612,6 +651,7 @@ class TrainingPortalController extends Controller
         $reason = match (true) {
             ! $training->hasEvaluationForm() => 'Form evaluasi tidak diadakan untuk pelatihan ini.',
             $participant->evaluation !== null => 'Anda sudah mengisi form evaluasi pelatihan ini.',
+            ($reason = $participant->attendanceBarrier($training)) !== null => $reason,
             $open => null,
             $training->evaluationTimedOut() => 'Waktu pengisian form evaluasi sudah habis.',
             $training->evaluationOpensAt() !== null => 'Form evaluasi dibuka otomatis '.Training::timeLabel($training->evaluationOpensAt()).' WIB.',
@@ -645,7 +685,7 @@ class TrainingPortalController extends Controller
 
         return response()->json([
             'is_attendance_active' => $training->isAttendanceOpen(),
-            'is_quiz_active' => $training->isPhaseActive(Training::PHASE_POSTTEST),
+            'is_quiz_active' => ! $participant->attendanceBarrier($training) && $training->isPhaseActive(Training::PHASE_POSTTEST),
             'is_pretest_active' => $training->isPhaseActive(Training::PHASE_PRETEST),
             // Sisa detik sampai tutup otomatis (null = tanpa batas waktu atau tertutup); dihitung server supaya jam
             // perangkat peserta yang meleset tidak berpengaruh.
@@ -664,12 +704,13 @@ class TrainingPortalController extends Controller
             'attendance_opens_at' => $this->opensLabel($training, Training::STEP_ATTENDANCE),
             'attendance_timed_out' => $training->phaseTimedOut(Training::STEP_ATTENDANCE),
             'has_evaluation' => $hasEvaluationForm,
-            'is_evaluation_open' => $hasEvaluationForm && $training->evaluationWindowOpen(),
+            'is_evaluation_open' => ! $participant->attendanceBarrier($training) && $hasEvaluationForm && $training->evaluationWindowOpen(),
             // Form evaluasi dibuka pemateri dengan batas waktu sendiri, sama seperti langkah lain.
             'evaluation_seconds_left' => $hasEvaluationForm ? $training->phaseSecondsLeft(Training::STEP_EVALUATION) : null,
             'evaluation_closes_at' => $hasEvaluationForm ? $training->phaseClosesAt(Training::STEP_EVALUATION)?->format('H:i') : null,
             'require_attendance_proof' => (bool) $training->require_attendance_proof,
             'attendance_status' => $participant->attendance_status,
+            'training_status' => $training->status->value,
             // Cukup ada/tidaknya hasil posttest (relasi quizResult mencari hasil terakhir lewat subquery join).
             'has_quiz_result' => TrainingQuizResult::where('training_participant_id', $participant->id)
                 ->where('phase', Training::PHASE_POSTTEST)

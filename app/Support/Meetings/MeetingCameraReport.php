@@ -6,12 +6,14 @@ use App\Enums\CameraStatus;
 use App\Models\Training;
 use App\Models\TrainingMeetingEvent;
 use App\Models\TrainingMeetingMonitor;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * Rekap kamera peserta menurut status kamera yang terekam monitoring meeting (Zoom SDK langsung, atau laporan
- * kehadiran platform yang membawa status kamera). Porsi waktu kamera menyala selama peserta ada di meeting menentukan
- * statusnya (lihat CameraStatus). Hasilnya berbentuk sama dengan pindaian screenshot AI, jadi pelatih memeriksanya di
+ * kehadiran platform yang membawa status kamera). Porsi waktu kamera menyala selama peserta ada di meeting, dihitung
+ * dalam rentang jam yang diatur pelatih (Training::meetingCameraFrom() sampai meetingCameraUntil()), menentukan statusnya (lihat CameraStatus). Hasilnya berbentuk sama dengan pindaian screenshot AI, jadi pelatih memeriksanya di
  * tabel verifikasi yang sama sebelum disimpan.
  */
 final class MeetingCameraReport
@@ -20,7 +22,7 @@ final class MeetingCameraReport
     private const MAX_NAME_LENGTH = 255;
 
     /** Nama pengganti platform untuk peserta tanpa nama: bisa dipakai banyak orang, jadi tidak disambungkan. */
-    private const GENERIC_NAMES = ['Peserta Zoom', 'Peserta Teams'];
+    public const GENERIC_NAMES = ['Peserta Zoom', 'Peserta Teams'];
 
     /**
      * @return list<array{zoom_name: string, participant_id: ?int, official_name: ?string, id_karyawan: ?string, similarity_score: int, match_reason: string, visual_evidence: string, confidence: string, is_registered: bool, camera_status: string, camera_on_percent: int, on_cam_seconds: int, total_seconds: int, off_cam_count: int}>
@@ -35,7 +37,7 @@ final class MeetingCameraReport
             return [];
         }
 
-        $people = self::cameraTime($monitors->all(), $monitors->keys()->all());
+        $people = self::cameraTime($monitors->all(), $monitors->keys()->all(), self::countedFrom($training, $monitors), $training->meetingCameraUntil());
         if ($people === []) {
             return [];
         }
@@ -131,6 +133,55 @@ final class MeetingCameraReport
     }
 
     /**
+     * Rekap kamera tiap orang di satu rapat menurut kuncinya (kunci yang sama dengan MeetingParticipantSummary), untuk
+     * ditampilkan bersama presensi. Orang yang status kameranya tidak pernah terekam tidak ada di sini.
+     *
+     * @return array<string, array{status: CameraStatus, percent: int, off_seconds: int, off_count: int}>
+     */
+    public static function byPerson(Training $training, string $meetingCode): array
+    {
+        $monitors = TrainingMeetingMonitor::where('training_id', $training->id)
+            ->where('meeting_code', $meetingCode)
+            ->get(['id', 'meeting_code', 'started_at', 'last_seen_at', 'ended_at'])
+            ->keyBy('id');
+
+        if ($monitors->isEmpty()) {
+            return [];
+        }
+
+        $result = [];
+        foreach (self::cameraTime($monitors->all(), $monitors->keys()->all(), self::countedFrom($training, $monitors), $training->meetingCameraUntil()) as $person) {
+            $total = $person['on'] + $person['off'];
+            $result[Str::after($person['key'], $meetingCode.'|')] = [
+                'status' => CameraStatus::fromChecks($person['on'], $total),
+                'percent' => CameraStatus::percent($person['on'], $total),
+                'off_seconds' => $person['off'],
+                'off_count' => $person['count'],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Awal rentang hitungan kamera: yang diatur pelatih, bawaannya jam mulai pelatihan. Bila masih bawaan dan seluruh
+     * pencatatan selesai sebelum jam itu, jadwalnya jelas tidak cocok dengan rapatnya, jadi semuanya dihitung daripada
+     * rekapnya kosong.
+     *
+     * @param  Collection<string, TrainingMeetingMonitor>  $monitors
+     */
+    private static function countedFrom(Training $training, Collection $monitors): ?Carbon
+    {
+        $from = $training->meetingCameraFrom();
+        if ($from !== null && $training->meeting_camera_from === null
+            && $monitors->every(fn (TrainingMeetingMonitor $monitor) => ($monitor->ended_at ?? $monitor->last_seen_at)->lessThanOrEqualTo($from))) {
+            return null;
+        }
+
+        return $from;
+    }
+
+    /**
      * Hitung berapa lama setiap peserta meeting menyalakan dan mematikan kamera, dan berapa kali mematikannya.
      *
      * Orang dikenali dari ID peserta di rapat (participant_key), jadi ganti nama tidak memecah catatannya dan dua
@@ -143,7 +194,7 @@ final class MeetingCameraReport
      * @param  list<string>  $monitorIds
      * @return list<array{key: string, name: string, match_names: list<string>, on: int, off: int, count: int, first_off_at: ?Carbon}>
      */
-    private static function cameraTime(array $monitors, array $monitorIds): array
+    private static function cameraTime(array $monitors, array $monitorIds, ?Carbon $from, ?Carbon $to): array
     {
         $events = TrainingMeetingEvent::query()
             ->toBase()
@@ -181,6 +232,7 @@ final class MeetingCameraReport
                 'count' => 0,
                 'first_off_at' => null,
                 'camera_on' => null,
+                'pending_off' => false,
                 'since' => null,
                 'since_monitor' => null,
                 'until' => null,
@@ -190,25 +242,23 @@ final class MeetingCameraReport
 
             // Rekaman berpindah ke sesi monitoring lain: jeda tanpa monitoring tidak ikut dihitung.
             if ($person['since'] !== null && $person['since_monitor'] !== $event->monitor_id) {
-                $person = self::closePeriod($person, $person['until']);
+                $person = self::closePeriod($person, $person['until'], $from, $to);
             }
 
             if ($event->type === 'leave') {
                 // Status kamera diingat sampai terlihat berubah; waktunya hanya dihitung selama di rapat.
-                $person = self::closePeriod($person, $at);
+                $person = self::closePeriod($person, $at, $from, $to);
                 $leftByName[$nameKey] = $id;
             } else {
                 if ($event->camera_on !== null) {
                     $cameraOn = (bool) $event->camera_on;
 
-                    if (! $cameraOn && $person['camera_on'] !== false) {
-                        $person['count']++;
-                        $person['first_off_at'] ??= $at;
-                    }
                     if ($person['camera_on'] !== $cameraOn) {
-                        $person = self::closePeriod($person, $at);
+                        $person = self::closePeriod($person, $at, $from, $to);
+                        // Hitung sekali saat ada durasi positif di dalam jam pemantauan.
+                        $person['pending_off'] = ! $cameraOn;
+                        $person['camera_on'] = $cameraOn;
                     }
-                    $person['camera_on'] = $cameraOn;
                 }
 
                 if ($person['since'] === null && $person['camera_on'] !== null) {
@@ -224,7 +274,7 @@ final class MeetingCameraReport
         $result = [];
         foreach ($people as $person) {
             // Masih di rapat saat monitoring selesai: dihitung sampai akhir sesi monitoring yang merekamnya.
-            $person = self::closePeriod($person, $person['until']);
+            $person = self::closePeriod($person, $person['until'], $from, $to);
 
             if ($person['on'] + $person['off'] === 0) {
                 continue;
@@ -244,11 +294,23 @@ final class MeetingCameraReport
         return $result;
     }
 
-    /** Tutup rentang waktu yang sedang berjalan dan tambahkan lamanya ke waktu kamera menyala atau mati. */
-    private static function closePeriod(array $person, ?Carbon $until): array
+    /**
+     * Tutup rentang waktu yang sedang berjalan dan tambahkan lamanya ke waktu kamera menyala atau mati. Bagian
+     * rentang di luar jam hitungan kamera (`$from` sampai `$to`) tidak dihitung.
+     */
+    private static function closePeriod(array $person, ?Carbon $until, ?Carbon $from, ?Carbon $to): array
     {
-        if ($person['since'] !== null && $until !== null && $until->greaterThan($person['since'])) {
-            $person[$person['camera_on'] ? 'on' : 'off'] += (int) $person['since']->diffInSeconds($until, true);
+        $since = $person['since'] !== null && $from !== null && $person['since']->lessThan($from) ? $from : $person['since'];
+        $until = $until !== null && $to !== null && $until->greaterThan($to) ? $to : $until;
+
+        if ($since !== null && $until !== null && $until->greaterThan($since)) {
+            $person[$person['camera_on'] ? 'on' : 'off'] += (int) $since->diffInSeconds($until, true);
+
+            if (! $person['camera_on'] && $person['pending_off']) {
+                $person['count']++;
+                $person['first_off_at'] ??= $since;
+                $person['pending_off'] = false;
+            }
         }
 
         $person['since'] = null;
@@ -256,6 +318,21 @@ final class MeetingCameraReport
         $person['until'] = null;
 
         return $person;
+    }
+
+    public static function offCamLabel(int $seconds, int $count, int $attendanceSeconds): string
+    {
+        if ($seconds === 0) {
+            return 'ONCAM';
+        }
+
+        $minutes = intdiv($seconds, 60);
+        $remaining = $seconds % 60;
+        $duration = trim(($minutes ? "{$minutes} menit" : '').($remaining ? " {$remaining} detik" : ''));
+
+        return $seconds === $attendanceSeconds
+            ? "OFFCAM sepanjang sesi ({$duration})"
+            : "OFFCAM {$duration} ({$count} kali)";
     }
 
     private static function minutes(int $seconds): string
