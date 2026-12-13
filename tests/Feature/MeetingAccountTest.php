@@ -82,29 +82,94 @@ class MeetingAccountTest extends TestCase
         $this->assertSame('new-sdk-secret', $account->credential('client_secret'));
     }
 
-    public function test_an_account_is_kept_while_assigned_to_any_training(): void
+    public function test_the_list_offers_add_edit_and_delete_from_one_page(): void
     {
         $owner = User::factory()->staff()->trainer()->create();
         $account = $this->account($owner);
-        $training = Training::create([
-            'title' => 'Pelatihan Zoom',
-            'trainer_id' => $owner->id,
-            'training_date' => now()->toDateString(),
-            'start_time' => '09:00',
-            'end_time' => '10:00',
-            'meeting_link' => 'https://zoom.us/j/81234567890',
-            'meeting_account_id' => $account->id,
-        ]);
-        $training->delete();
+        $list = route('training.meeting-accounts.index');
+        $update = route('training.meeting-accounts.update', $account);
+
+        // Tombol Edit hanya membawa id, nama dan platform; kredensial tidak pernah dikirim ke halaman.
+        $this->actingAs($owner)->get($list)->assertOk()
+            ->assertSee('data-record-add="#meetingAccountPanel"', false)
+            ->assertSee(e(json_encode(['id' => $account->id, 'name' => 'Zoom', 'provider' => 'zoom'])), false)
+            ->assertSee('Belum dipakai')
+            ->assertSee('data-confirm="Hapus akun Zoom?"', false)
+            ->assertSee('Tambah Akun Meeting')
+            ->assertDontSee('data-show-on-load', false)
+            ->assertDontSee('old-sdk-id')
+            ->assertDontSee('old-sdk-secret');
+
+        // Panel edit mengirim PUT; kredensial yang dikosongkan tidak diganti.
+        $this->from($list)->put($update, ['_record_id' => $account->id, 'provider' => 'zoom', 'name' => 'Zoom Tim OD'])
+            ->assertRedirect($list)->assertSessionHasNoErrors();
+        $account->refresh();
+        $this->assertSame(['Zoom Tim OD', 'old-sdk-id'], [$account->name, $account->credential('client_id')]);
+
+        // Validasi gagal: panel terbuka lagi di mode edit untuk akun yang sama, dengan platformnya.
+        $this->from($list)->put($update, [
+            '_record_id' => $account->id, 'provider' => 'zoom', 'name' => '', 'credentials' => ['client_id' => 'new-sdk-id', 'client_secret' => ''],
+        ])->assertRedirect($list);
+        $this->get($list)->assertOk()
+            ->assertSee('data-show-on-load', false)
+            ->assertSee('action="'.$update.'"', false)
+            ->assertSee('Edit Akun Meeting')
+            ->assertSee('<option value="zoom" selected', false)
+            ->assertSee('invalid-feedback', false)
+            ->assertDontSee('new-sdk-id');
+        $this->assertSame('Zoom Tim OD', $account->refresh()->name);
+    }
+
+    public function test_an_account_is_kept_while_an_unfinished_training_uses_it(): void
+    {
+        $owner = User::factory()->staff()->trainer()->create();
+        $account = $this->account($owner);
+        $training = $this->training($owner, $account);
         $destroy = route('training.meeting-accounts.destroy', $account);
         $list = route('training.meeting-accounts.index');
 
-        $this->actingAs($owner)->delete($destroy)->assertRedirect($list)->assertSessionHas('error');
+        // Daftar menyebut pelatihan yang menahan penghapusan dan tidak menawarkan tombol hapus yang aktif.
+        $this->actingAs($owner)->get($list)->assertOk()
+            ->assertSee('Pelatihan Zoom')
+            ->assertSee(route('training.show', $training), false)
+            ->assertSee('Akun bisa dihapus setelah pelatihan di atas selesai atau memakai akun lain.')
+            ->assertDontSee('action="'.$destroy.'"', false);
+        $this->delete($destroy)->assertRedirect($list)->assertSessionHas('error');
         $this->assertModelExists($account);
+        $this->assertSame($account->id, $training->refresh()->meeting_account_id);
 
-        $training->forceDelete();
+        // Pelatihan yang sudah selesai tidak menahan akun: dilepas dari akun, tanpa ikut tercatat diubah.
+        $training->update(['status' => 'completed']);
+        $updatedAt = $training->refresh()->updated_at;
+        $this->travel(2)->days();
+        $this->get($list)->assertOk()
+            ->assertSee('1 pelatihan selesai atau dibatalkan')
+            ->assertSee('Akun ini pernah dipakai di 1 pelatihan yang sudah selesai atau dibatalkan.')
+            ->assertSee('action="'.$destroy.'"', false)
+            ->assertDontSee(route('training.show', $training), false);
         $this->delete($destroy)->assertRedirect($list)->assertSessionHas('success');
         $this->assertModelMissing($account);
+        $training->refresh();
+        $this->assertSame([null, false], [$training->meeting_account_id, $training->meeting_monitoring_enabled]);
+        $this->assertTrue($updatedAt->equalTo($training->updated_at));
+    }
+
+    public function test_a_deleted_training_never_keeps_its_account(): void
+    {
+        $owner = User::factory()->staff()->trainer()->create();
+        $account = $this->account($owner);
+        $training = $this->training($owner, $account);
+        $training->delete();
+        $list = route('training.meeting-accounts.index');
+
+        // Pelatihan yang sudah dihapus tidak bisa dibuka lagi, jadi tidak dihitung dan tidak menahan akun.
+        $this->actingAs($owner)->get($list)->assertOk()
+            ->assertSee('Belum dipakai')
+            ->assertSee('data-confirm="Hapus akun Zoom?"', false)
+            ->assertDontSee('Pelatihan Zoom');
+        $this->delete(route('training.meeting-accounts.destroy', $account))->assertRedirect($list)->assertSessionHas('success');
+        $this->assertModelMissing($account);
+        $this->assertNull(Training::withTrashed()->findOrFail($training->id)->meeting_account_id);
     }
 
     private function account(User $owner): MeetingAccount
@@ -115,5 +180,21 @@ class MeetingAccountTest extends TestCase
             'provider' => 'zoom',
             'credentials' => ['client_id' => 'old-sdk-id', 'client_secret' => 'old-sdk-secret'],
         ]);
+    }
+
+    /** Pelatihan terjadwal yang memantau rapat Zoom dengan akun tersebut. */
+    private function training(User $owner, MeetingAccount $account): Training
+    {
+        return Training::create([
+            'title' => 'Pelatihan Zoom',
+            'trainer_id' => $owner->id,
+            'training_date' => now()->toDateString(),
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+            'meeting_link' => 'https://zoom.us/j/81234567890',
+            'meeting_platform' => 'zoom',
+            'meeting_monitoring_enabled' => true,
+            'meeting_account_id' => $account->id,
+        ])->refresh();
     }
 }
