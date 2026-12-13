@@ -19,14 +19,14 @@ class ScoreRecapController extends Controller
 {
     /** Bagian rekap => [izin yang dibutuhkan, label]. */
     private const SECTIONS = [
-        ScoreRecapExport::SECTION_TRAININGS => ['manage-trainings', 'Pelatihan'],
-        'standalone' => ['manage-learning-modules', 'Pretest & posttest Modul Belajar'],
-        'video' => ['manage-videos', 'Pretest & posttest Kuis Video'],
-        'document' => ['manage-documents', 'Pretest & posttest Kuis Dokumen'],
+        ScoreRecapExport::SECTION_TRAININGS => ['View:Training', 'Pelatihan'],
+        'standalone' => ['View:LearningModule', 'Pretest & posttest Modul Belajar'],
+        'video' => ['Update:Video', 'Pretest & posttest Kuis Video'],
+        'document' => ['Update:Document', 'Pretest & posttest Kuis Dokumen'],
     ];
 
     /** Izin yang membuka menu Rekap Nilai. */
-    public const PERMISSIONS = ['manage-trainings', 'manage-learning-modules', 'manage-videos', 'manage-documents'];
+    public const PERMISSIONS = ['View:Training', 'View:LearningModule', 'Update:Video', 'Update:Document'];
 
     public function index(Request $request): View
     {

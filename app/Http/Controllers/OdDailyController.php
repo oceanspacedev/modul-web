@@ -45,7 +45,7 @@ class OdDailyController extends Controller
             'documents' => $this->documentOptions($user),
             'sheetUrl' => $this->sheet->enabled() ? $this->sheet->spreadsheetUrl() : null,
             'text' => $request->boolean('teks') ? $this->reports->dailyText($user, $today) : null,
-            'teamStatus' => $user->can('manage-od-report') ? $this->teamStatus($today) : collect(),
+            'teamStatus' => $user->can('Manage:OdReport') ? $this->teamStatus($today) : collect(),
             'history' => OdActivity::where('user_id', $user->getKey())->reported()->whereDate('date', '<', $today)
                 ->latest('date')->latest('id')->limit(10)->get(),
         ]);

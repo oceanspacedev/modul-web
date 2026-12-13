@@ -74,8 +74,8 @@ class LearningModuleRequest extends FormRequest
             'question_seconds' => ['nullable', 'integer', 'min:'.LearningModule::MIN_QUESTION_SECONDS, 'max:'.LearningModule::MAX_QUESTION_SECONDS],
             'divisi_ids' => ['nullable', 'array'],
             'divisi_ids.*' => ['integer', 'exists:divisis,id'],
-            'role_ids' => ['nullable', 'array'],
-            'role_ids.*' => ['integer', 'exists:roles,id'],
+            'jabatan_ids' => ['nullable', 'array'],
+            'jabatan_ids.*' => ['integer', 'exists:jabatans,id'],
             'items' => ['nullable', 'array'],
             'items.*' => ['string', 'distinct', 'regex:/^(video|document):\d+$/'],
         ];

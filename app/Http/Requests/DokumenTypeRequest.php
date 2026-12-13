@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 class DokumenTypeRequest extends FormRequest
 {
     /**
-     * Authorization is handled by the "can:manage-master-data" route middleware.
+     * Authorization is handled by the #[Authorize] attributes on DokumenTypeController.
      */
     public function authorize(): bool
     {

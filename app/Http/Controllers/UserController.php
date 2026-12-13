@@ -10,6 +10,7 @@ use App\Jobs\GenerateExportFile;
 use App\Jobs\ProcessUserImport;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
@@ -17,6 +18,7 @@ use App\Services\ApprovalLineService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use App\Services\DndUserSyncService;
+use App\Support\Access\RoleAssignment;
 use App\Support\UserTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -49,11 +51,12 @@ class UserController extends Controller
         $table = new UserTable(
             $request,
             $this->visibleUsers($request->user())
-                ->with(['roles', 'area', 'divisi', 'position', 'approval'])
+                ->with(['roles', 'jabatan', 'area', 'divisi', 'position', 'approval', 'dataAccessAreas'])
                 ->when($archived, fn (Builder $query) => $query->onlyTrashed(), fn (Builder $query) => $query->withoutTrashed()),
             areas: Area::orderBy('name')->get(),
             divisis: Divisi::orderBy('name')->get(),
-            roles: Role::orderByDesc('level')->orderBy('name')->get(),
+            jabatans: Jabatan::orderByDesc('level')->orderBy('name')->get(),
+            roles: Role::orderBy('name')->get(),
             positions: $positions,
             approvers: User::whereIn('id', $this->visibleUsers($request->user())->whereNotNull('approval_id')->select('approval_id'))
                 ->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
@@ -119,7 +122,7 @@ class UserController extends Controller
             return to_route('user.index')->with('error', 'Tidak bisa mengedit user yang diarsipkan, aktifkan terlebih dahulu');
         }
 
-        $user->load(['roles', 'permissions', 'dataAccessAreas']);
+        $user->load(['roles', 'permissions', 'jabatan', 'dataAccessAreas']);
 
         return view('setting.user.edit', $this->formData($request->user(), $user));
     }
@@ -219,8 +222,8 @@ class UserController extends Controller
     }
 
     /**
-     * Daftar user sesuai cakupan actor. Super admin melihat semua; admin badan usaha tertentu melihat karyawan
-     * di badan usahanya (tanpa akun ADMIN lain) dan timnya; selain itu hanya tim approval line-nya.
+     * Daftar user sesuai cakupan actor. Super Admin melihat semua; Admin melihat karyawan di badan usahanya (tanpa
+     * akun Super Admin / Admin lain) dan timnya; selain itu hanya tim approval line-nya.
      *
      * @return Builder<User>
      */
@@ -237,7 +240,7 @@ class UserController extends Controller
 
         return $query
             ->where(fn (Builder $scoped) => $scoped->whereIn('id', $teamIds)->orWhereIn('area_id', $areaIds))
-            ->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('name', User::ROLE_ADMIN));
+            ->whereDoesntHave('roles', fn (Builder $roles) => $roles->whereIn('name', Role::ADMIN_ROLES));
     }
 
     /**
@@ -258,11 +261,11 @@ class UserController extends Controller
             'allAreas' => $areas,
             'divisis' => Divisi::orderBy('name')->get(),
             'positions' => Position::orderBy('name')->get(),
-            'roles' => Role::orderByDesc('level')->orderBy('name')->get()
-                ->reject(fn (Role $role) => $role->name === User::ROLE_ADMIN && ! $canManageDataAccess),
+            'jabatans' => Jabatan::orderByDesc('level')->orderBy('name')->get(),
+            'roles' => RoleAssignment::assignableBy($actor),
             'approverGroups' => ApprovalLineService::groupedOptions($actor, $user->exists ? $user : null, $user->divisi_id),
             'canManageDataAccess' => $canManageDataAccess,
-            'canManageTrainer' => $actor->can('manageTrainer', User::class),
+            'canAssignRoles' => $actor->can('assignRoles', User::class),
             'canChangeCredentials' => ! $user->exists || $actor->can('changeCredentials', $user),
             'canChangePhone' => $actor->can('changePhone', [User::class, $user->exists ? $user : null]),
             'approvalLocked' => ! $user->exists && ! DataAccessService::isAdmin($actor),
@@ -275,15 +278,11 @@ class UserController extends Controller
     private function userData(StoreUserRequest $request): array
     {
         $data = $request->safe()->only([
-            'employee_id', 'nama_lengkap', 'email', 'area_id', 'divisi_id', 'position_id', 'approval_id', 'username', 'no_hp',
+            'employee_id', 'nama_lengkap', 'email', 'area_id', 'divisi_id', 'position_id', 'jabatan_id', 'approval_id', 'username', 'no_hp',
         ]);
 
         if ($request->filled('password') && $request->canChangeCredentials()) {
             $data['password'] = $request->validated('password');
-        }
-
-        if ($request->managesDataAccess()) {
-            $data['data_access'] = $request->validated('data_access');
         }
 
         return $data;
@@ -291,25 +290,20 @@ class UserController extends Controller
 
     private function saveAccess(StoreUserRequest $request, User $user): void
     {
-        $user->assignJabatan($request->selectedRole(), $request->managesDataAccess());
+        $roles = $request->selectedRoles();
+
+        if ($roles !== null) {
+            RoleAssignment::sync($user, $roles);
+        }
 
         if ($request->managesDataAccess()) {
-            $user->dataAccessAreas()->sync(
-                $request->validated('data_access') === User::DATA_ACCESS_SELECTED ? $request->validated('data_access_areas') : []
-            );
+            $user->dataAccessAreas()->sync($request->validated('data_access_areas'));
             DataAccessService::clearMemo();
         }
 
-        if ($request->has('trainer') && $request->user()->can('manageTrainer', User::class)) {
-            $user->setTrainer($request->boolean('trainer'));
-        }
-
-        if ($request->has('od_access') && $request->user()->can('manageTrainer', User::class)) {
-            $user->setOdReportAccess($request->validated('od_access'));
-        }
-
-        if ($request->has('impersonate') && $request->user()->can('manageTrainer', User::class)) {
-            $user->setImpersonator($request->boolean('impersonate'));
+        // Hak akses yang diberikan langsung ke orangnya (di luar peran) hanya bisa dicabut, tidak ditambah dari form.
+        if ($roles !== null && $request->boolean('revoke_direct_permissions')) {
+            $user->syncPermissions([]);
         }
     }
 }

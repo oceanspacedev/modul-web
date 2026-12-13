@@ -109,7 +109,7 @@ class DocumentRequest extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
-        if (! $user->can('manage-od-report')) {
+        if (! $user->can('Manage:OdReport')) {
             $query->whereHas('processes', fn (Builder $q) => $q->where('pic_user_id', $user->getKey()));
         }
     }

@@ -125,7 +125,7 @@ class DocumentRequestService
     {
         $changes = [];
         $attachments = [];
-        $isLeader = $by->can('manage-od-report');
+        $isLeader = $by->can('Manage:OdReport');
 
         DB::transaction(function () use ($request, $data, $by, $isLeader, &$changes, &$attachments) {
             $request->loadMissing('processes.status');
@@ -245,7 +245,7 @@ class DocumentRequestService
     private function employee(?User $user, array $data): ?User
     {
         if ($user) {
-            return $user->loadMissing(['roles', 'approval']);
+            return $user->loadMissing(['jabatan', 'approval']);
         }
 
         $email = mb_strtolower(trim((string) ($data['email'] ?? '')));
@@ -256,12 +256,12 @@ class DocumentRequestService
             return null;
         }
 
-        if ($email !== '' && ($byEmail = User::query()->with(['roles', 'approval'])->whereRaw('lower(email) = ?', [$email])->orderBy('id')->first())) {
+        if ($email !== '' && ($byEmail = User::query()->with(['jabatan', 'approval'])->whereRaw('lower(email) = ?', [$email])->orderBy('id')->first())) {
             return $byEmail;
         }
 
         // Nomor yang sama dipakai lebih dari satu karyawan: jangan menebak.
-        $byPhone = $phones === [] ? collect() : User::query()->with(['roles', 'approval'])->whereIn('no_hp', $phones)->orderBy('id')->limit(2)->get();
+        $byPhone = $phones === [] ? collect() : User::query()->with(['jabatan', 'approval'])->whereIn('no_hp', $phones)->orderBy('id')->limit(2)->get();
 
         return $byPhone->count() === 1 ? $byPhone->first() : null;
     }

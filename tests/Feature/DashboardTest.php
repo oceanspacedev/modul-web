@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\Training;
 use App\Models\TrainingParticipant;
 use App\Models\TrainingQuizResult;
@@ -70,7 +71,7 @@ class DashboardTest extends TestCase
 
         // Trainer: ditambah ringkasan pelatihan dan nilai kuis.
         $trainer = User::factory()->staff()->create();
-        $trainer->setTrainer(true);
+        $trainer->assignRole(Role::TRAINER);
         $this->actingAs($trainer->fresh())->get(route('dashboard'))->assertOk()
             ->assertSee('Peserta Pelatihan')->assertSee('Hasil Kuis Pelatihan')
             ->assertDontSee('Total Pengguna')->assertDontSee('Jumlah Konten');

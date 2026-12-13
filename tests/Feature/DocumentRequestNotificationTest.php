@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\DocumentCategory;
 use App\Models\DocumentRequest;
 use App\Models\DocumentRequestRecipient;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -26,7 +27,7 @@ class DocumentRequestNotificationTest extends TestCase
     private function member(string $access): User
     {
         $user = User::factory()->staff()->create();
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -131,7 +132,7 @@ class DocumentRequestNotificationTest extends TestCase
 
     public function test_leader_sets_the_categories_of_a_manager_number(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $ids = DocumentCategory::pluck('id', 'code');
 
         $this->actingAs($leader)->post(route('document-category.recipients.store'), [
@@ -154,7 +155,7 @@ class DocumentRequestNotificationTest extends TestCase
         $this->actingAs($leader)->put(route('document-category.recipients.update', $recipient), ['category_ids' => [999]])
             ->assertSessionHasErrors('category_ids.0');
 
-        $staff = $this->member(User::OD_STAFF);
+        $staff = $this->member(Role::OD_STAFF);
         $this->actingAs($staff)->put(route('document-category.recipients.update', $recipient), ['category_ids' => [$ids['IK']]])->assertRedirect();
         $this->assertCount(0, $recipient->fresh()->categories);
     }
@@ -172,8 +173,8 @@ class DocumentRequestNotificationTest extends TestCase
 
     public function test_leader_manages_manager_numbers(): void
     {
-        $leader = $this->member(User::OD_LEADER);
-        $staff = $this->member(User::OD_STAFF);
+        $leader = $this->member(Role::OD_LEADER);
+        $staff = $this->member(Role::OD_STAFF);
 
         $this->actingAs($staff)->post(route('document-category.recipients.store'), ['recipient_name' => 'X', 'whatsapp' => '081234567890'])->assertRedirect();
         $this->assertSame(0, DocumentRequestRecipient::count());

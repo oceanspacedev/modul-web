@@ -7,8 +7,13 @@ use App\Models\DokumenType;
 use App\Support\DokumenTypeTable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\View\View;
 
+#[Authorize('ViewAny:DokumenType', only: ['index'])]
+#[Authorize('Create:DokumenType', only: ['store'])]
+#[Authorize('Update:DokumenType', only: ['update'])]
+#[Authorize('Delete:DokumenType', only: ['destroy'])]
 class DokumenTypeController extends Controller
 {
     /** Baris per halaman di daftar master data. */

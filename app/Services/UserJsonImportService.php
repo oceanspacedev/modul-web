@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
@@ -277,14 +278,14 @@ class UserJsonImportService
             $jabatan = $template->jabatan;
         } else {
             $userData = [...$userData, ...static::profileFromRow($row)];
-            $jabatan = Role::findByName(User::ROLE_STAFF, 'web');
+            $jabatan = null;
         }
 
         $userData['approval_id'] = static::resolveImportedApprovalId($userData);
 
-        // Pola tidak pernah ADMIN (lihat resolveTemplateUser), jadi jabatan yang dipasang selalu non-admin.
+        // Hanya jabatannya yang mengikuti pola; peran akses user baru selalu peran dasar (User::created).
         $user = User::create($userData);
-        $user->assignJabatan($jabatan);
+        $user->assignJabatan($jabatan ?? Jabatan::staff());
 
         return $passwordFingerprint;
     }
@@ -519,12 +520,12 @@ class UserJsonImportService
 
         $positionIds = static::matchingMasterIds(Position::query(), $positionName);
 
-        // Akun ADMIN tidak pernah dijadikan pola user baru (jabatan ADMIN hanya diberikan manual oleh super admin).
+        // Akun admin (peran Super Admin / Admin, atau jabatan ADMIN) tidak pernah dijadikan pola user baru.
         $query = User::query()
-            ->with('roles')
+            ->with('jabatan')
             ->whereIn('position_id', $positionIds)
-            ->whereHas('roles')
-            ->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('name', User::ROLE_ADMIN));
+            ->whereHas('jabatan', fn (Builder $jabatan) => $jabatan->where('name', '!=', 'ADMIN'))
+            ->whereDoesntHave('roles', fn (Builder $roles) => $roles->whereIn('name', Role::ADMIN_ROLES));
 
         if ($areaName !== '') {
             $areaIds = static::matchingMasterIds(Area::query(), $areaName);

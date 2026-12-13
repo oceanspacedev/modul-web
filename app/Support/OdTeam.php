@@ -2,25 +2,27 @@
 
 namespace App\Support;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Anggota tim OD: user yang diberi akses OD Report (langsung, atau lewat jabatan selain ADMIN yang memang
- * diberi hak akses itu). ADMIN memang bisa membuka OD Report, tapi tidak ikut dihitung sebagai anggota tim.
+ * Anggota tim OD: user yang diberi akses OD Report lewat perannya (OD Staff, OD Leader, atau peran lain yang
+ * membawa hak akses itu). Super Admin dan Admin memang bisa membuka OD Report, tapi peran admin itu sendiri tidak
+ * menjadikan mereka anggota tim.
  */
 final class OdTeam
 {
     /** @return Builder<User> */
     public static function query(): Builder
     {
-        $grantsAccess = fn (Builder $q) => $q->whereIn('name', ['access-od-report', 'manage-od-report']);
+        $grantsAccess = fn (Builder $q) => $q->whereIn('name', ['Access:OdReport', 'Manage:OdReport']);
 
         return User::query()
             ->where(fn (Builder $q) => $q
                 ->whereHas('permissions', $grantsAccess)
-                ->orWhereHas('roles', fn (Builder $r) => $r->where('name', '!=', User::ROLE_ADMIN)->whereHas('permissions', $grantsAccess)))
+                ->orWhereHas('roles', fn (Builder $r) => $r->whereNotIn('name', Role::ADMIN_ROLES)->whereHas('permissions', $grantsAccess)))
             ->orderBy('nama_lengkap');
     }
 
@@ -41,6 +43,6 @@ final class OdTeam
             return $position->name;
         }
 
-        return $user->can('manage-od-report') ? 'Organization Development Leader' : 'Organization Development Staff';
+        return $user->can('Manage:OdReport') ? 'Organization Development Leader' : 'Organization Development Staff';
     }
 }

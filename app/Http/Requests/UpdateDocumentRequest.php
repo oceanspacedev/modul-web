@@ -14,8 +14,8 @@ class UpdateDocumentRequest extends StoreDocumentRequest
         return [
             ...parent::rules(),
             'file' => ['nullable', 'file', 'mimes:pdf', 'max:51200'],
-            'role_id' => ['required', 'integer', $this->validTargetRole()],
-            'role_id.*' => [],
+            'jabatan_id' => ['required', 'integer', $this->validTargetJabatan()],
+            'jabatan_id.*' => [],
         ];
     }
 }

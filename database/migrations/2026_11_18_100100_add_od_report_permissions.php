@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +13,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        $adminRoleId = DB::table('roles')->where('name', User::ROLE_ADMIN)->where('guard_name', 'web')->value('id');
+        $adminRoleId = DB::table('roles')->where('name', 'ADMIN')->where('guard_name', 'web')->value('id');
 
         foreach (self::PERMISSIONS as $name) {
             DB::table('permissions')->insertOrIgnore([

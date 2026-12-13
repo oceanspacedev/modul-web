@@ -131,7 +131,7 @@ class OdReportService
 
         // Kartu "Dokumen berjalan" menaut ke Approval Dokumen, jadi hanya menghitung dokumen manual seperti halaman itu.
         $documents = OdDocument::query()->manual()->visibleTo($user)->with('status')->get(['id', 'od_document_status_id']);
-        $team = $user->can('manage-od-report') ? OdTeam::members() : collect([$user]);
+        $team = $user->can('Manage:OdReport') ? OdTeam::members() : collect([$user]);
         $savedToday = OdActivity::reported()->whereDate('date', $today)->distinct()->pluck('user_id');
 
         return [
@@ -191,7 +191,7 @@ class OdReportService
     public function dailyText(User $user, CarbonImmutable $date): string
     {
         $people = collect([$user]);
-        if ($user->can('manage-od-report')) {
+        if ($user->can('Manage:OdReport')) {
             $people = $people->merge(OdTeam::query()->whereKeyNot($user->getKey())->get());
         }
 

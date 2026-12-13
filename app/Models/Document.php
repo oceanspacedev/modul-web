@@ -66,9 +66,9 @@ class Document extends Model
     /**
      * Jabatan sasaran dokumen; null berarti untuk semua jabatan.
      */
-    public function role()
+    public function jabatan()
     {
-        return $this->belongsTo(Role::class, 'role_id', 'id');
+        return $this->belongsTo(Jabatan::class);
     }
 
     public function versions()

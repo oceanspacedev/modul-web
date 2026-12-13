@@ -42,9 +42,10 @@ class FrameworkUpgradeTest extends TestCase
         $this->assertTrue($admin->can('something-undefined'));
         $this->assertFalse($staff->can('something-undefined'));
 
-        // Only super admins (ADMIN with access to every area) bypass every check.
-        $areaAdmin = User::factory()->jabatan('ADMIN')->create(['data_access' => 'selected', 'area_id' => 1]);
+        // Only the Super Admin role bypasses every check; an Admin is bound by the permissions of its role.
+        $areaAdmin = User::factory()->areaAdmin()->create(['area_id' => 1]);
         $this->assertFalse($areaAdmin->can('something-undefined'));
+        $this->assertTrue($areaAdmin->can('Update:Training'));
     }
 
     public function test_expired_and_used_whatsapp_otps_cannot_authenticate(): void
@@ -190,7 +191,7 @@ class FrameworkUpgradeTest extends TestCase
         try {
             $registrar = new PermissionRegistrar($this->app->make(CacheManager::class));
             $expectedPermissions = $registrar->getPermissions()->pluck('name')->sort()->values()->all();
-            $this->assertContains('manage-trainings', $expectedPermissions);
+            $this->assertContains('ViewAny:Training', $expectedPermissions);
             $this->assertIsArray($registrar->getCacheRepository()->get(config('permission.cache.key')));
 
             $restored = new PermissionRegistrar($this->app->make(CacheManager::class));
@@ -198,7 +199,7 @@ class FrameworkUpgradeTest extends TestCase
                 $expectedPermissions,
                 $restored->getPermissions()->pluck('name')->sort()->values()->all()
             );
-            $this->assertTrue($restored->getPermissions(['name' => 'manage-trainings'])->first()->roles->contains('name', 'ADMIN'));
+            $this->assertTrue($restored->getPermissions(['name' => 'ViewAny:Training'])->first()->roles->contains('name', 'Trainer'));
         } finally {
             File::deleteDirectory($cachePath);
         }

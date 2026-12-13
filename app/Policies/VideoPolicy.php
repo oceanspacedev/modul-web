@@ -9,16 +9,16 @@ class VideoPolicy
 {
     public function create(User $user): bool
     {
-        return $user->checkPermissionTo('manage-videos');
+        return $user->checkPermissionTo('Create:Video');
     }
 
     public function update(User $user, Video $video): bool
     {
-        return $user->checkPermissionTo('manage-videos');
+        return $user->checkPermissionTo('Update:Video');
     }
 
     public function delete(User $user, Video $video): bool
     {
-        return $user->checkPermissionTo('manage-videos');
+        return $user->checkPermissionTo('Delete:Video');
     }
 }

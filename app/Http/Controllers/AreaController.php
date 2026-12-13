@@ -7,8 +7,13 @@ use App\Models\Area;
 use App\Support\AreaTable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\View\View;
 
+#[Authorize('ViewAny:Area', only: ['index'])]
+#[Authorize('Create:Area', only: ['store'])]
+#[Authorize('Update:Area', only: ['update'])]
+#[Authorize('Delete:Area', only: ['destroy'])]
 class AreaController extends Controller
 {
     /** Baris per halaman di daftar master data. */

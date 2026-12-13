@@ -10,6 +10,7 @@ use App\Models\DocumentRequest;
 use App\Models\OdActivity;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -37,9 +38,9 @@ class OdReportExportTest extends TestCase
         Carbon::setTestNow('2026-11-18 10:00:00');
 
         $this->leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $this->leader->setOdReportAccess(User::OD_LEADER);
+        $this->leader->assignRole(Role::OD_LEADER);
         $this->staff = User::factory()->staff()->create(['nama_lengkap' => 'STAFF OD']);
-        $this->staff->setOdReportAccess(User::OD_STAFF);
+        $this->staff->assignRole(Role::OD_STAFF);
         $this->leader = $this->leader->fresh();
         $this->staff = $this->staff->fresh();
     }

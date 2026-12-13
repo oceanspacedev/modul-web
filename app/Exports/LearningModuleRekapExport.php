@@ -16,7 +16,7 @@ class LearningModuleRekapExport implements Export, WithMultipleSheets
 
     public function sheets(): array
     {
-        $this->module->load(['items.materialable', 'divisis', 'roles']);
+        $this->module->load(['items.materialable', 'divisis', 'jabatans']);
         $participants = LearningModuleProgress::forParticipants($this->module);
 
         return [

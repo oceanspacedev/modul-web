@@ -4,7 +4,7 @@
      komentar untuk pemohon di bawah. Komentar memakai form terpisah (#commentForm) supaya tidak ikut menyimpan perubahan. --}}
 @php
     $user = auth()->user();
-    $isLeader = $user->can('manage-od-report');
+    $isLeader = $user->can('Manage:OdReport');
     $r = $documentRequest;
     $stageNames = App\Models\OdDocument::REQUEST_STAGES;
     $finalStage = App\Models\OdDocument::STAGE_DONE;

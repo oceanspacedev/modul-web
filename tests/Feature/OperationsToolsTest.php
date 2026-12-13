@@ -21,8 +21,8 @@ class OperationsToolsTest extends TestCase
         $users = [
             User::factory()->staff()->trainer()->create(),
             User::factory()->staff()->create(),
-            // ADMIN dengan akses data terbatas bukan super admin.
-            User::factory()->state(['data_access' => User::DATA_ACCESS_SELECTED])->jabatan(User::ROLE_ADMIN)->create(),
+            // Admin badan usaha bukan Super Admin.
+            User::factory()->areaAdmin()->create(['area_id' => 1]),
         ];
 
         foreach ($users as $user) {

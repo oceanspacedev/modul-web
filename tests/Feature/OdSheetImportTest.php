@@ -6,6 +6,7 @@ use App\Models\OdActivity;
 use App\Models\OdDocument;
 use App\Models\OdSetting;
 use App\Models\Position;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\BackgroundTaskFinished;
 use App\Services\OdSheetImport;
@@ -58,7 +59,7 @@ class OdSheetImportTest extends TestCase
     private function leader(): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD', 'position_id' => null]);
-        $user->setOdReportAccess(User::OD_LEADER);
+        $user->assignRole(Role::OD_LEADER);
 
         return $user->fresh();
     }
@@ -66,7 +67,7 @@ class OdSheetImportTest extends TestCase
     private function staff(string $name = 'STAFF OD'): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name, 'position_id' => null]);
-        $user->setOdReportAccess(User::OD_STAFF);
+        $user->assignRole(Role::OD_STAFF);
 
         return $user->fresh();
     }

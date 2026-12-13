@@ -118,7 +118,7 @@ const VIDEOS = [
             await rec.step('Klik Masuk');
             await rec.clickAndWait('form[action="/login"] button[type="submit"]', { wait: 900 });
             await rec.poster();
-            await rec.step('Menu ada di kiri; yang tampil mengikuti hak akses jabatan Anda', { hold: 600 });
+            await rec.step('Menu ada di kiri; yang tampil mengikuti hak akses peran Anda', { hold: 600 });
             for (const label of ['Video Materi', 'Dokumen', 'Rekap Nilai', 'Kategori Dokumen']) {
                 await rec.moveTo(rec.menu(label));
                 await sleep(450);
@@ -207,7 +207,7 @@ const VIDEOS = [
             await rec.type('#no_hp', '081234500101');
             await rec.select2('#area_id', 'PT Samudra Logistik');
             await rec.select2('#divisi_id', 'Customer Service');
-            await rec.select2('#role_id', 'STAFF');
+            await rec.select2('#jabatan_id', 'STAFF');
             await rec.select2('#approval_id', 'HENDRA WIJAYA');
             await rec.step('Isi Username dan Password untuk login, lalu Simpan');
             await rec.type('#username', 'laras');
@@ -230,30 +230,28 @@ const VIDEOS = [
         },
     },
     {
-        id: 'jabatan',
-        title: 'Jabatan dan hak akses',
+        id: 'peran',
+        title: 'Peran dan hak akses',
         async record() {
             const rec = await asUser('admin', this.id, this.title);
             await rec.open('/roles');
             await rec.poster();
-            await rec.step('Jabatan menentukan menu yang bisa dibuka. Klik Tambah Jabatan');
-            await rec.clickAndWait(rec.page.getByRole('link', { name: 'Tambah Jabatan' }).first());
-            await rec.type('#name', 'SUPERVISOR GUDANG');
-            await rec.type('#level', '25');
-            await rec.step('Centang fitur yang boleh dibuka jabatan ini');
-            for (const id of ['#perm_view-dashboard', '#perm_view-videos', '#perm_view-my-trainings', '#perm_view-learning-modules']) {
+            await rec.step('Peran menentukan apa yang boleh dilakukan pengguna. Klik Tambah Peran');
+            await rec.clickAndWait(rec.page.getByRole('link', { name: 'Tambah Peran' }).first());
+            await rec.type('#name', 'Admin Pelatihan');
+            await rec.step('Centang hak aksesnya per bagian, atau pakai Pilih semua di tiap bagian');
+            for (const id of ['#perm-viewany-training', '#perm-view-training', '#perm-create-training', '#perm-update-training']) {
                 const box = rec.page.locator(`label[for="${id.slice(1)}"]`);
                 if (await box.count()) await rec.click(box, { wait: 350 });
             }
+            await rec.step('Tab Halaman dan Khusus berisi hak akses selain data');
+            await rec.click('#perm-tab-pages', { wait: 700 });
+            await rec.click(rec.page.locator('label[for="perm-view-dashboard"]'), { wait: 350 });
             await rec.step('Klik Simpan');
             await rec.clickAndWait(rec.page.getByRole('button', { name: 'Simpan', exact: true }), { wait: 1300 });
-            await rec.step('Tab Penetapan Jabatan Pengguna: ganti jabatan per orang');
-            await rec.click('#users-tab', { wait: 900 });
-            const row = rec.page.locator('#userRoleTable tbody tr', { hasText: 'JOKO SUSILO' });
-            await rec.scroll(row);
-            await rec.select2(`#userRoleTable tbody tr:has-text("JOKO SUSILO") select[name="role"]`, 'SUPERVISOR GUDANG');
-            await rec.clickAndWait(row.getByRole('button', { name: 'Simpan' }), { wait: 1500 });
-            await rec.note('Centang Trainer di form user agar ia bisa mengelola pelatihan tanpa ganti jabatan.', 2400);
+            await rec.step('Di halaman peran, cari pengguna lalu klik Tambah Pengguna');
+            await rec.scroll(rec.page.locator('#anggota'));
+            await rec.note('Peran juga bisa dipilih di form user. Satu pengguna boleh memegang beberapa peran, mis. User dan Trainer.', 2600);
             return rec.finish();
         },
     },
@@ -537,7 +535,7 @@ const VIDEOS = [
             await rec.page.locator('input.file-dropzone-input[name="file"]').setInputFiles(SAMPLE_PDF);
             await sleep(1000);
             await rec.select2('#document_type', 'SOP');
-            await rec.select2('#role_id', 'STAFF');
+            await rec.select2('#jabatan_id', 'STAFF');
             await rec.select2('#divisi_id', 'Customer Service');
             await rec.step('Opsional: nyalakan Posttest agar pembaca mengerjakan kuis');
             await rec.scroll('#quiz_posttest', { wait: 500 });

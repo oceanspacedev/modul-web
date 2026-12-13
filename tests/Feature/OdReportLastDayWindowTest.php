@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\OdWeeklyExport;
 use App\Models\OdActivity;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -30,7 +31,7 @@ class OdReportLastDayWindowTest extends TestCase
     private function leader(): User
     {
         $leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $leader->setOdReportAccess(User::OD_LEADER);
+        $leader->assignRole(Role::OD_LEADER);
 
         return $leader->fresh();
     }

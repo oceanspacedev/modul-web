@@ -10,6 +10,7 @@ use App\Models\DocumentRequestRecipient;
 use App\Models\OdDocument;
 use App\Models\OdDocumentAttachment;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Helpdesk\FormSchema;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -95,7 +96,7 @@ class HelpdeskIntegrationTest extends TestCase
     private function leader(): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $user->setOdReportAccess(User::OD_LEADER);
+        $user->assignRole(Role::OD_LEADER);
 
         return $user->fresh();
     }

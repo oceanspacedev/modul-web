@@ -18,37 +18,20 @@ use InvalidArgumentException;
 use Lab404\Impersonate\Models\Impersonate;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['employee_id', 'nama_lengkap', 'username', 'email', 'no_hp', 'password', 'data_access', 'area_id', 'divisi_id', 'position_id', 'approval_id'])]
+#[Fillable(['employee_id', 'nama_lengkap', 'username', 'email', 'no_hp', 'password', 'area_id', 'divisi_id', 'position_id', 'jabatan_id', 'approval_id'])]
 #[Hidden(['password', 'remember_token', 'created_at', 'updated_at'])]
 class User extends Authenticatable
 {
     use HasFactory, HasRoles, Impersonate, Notifiable, SoftDeletes;
 
-    public const ROLE_ADMIN = 'ADMIN';
-
-    public const ROLE_STAFF = 'STAFF';
-
-    /** Admin melihat seluruh badan usaha. */
-    public const DATA_ACCESS_ALL = 'all';
-
-    /** Admin hanya melihat badan usaha di relasi dataAccessAreas. */
-    public const DATA_ACCESS_SELECTED = 'selected';
-
-    /** Hak akses tambahan trainer, diberikan langsung ke user di luar jabatannya. */
-    public const TRAINER_PERMISSIONS = ['manage-trainings', 'manage-videos', 'manage-documents', 'manage-learning-modules'];
-
-    /** Akses OD Report per orang (tim Organization Development). */
-    public const OD_STAFF = 'staff';
-
-    public const OD_LEADER = 'leader';
-
-    public const OD_ACCESS = [self::OD_STAFF => 'OD Staff', self::OD_LEADER => 'OD Leader'];
-
-    /** Hak akses masuk sebagai user lain (lab404/laravel-impersonate), diatur per orang dari form user. */
-    public const IMPERSONATE_PERMISSION = 'impersonate-users';
-
     protected static function booted(): void
     {
+        // Setiap karyawan baru mendapat peran dasar (padanan panel_user di filament-shield), dari mana pun ia dibuat:
+        // form, impor, maupun sinkronisasi DnD. Form pengguna lalu menggantinya dengan peran yang dipilih.
+        static::created(function (User $user): void {
+            $user->assignRole(Role::default());
+        });
+
         // Ganti No. HP = ganti nomor login WhatsApp, jadi OTP lama yang belum dipakai tidak berlaku lagi.
         static::updated(function (User $user): void {
             if ($user->wasChanged('no_hp')) {
@@ -94,21 +77,29 @@ class User extends Authenticatable
         );
     }
 
-    public function isAdmin(): bool
+    public function isSuperAdmin(): bool
     {
-        return $this->hasRole(self::ROLE_ADMIN);
+        return $this->hasRole(Role::SUPER_ADMIN);
     }
 
     /**
-     * Super admin (ADMIN dengan akses seluruh badan usaha) melewati setiap pengecekan permission.
+     * Super Admin atau Admin badan usaha: peran yang membuka akses data per badan usaha (lihat DataAccessService).
+     */
+    public function isAdmin(): bool
+    {
+        return $this->hasAnyRole(Role::ADMIN_ROLES);
+    }
+
+    /**
+     * Super Admin melewati setiap pengecekan hak akses (Gate::before).
      */
     public function isAdministrator(): bool
     {
-        return DataAccessService::hasGlobalAccess($this);
+        return $this->isSuperAdmin();
     }
 
     /**
-     * Halaman awal setelah login: dashboard (izin view-dashboard atau akses OD Report), atau "Pelatihan Saya" untuk role tanpa akses dashboard
+     * Halaman awal setelah login: dashboard (izin View:Dashboard atau akses OD Report), atau "Pelatihan Saya" untuk peran tanpa akses dashboard
      * (dashboard akan menolak mereka dengan 403).
      */
     public function homeUrl(): string
@@ -119,62 +110,21 @@ class User extends Authenticatable
     }
 
     /**
-     * Jabatan karyawan (satu role Spatie per user, seperti role_id di DnD).
+     * Jabatan karyawan di perusahaan (role di DnD). Tidak membawa hak akses; lihat Role untuk peran akses.
      *
-     * @return Attribute<Role|null, never>
+     * @return BelongsTo<Jabatan, $this>
      */
-    protected function jabatan(): Attribute
+    public function jabatan(): BelongsTo
     {
-        return Attribute::get(fn (): ?Role => $this->roles->first());
+        return $this->belongsTo(Jabatan::class);
     }
 
-    public function isTrainer(): bool
+    public function assignJabatan(Jabatan|string $jabatan): void
     {
-        return $this->getDirectPermissions()->whereIn('name', self::TRAINER_PERMISSIONS)->isNotEmpty();
-    }
+        $jabatan = is_string($jabatan) ? Jabatan::named($jabatan) : $jabatan;
 
-    public function setTrainer(bool $trainer): void
-    {
-        $trainer
-            ? $this->givePermissionTo(self::TRAINER_PERMISSIONS)
-            : $this->revokePermissionTo(self::TRAINER_PERMISSIONS);
-    }
-
-    /**
-     * Akses OD Report yang diberikan langsung ke user: null, OD_STAFF atau OD_LEADER.
-     */
-    public function odReportAccess(): ?string
-    {
-        $direct = $this->getDirectPermissions()->pluck('name');
-
-        return match (true) {
-            $direct->contains('manage-od-report') => self::OD_LEADER,
-            $direct->contains('access-od-report') => self::OD_STAFF,
-            default => null,
-        };
-    }
-
-    public function setOdReportAccess(?string $access): void
-    {
-        $this->revokePermissionTo(['access-od-report', 'manage-od-report']);
-
-        match ($access) {
-            self::OD_LEADER => $this->givePermissionTo(['access-od-report', 'manage-od-report']),
-            self::OD_STAFF => $this->givePermissionTo('access-od-report'),
-            default => null,
-        };
-    }
-
-    public function canImpersonateDirectly(): bool
-    {
-        return $this->getDirectPermissions()->contains('name', self::IMPERSONATE_PERMISSION);
-    }
-
-    public function setImpersonator(bool $allowed): void
-    {
-        $allowed
-            ? $this->givePermissionTo(self::IMPERSONATE_PERMISSION)
-            : $this->revokePermissionTo(self::IMPERSONATE_PERMISSION);
+        $this->forceFill(['jabatan_id' => $jabatan->getKey()])->save();
+        $this->setRelation('jabatan', $jabatan);
     }
 
     /**
@@ -182,7 +132,7 @@ class User extends Authenticatable
      */
     public function canImpersonate(): bool
     {
-        return $this->can(self::IMPERSONATE_PERMISSION);
+        return $this->can('Impersonate:User');
     }
 
     public function canBeImpersonated(): bool
@@ -191,26 +141,8 @@ class User extends Authenticatable
     }
 
     /**
-     * Pasang satu jabatan. Karyawan yang baru dipromosikan menjadi ADMIN tanpa pilihan akses data dibatasi ke
-     * badan usahanya sendiri (fail closed), tidak diam-diam menjadi super admin.
-     */
-    public function assignJabatan(Role $role, bool $dataAccessChosen = false): void
-    {
-        $wasAdmin = $this->exists && $this->isAdmin();
-
-        $this->syncRoles([$role]);
-        $this->unsetRelation('roles');
-
-        if ($role->name === self::ROLE_ADMIN && ! $wasAdmin && ! $dataAccessChosen) {
-            $this->forceFill(['data_access' => self::DATA_ACCESS_SELECTED])->save();
-            $this->grantOwnAreaAccess();
-        }
-
-        DataAccessService::clearMemo();
-    }
-
-    /**
-     * Akses data badan usaha milik karyawan ini (users.area_id) bila belum ada badan usaha yang dipilih.
+     * Akses data badan usaha milik karyawan ini (users.area_id) bila belum ada badan usaha yang dipilih. Dipakai saat
+     * seseorang menjadi Admin tanpa pilihan badan usaha, supaya cakupannya tidak kosong maupun terlalu luas.
      */
     public function grantOwnAreaAccess(): void
     {
@@ -270,7 +202,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Badan usaha yang boleh diakses admin dengan akses data 'selected'.
+     * Badan usaha yang datanya boleh diakses pengguna berperan Admin.
      *
      * @return BelongsToMany<Area, $this>
      */

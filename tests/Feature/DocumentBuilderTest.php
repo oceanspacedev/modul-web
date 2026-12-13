@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\AiTask;
 use App\Models\DocumentCategory;
 use App\Models\DocumentDraft;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentBuilderTemplates;
 use Illuminate\Http\Client\Request;
@@ -19,10 +20,10 @@ use ZipArchive;
  */
 class DocumentBuilderTest extends TestCase
 {
-    private function member(string $access = User::OD_STAFF, string $name = 'Anggota OD'): User
+    private function member(string $access = Role::OD_STAFF, string $name = 'Anggota OD'): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -298,9 +299,9 @@ class DocumentBuilderTest extends TestCase
 
     public function test_staff_only_manage_their_own_drafts_while_the_leader_sees_all(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF SATU');
-        $other = $this->member(User::OD_STAFF, 'STAFF DUA');
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF SATU');
+        $other = $this->member(Role::OD_STAFF, 'STAFF DUA');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $mine = $this->draft($staff);
         $theirs = $this->draft($other);
 

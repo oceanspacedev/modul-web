@@ -36,32 +36,52 @@ class UserFactory extends Factory
     }
 
     /**
-     * Pasang satu jabatan (role) setelah user dibuat.
+     * Pasang jabatan karyawan setelah user dibuat. Jabatan tidak membawa hak akses; perannya tetap peran dasar (User).
      */
     public function jabatan(string $name): static
     {
-        return $this->afterCreating(fn (User $user) => $user->assignJabatan(Role::findByName($name, 'web'), dataAccessChosen: true));
+        return $this->afterCreating(fn (User $user) => $user->assignJabatan($name));
     }
 
     /**
-     * Super admin: jabatan ADMIN dengan akses seluruh badan usaha.
+     * Ganti peran akses user (peran dasar dari User::created ikut diganti).
+     */
+    public function roles(string ...$names): static
+    {
+        return $this->afterCreating(function (User $user) use ($names): void {
+            $user->syncRoles(array_map(fn (string $name) => Role::findOrCreate($name, 'web'), $names));
+        });
+    }
+
+    /**
+     * Super Admin: semua hak akses dan seluruh badan usaha.
      */
     public function admin(): static
     {
-        return $this->state(['data_access' => User::DATA_ACCESS_ALL])->jabatan(User::ROLE_ADMIN);
+        return $this->jabatan('ADMIN')->roles(Role::SUPER_ADMIN);
+    }
+
+    /**
+     * Admin badan usaha: peran Admin dengan akses data ke badan usaha yang diberikan (bawaan: areanya sendiri).
+     */
+    public function areaAdmin(int ...$areaIds): static
+    {
+        return $this->jabatan('ADMIN')->roles(Role::ADMIN)->afterCreating(function (User $user) use ($areaIds): void {
+            $areaIds === [] ? $user->grantOwnAreaAccess() : $user->dataAccessAreas()->sync($areaIds);
+        });
     }
 
     public function staff(): static
     {
-        return $this->jabatan(User::ROLE_STAFF);
+        return $this->jabatan('STAFF');
     }
 
     /**
-     * Hak akses tambahan trainer di luar jabatan.
+     * Tambahan peran Trainer di samping peran dasarnya.
      */
     public function trainer(): static
     {
-        return $this->afterCreating(fn (User $user) => $user->setTrainer(true));
+        return $this->afterCreating(fn (User $user) => $user->assignRole(Role::findOrCreate(Role::TRAINER, 'web')));
     }
 
     /**

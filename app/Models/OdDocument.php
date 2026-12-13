@@ -144,7 +144,7 @@ class OdDocument extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
-        if (! $user->can('manage-od-report')) {
+        if (! $user->can('Manage:OdReport')) {
             $query->where('pic_user_id', $user->getKey());
         }
     }
@@ -161,7 +161,7 @@ class OdDocument extends Model
 
     public function canBeEditedBy(User $user): bool
     {
-        return $user->can('manage-od-report') || $this->pic_user_id === $user->getKey();
+        return $user->can('Manage:OdReport') || $this->pic_user_id === $user->getKey();
     }
 
     public function isFromRequest(): bool

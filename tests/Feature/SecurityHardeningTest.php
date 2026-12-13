@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\TrainingStatus;
 use App\Jobs\SendTrainingInvitation;
 use App\Models\Document;
+use App\Models\Jabatan;
 use App\Models\LoginOtp;
 use App\Models\Role;
 use App\Models\Training;
@@ -34,7 +35,7 @@ class SecurityHardeningTest extends TestCase
 
     private function jabatanId(string $name): int
     {
-        return Role::findByName($name, 'web')->id;
+        return Jabatan::named($name)->id;
     }
 
     private function makeDocument(): Document
@@ -42,7 +43,7 @@ class SecurityHardeningTest extends TestCase
         return Document::create([
             'name' => 'SOP PENJUALAN',
             'divisi_id' => 1,
-            'role_id' => $this->jabatanId('STAFF'),
+            'jabatan_id' => $this->jabatanId('STAFF'),
             'document_type' => 1,
             'path' => 'sop-penjualan-v1.pdf',
             'version' => 1,
@@ -186,14 +187,14 @@ class SecurityHardeningTest extends TestCase
 
     public function test_signed_in_user_without_dashboard_access_opening_the_login_page_goes_to_my_trainings(): void
     {
-        Role::findByName(User::ROLE_STAFF, 'web')->revokePermissionTo('view-dashboard');
+        Role::findByName(Role::USER, 'web')->revokePermissionTo(['View:Dashboard']);
 
         $this->actingAs($this->staff())->get('/')->assertRedirect('/my-trainings');
     }
 
     public function test_password_login_without_dashboard_access_goes_to_my_trainings(): void
     {
-        Role::findByName(User::ROLE_STAFF, 'web')->revokePermissionTo('view-dashboard');
+        Role::findByName(Role::USER, 'web')->revokePermissionTo(['View:Dashboard']);
         $this->staff(['username' => 'no_dashboard_user']);
 
         $this->post('/login', ['username' => 'no_dashboard_user', 'password' => 'password'])
@@ -202,7 +203,7 @@ class SecurityHardeningTest extends TestCase
 
     public function test_otp_login_goes_to_the_users_home_page(): void
     {
-        Role::findByName(User::ROLE_STAFF, 'web')->revokePermissionTo('view-dashboard');
+        Role::findByName(Role::USER, 'web')->revokePermissionTo(['View:Dashboard']);
         $user = $this->staff(['username' => 'otp_home_user', 'no_hp' => '081200000002']);
         LoginOtp::create(['user_id' => $user->id, 'phone' => $user->no_hp, 'otp_code' => '123456', 'expires_at' => now()->addMinutes(5)]);
 
@@ -252,7 +253,7 @@ class SecurityHardeningTest extends TestCase
     public function test_user_managers_cannot_grant_administrator_access(): void
     {
         $manager = $this->staff();
-        $manager->givePermissionTo('manage-users');
+        $manager->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User', 'Delete:User', 'Restore:User']);
 
         $payload = [
             'username' => 'calon_admin',
@@ -260,20 +261,23 @@ class SecurityHardeningTest extends TestCase
             'password' => 'rahasia123',
             'area_id' => 1,
             'divisi_id' => 1,
-            'role_id' => $this->jabatanId('ADMIN'),
+            'jabatan_id' => $this->jabatanId('STAFF'),
             'approval_id' => $manager->id,
         ];
+        $adminRoles = ['roles' => Role::whereIn('name', Role::ADMIN_ROLES)->pluck('id')->all(), 'confirm_global_access' => '1'];
 
-        $this->actingAs($manager)->from('/user/create')->post('/user', $payload)
-            ->assertRedirect('/user/create')
-            ->assertSessionHasErrors(['role_id']);
-        $this->assertDatabaseMissing('users', ['username' => 'calon_admin']);
-
-        $this->actingAs($manager)->post('/user', [...$payload, 'role_id' => $this->jabatanId('STAFF')])
-            ->assertRedirect('/user');
+        // Tanpa hak menetapkan peran, kolom peran yang dikirim paksa diabaikan: akun tetap berperan dasar.
+        $this->actingAs($manager)->post('/user', [...$payload, ...$adminRoles])->assertRedirect('/user');
         $created = User::where('username', 'calon_admin')->first();
-        $this->assertTrue($created->hasRole('STAFF'));
-        $this->assertFalse($created->hasRole('ADMIN'));
+        $this->assertSame([Role::USER], $created->roles->pluck('name')->all());
+        $this->assertFalse($created->isAdmin());
+
+        // Dengan hak menetapkan peran pun, peran admin tetap hanya milik Super Admin.
+        $manager->givePermissionTo('Assign:Role');
+        $this->actingAs($manager)->from('/user/create')->post('/user', [...$payload, ...$adminRoles, 'username' => 'calon_admin_dua'])
+            ->assertRedirect('/user/create')
+            ->assertSessionHasErrors(['roles']);
+        $this->assertDatabaseMissing('users', ['username' => 'calon_admin_dua']);
     }
 
     public function test_user_validation_errors_are_returned_to_the_form(): void
@@ -282,7 +286,7 @@ class SecurityHardeningTest extends TestCase
 
         $this->actingAs($admin)->from('/user/create')->post('/user', ['username' => 'admin'])
             ->assertRedirect('/user/create')
-            ->assertSessionHasErrors(['username', 'nama_lengkap', 'password', 'area_id', 'divisi_id', 'role_id']);
+            ->assertSessionHasErrors(['username', 'nama_lengkap', 'password', 'area_id', 'divisi_id', 'jabatan_id']);
     }
 
     public function test_user_can_be_deactivated_and_restored(): void
@@ -306,7 +310,7 @@ class SecurityHardeningTest extends TestCase
             'file' => UploadedFile::fake()->create('laporan.html', 10, 'application/pdf'),
             'document_type' => 1,
             'divisi_id' => 1,
-            'role_id' => [$this->jabatanId('STAFF')],
+            'jabatan_id' => [$this->jabatanId('STAFF')],
         ])->assertRedirect('/document');
 
         $document = Document::where('name', 'LAPORAN')->firstOrFail();

@@ -52,15 +52,15 @@
                         </div>
                         <div class="row">
                             <div class="col-lg-6 form-group mb-lg-0">
-                                <label for="role_id">Jabatan <span class="text-danger">*</span></label>
-                                <select class="custom-select select2 @error('role_id') is-invalid @enderror" multiple="multiple" name="role_id[]" data-placeholder="Cari jabatan..."
-                                    id="role_id" style="width: 100%;" required>
-                                    <option value="0" @selected(in_array('0', (array) old('role_id', []), true))>SEMUA JABATAN</option>
-                                    @foreach ($roles as $role)
-                                        <option value="{{ $role->id }}" @selected(in_array((string) $role->id, array_map('strval', (array) old('role_id', [])), true))>{{ $role->name }}</option>
+                                <label for="jabatan_id">Jabatan <span class="text-danger">*</span></label>
+                                <select class="custom-select select2 @error('jabatan_id') is-invalid @enderror" multiple="multiple" name="jabatan_id[]" data-placeholder="Cari jabatan..."
+                                    id="jabatan_id" style="width: 100%;" required>
+                                    <option value="0" @selected(in_array('0', (array) old('jabatan_id', []), true))>SEMUA JABATAN</option>
+                                    @foreach ($jabatans as $jabatan)
+                                        <option value="{{ $jabatan->id }}" @selected(in_array((string) $jabatan->id, array_map('strval', (array) old('jabatan_id', [])), true))>{{ $jabatan->name }}</option>
                                     @endforeach
                                 </select>
-                                <x-field-error name="role_id[]" />
+                                <x-field-error name="jabatan_id[]" />
                                 <small class="form-text text-muted">Beberapa jabatan = satu dokumen per jabatan, masing-masing dengan soal sendiri.</small>
                             </div>
                             <div class="col-lg-6 form-group mb-0">

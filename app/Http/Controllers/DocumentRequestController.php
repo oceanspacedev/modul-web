@@ -25,7 +25,7 @@ class DocumentRequestController extends Controller
 {
     public function create(Request $request): View
     {
-        $user = $request->user()?->loadMissing(['divisi', 'roles', 'approval', 'area']);
+        $user = $request->user()?->loadMissing(['divisi', 'jabatan', 'approval', 'area']);
         $categories = DocumentCategory::active()->ordered()->with('requestFields')->get();
 
         return view('document-request.create', [

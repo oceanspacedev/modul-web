@@ -6,6 +6,7 @@ use App\Models\DocumentCategory;
 use App\Models\DocumentDraft;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Tests\TestCase;
 
@@ -15,7 +16,7 @@ class RowActionButtonsTest extends TestCase
     private function odLeader(): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $user->setOdReportAccess(User::OD_LEADER);
+        $user->assignRole(Role::OD_LEADER);
 
         return $user->fresh();
     }

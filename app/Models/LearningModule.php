@@ -242,9 +242,9 @@ class LearningModule extends Model
     /**
      * Jabatan sasaran; kosong berarti semua jabatan.
      */
-    public function roles(): BelongsToMany
+    public function jabatans(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class, 'learning_module_role');
+        return $this->belongsToMany(Jabatan::class, 'learning_module_jabatan');
     }
 
     public function items(): HasMany
@@ -267,36 +267,33 @@ class LearningModule extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
-        $roleIds = $user->roles()->pluck('roles.id');
-
         $query->where('is_published', true)
             ->where(fn (Builder $q) => $q->doesntHave('divisis')
                 ->orWhereHas('divisis', fn (Builder $q) => $q->where('divisis.id', $user->divisi_id)))
-            ->where(fn (Builder $q) => $q->doesntHave('roles')
-                ->orWhereHas('roles', fn (Builder $q) => $q->whereIn('roles.id', $roleIds)));
+            ->where(fn (Builder $q) => $q->doesntHave('jabatans')
+                ->orWhereHas('jabatans', fn (Builder $q) => $q->where('jabatans.id', $user->jabatan_id)));
     }
 
     public function isVisibleTo(User $user): bool
     {
-        $this->loadMissing(['divisis', 'roles']);
-        $user->loadMissing('roles');
+        $this->loadMissing(['divisis', 'jabatans']);
 
         return $this->is_published
             && ($this->divisis->isEmpty() || $this->divisis->contains('id', $user->divisi_id))
-            && ($this->roles->isEmpty() || $this->roles->pluck('id')->intersect($user->roles->pluck('id'))->isNotEmpty());
+            && ($this->jabatans->isEmpty() || $this->jabatans->contains('id', $user->jabatan_id));
     }
 
     /**
-     * User yang termasuk sasaran modul (aturan sama dengan scopeVisibleTo, tanpa syarat publikasi). Butuh relasi divisis dan roles.
+     * User yang termasuk sasaran modul (aturan sama dengan scopeVisibleTo, tanpa syarat publikasi). Butuh relasi divisis dan jabatans.
      */
     public function targetUsers(): Builder
     {
         $divisiIds = $this->divisis->pluck('id');
-        $roleIds = $this->roles->pluck('id');
+        $jabatanIds = $this->jabatans->pluck('id');
 
         return User::query()
             ->when($divisiIds->isNotEmpty(), fn (Builder $q) => $q->whereIn('divisi_id', $divisiIds))
-            ->when($roleIds->isNotEmpty(), fn (Builder $q) => $q->whereHas('roles', fn (Builder $q) => $q->whereIn('roles.id', $roleIds)));
+            ->when($jabatanIds->isNotEmpty(), fn (Builder $q) => $q->whereIn('jabatan_id', $jabatanIds));
     }
 
     /**
@@ -326,12 +323,12 @@ class LearningModule extends Model
     }
 
     /**
-     * Label sasaran untuk tabel admin, mis. "Semua divisi · STAFF, TEAM LEADER". Butuh relasi divisis dan roles.
+     * Label sasaran untuk tabel admin, mis. "Semua divisi · STAFF, TEAM LEADER". Butuh relasi divisis dan jabatans.
      */
     public function targetLabel(): string
     {
         $divisi = $this->divisis->isEmpty() ? 'Semua divisi' : $this->divisis->pluck('name')->join(', ');
-        $jabatan = $this->roles->isEmpty() ? 'Semua jabatan' : $this->roles->pluck('name')->join(', ');
+        $jabatan = $this->jabatans->isEmpty() ? 'Semua jabatan' : $this->jabatans->pluck('name')->join(', ');
 
         return $divisi.' · '.$jabatan;
     }

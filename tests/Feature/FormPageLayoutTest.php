@@ -6,8 +6,8 @@ use App\Models\DocumentCategory;
 use App\Models\OdActivity;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 // Halaman tambah/edit memakai kerangka yang sama: judul "Tambah …" / "Edit …", tombol "Kembali" di kanan atas,
@@ -24,7 +24,7 @@ class FormPageLayoutTest extends TestCase
     private function odLeader(): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $user->setOdReportAccess(User::OD_LEADER);
+        $user->assignRole(Role::OD_LEADER);
 
         return $user->fresh();
     }
@@ -74,7 +74,7 @@ class FormPageLayoutTest extends TestCase
     public function test_save_buttons_use_the_short_labels(): void
     {
         $admin = $this->admin();
-        $staff = Role::findByName('STAFF', 'web');
+        $staff = Role::findByName(Role::USER, 'web');
 
         $this->actingAs($admin)->get('/roles/create')->assertOk()
             ->assertSeeInOrder(['>Batal</a>', 'Simpan'], false)

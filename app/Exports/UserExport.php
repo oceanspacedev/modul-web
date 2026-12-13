@@ -23,7 +23,7 @@ class UserExport implements FromCollection, WithCustomValueBinder, WithEvents, W
 
     public function collection(): Collection
     {
-        return User::with(['roles', 'area', 'divisi', 'position', 'approval'])->orderBy('nama_lengkap')->get();
+        return User::with(['jabatan', 'area', 'divisi', 'position', 'approval'])->orderBy('nama_lengkap')->get();
     }
 
     public function headings(): array

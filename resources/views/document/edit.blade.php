@@ -68,16 +68,16 @@
                             </div>
 
                             <div class="col-lg-4 form-group">
-                                <label for="role_id">Jabatan <span class="text-danger">*</span></label>
-                                <select class="custom-select select2 @error('role_id') is-invalid @enderror" name="role_id" id="role_id" style="width: 100%;" required>
-                                    <option value="0" @selected((string) old('role_id', $document->role_id ?? 0) === '0')>SEMUA JABATAN</option>
-                                    @foreach ($roles as $role)
-                                        <option value="{{ $role->id }}" @selected((string) old('role_id', $document->role_id) === (string) $role->id)>
-                                            {{ $role->name }}
+                                <label for="jabatan_id">Jabatan <span class="text-danger">*</span></label>
+                                <select class="custom-select select2 @error('jabatan_id') is-invalid @enderror" name="jabatan_id" id="jabatan_id" style="width: 100%;" required>
+                                    <option value="0" @selected((string) old('jabatan_id', $document->jabatan_id ?? 0) === '0')>SEMUA JABATAN</option>
+                                    @foreach ($jabatans as $jabatan)
+                                        <option value="{{ $jabatan->id }}" @selected((string) old('jabatan_id', $document->jabatan_id) === (string) $jabatan->id)>
+                                            {{ $jabatan->name }}
                                         </option>
                                     @endforeach
                                 </select>
-                                <x-field-error name="role_id" />
+                                <x-field-error name="jabatan_id" />
                             </div>
                         </div>
 

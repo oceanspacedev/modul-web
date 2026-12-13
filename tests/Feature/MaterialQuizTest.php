@@ -145,7 +145,7 @@ class MaterialQuizTest extends TestCase
     {
         [$video, $quiz] = $this->videoWithQuiz(['pretest' => true, 'posttest' => true]);
         $trainer = User::factory()->staff()->create();
-        $trainer->givePermissionTo('manage-videos');
+        $trainer->givePermissionTo(['ViewAny:Video', 'Create:Video', 'Update:Video', 'Delete:Video']);
         $previewUrl = route('video.show', ['video' => $video, 'preview' => 1]);
 
         foreach ([$this->admin, $trainer, $this->staff] as $user) {
@@ -164,7 +164,7 @@ class MaterialQuizTest extends TestCase
     {
         [, $quiz] = $this->videoWithQuiz(['pretest' => true, 'posttest' => true]);
         $trainer = User::factory()->staff()->create();
-        $trainer->givePermissionTo('manage-videos');
+        $trainer->givePermissionTo(['ViewAny:Video', 'Create:Video', 'Update:Video', 'Delete:Video']);
 
         $this->actingAs($trainer)->get($quiz->url('questions.index'))->assertOk();
         $this->actingAs($trainer)->get($quiz->url('results'))->assertOk();
@@ -328,7 +328,7 @@ class MaterialQuizTest extends TestCase
             'file' => UploadedFile::fake()->create('sop-gudang.pdf', 10, 'application/pdf'),
             'document_type' => 1,
             'divisi_id' => 1,
-            'role_id' => [0],
+            'jabatan_id' => [0],
             'quiz' => ['pretest' => '1', 'posttest' => '1', 'pretest_max_attempts' => '1', 'passing_score' => '70'],
         ]);
         $document = Document::sole();

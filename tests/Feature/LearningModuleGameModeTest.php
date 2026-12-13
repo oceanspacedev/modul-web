@@ -86,7 +86,7 @@ class LearningModuleGameModeTest extends TestCase
             'file' => UploadedFile::fake()->create('sop-gudang.pdf', 10, 'application/pdf'),
             'document_type' => 1,
             'divisi_id' => 1,
-            'role_id' => [0],
+            'jabatan_id' => [0],
             'quiz' => ['pretest' => '1', 'posttest' => '0', 'mode' => 'game', 'question_seconds' => '45'],
         ])->assertSessionHasNoErrors();
 
@@ -252,7 +252,7 @@ class LearningModuleGameModeTest extends TestCase
         Storage::fake('public');
         $this->actingAs($this->admin)->post(route('document.store'), [
             'file' => UploadedFile::fake()->create('sop.pdf', 10, 'application/pdf'),
-            'document_type' => 1, 'divisi_id' => 1, 'role_id' => [0],
+            'document_type' => 1, 'divisi_id' => 1, 'jabatan_id' => [0],
             'quiz' => ['pretest' => '1', 'mode' => 'game'],
         ]);
         $quiz = Document::sole()->quizModule;

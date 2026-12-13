@@ -9,6 +9,7 @@ use App\Jobs\GenerateExportFile;
 use App\Jobs\GenerateTrainingQuestions;
 use App\Jobs\ProcessQuestionImport;
 use App\Models\Document;
+use App\Models\Jabatan;
 use App\Models\Role;
 use App\Models\Training;
 use App\Models\User;
@@ -199,7 +200,8 @@ class MemoryBudgetTest extends TestCase
     {
         $now = now()->toDateTimeString();
         $password = $this->admin->password;
-        $staffRole = Role::findByName(User::ROLE_STAFF, 'web')->id;
+        $staffJabatan = Jabatan::named('STAFF')->id;
+        $userRole = Role::findByName(Role::USER, 'web')->id;
         $firstUserId = (int) DB::table('users')->max('id') + 1;
 
         foreach (array_chunk(range($firstUserId, $firstUserId + self::USERS - 1), 500) as $ids) {
@@ -213,12 +215,13 @@ class MemoryBudgetTest extends TestCase
                 'password' => $password,
                 'divisi_id' => 1,
                 'area_id' => 1,
+                'jabatan_id' => $staffJabatan,
                 'created_at' => $now,
                 'updated_at' => $now,
             ], $ids));
 
             DB::table('model_has_roles')->insert(array_map(fn (int $id) => [
-                'role_id' => $staffRole,
+                'role_id' => $userRole,
                 'model_type' => User::class,
                 'model_id' => $id,
             ], $ids));

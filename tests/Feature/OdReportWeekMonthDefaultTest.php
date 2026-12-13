@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\OdActivity;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\OdReportService;
 use Illuminate\Support\Carbon;
@@ -25,7 +26,7 @@ class OdReportWeekMonthDefaultTest extends TestCase
     private function leader(): User
     {
         $leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $leader->setOdReportAccess(User::OD_LEADER);
+        $leader->assignRole(Role::OD_LEADER);
 
         return $leader->fresh();
     }

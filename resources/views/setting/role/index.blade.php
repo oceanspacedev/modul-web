@@ -1,449 +1,200 @@
 @extends('layout.main_template')
 
 @section('content')
-@php
-    $totalPermissions = $permissions->count();
-    $isAdminRole = fn ($role) => $role->name === 'ADMIN';
-    $roleGrants = $roles->mapWithKeys(fn ($role) => [
-        $role->id => $isAdminRole($role) ? $permissions->pluck('name')->flip() : $role->permissions->pluck('name')->flip(),
-    ]);
-@endphp
+    @php
+        $actor = auth()->user();
+        $columns = $table->columns();
+        $canCreate = $actor->can('create', App\Models\Role::class);
+        // Kotak centang hanya ada bila ada peran di halaman ini yang memang boleh dihapus.
+        $deletable = $roles->filter(fn ($role) => ! $role->isSystem() && $actor->can('delete', $role))->pluck('id')->flip();
+    @endphp
 
-<section class="content-header">
-    <div class="container-fluid">
-        <x-page-header title="Jabatan & Hak Akses" subtitle="Kelola jabatan dan tentukan fitur apa saja yang dapat diakses oleh setiap jabatan." eyebrow="Pengaturan">
-            <x-slot:actions>
-                <a href="{{ route('roles.create') }}" class="btn btn-primary">
-                    <i class="fas fa-plus"></i> Tambah Jabatan
-                </a>
-            </x-slot:actions>
-        </x-page-header>
-    </div>
-</section>
-
-<section class="content">
-    <div class="container-fluid">
-        <x-flash />
-
-        {{-- RINGKASAN --}}
-        <div class="row">
-            <div class="col-md-4 col-12 mb-3">
-                <div class="stat-tile">
-                    <div>
-                        <p class="stat-tile-label">Jabatan</p>
-                        <p class="stat-tile-value">{{ $roles->count() }}</p>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4 col-12 mb-3">
-                <div class="stat-tile">
-                    <div>
-                        <p class="stat-tile-label">Hak Akses Fitur</p>
-                        <p class="stat-tile-value">{{ $totalPermissions }}</p>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4 col-12 mb-3">
-                <div class="stat-tile">
-                    <div>
-                        <p class="stat-tile-label">Pengguna</p>
-                        <p class="stat-tile-value">{{ $totalUsers }}</p>
-                    </div>
-                </div>
-            </div>
+    <section class="content-header">
+        <div class="container-fluid">
+            <x-page-header title="Peran & Hak Akses" subtitle="Peran menentukan apa yang boleh dilakukan pengguna di aplikasi ini. Peran bukan jabatan karyawan: satu pengguna boleh memegang beberapa peran, dan hak aksesnya digabung." eyebrow="Pengaturan">
+                <x-slot:actions>
+                    @if ($canCreate)
+                        <a href="{{ route('roles.create') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Tambah Peran</a>
+                    @endif
+                </x-slot:actions>
+            </x-page-header>
         </div>
+    </section>
 
-        {{-- TAB --}}
-        <ul class="nav nav-tabs mb-3" id="roleTab" role="tablist">
-            <li class="nav-item">
-                <a class="nav-link active" id="roles-tab" data-toggle="tab" href="#tab-roles" role="tab" aria-controls="tab-roles" aria-selected="true">
-                    Daftar Jabatan & Hak Akses Fitur <span class="badge badge-secondary">{{ $roles->count() }}</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" id="users-tab" data-toggle="tab" href="#tab-users" role="tab" aria-controls="tab-users" aria-selected="false">
-                    Penetapan Jabatan Pengguna <span class="badge badge-secondary">{{ $totalUsers }}</span>
-                </a>
-            </li>
-        </ul>
+    <section class="content">
+        <div class="container-fluid">
+            <x-flash />
 
-        <div class="tab-content" id="roleTabContent">
-            {{-- TAB 1: JABATAN & HAK AKSES --}}
-            <div class="tab-pane fade show active" id="tab-roles" role="tabpanel" aria-labelledby="roles-tab">
-                <div class="role-toolbar">
-                    <p class="text-muted small mb-0">
-                        {{ $roles->count() }} jabatan &middot; {{ $totalPermissions }} hak akses fitur. ADMIN selalu mendapat semua hak akses.
-                    </p>
-                    <div class="btn-group filter-tabs" role="group" aria-label="Tampilan">
-                        <button type="button" class="btn active" data-role-view="table" aria-pressed="true">
-                            <i class="fas fa-table mr-1"></i> Tabel
-                        </button>
-                        <button type="button" class="btn" data-role-view="cards" aria-pressed="false">
-                            <i class="fas fa-th-large mr-1"></i> Kartu
-                        </button>
-                    </div>
-                </div>
-
-                {{-- TAMPILAN TABEL --}}
-                <div data-role-panel="table">
-                    <div class="card">
-                        <div class="card-header">
-                            <div class="min-w-0">
-                                <h3 class="card-title">Daftar Jabatan</h3>
-                                <p class="section-subtitle">Diurutkan dari level tertinggi.</p>
-                            </div>
-                        </div>
-                        <div class="card-body table-responsive p-0">
-                            <table class="table table-hover text-nowrap mb-0">
-                                <thead>
-                                    <tr>
-                                        <th>Jabatan</th>
-                                        <th class="text-center" style="width: 90px;">Level</th>
-                                        <th>Persetujuan Atasan</th>
-                                        <th class="text-center" style="width: 110px;">Pengguna</th>
-                                        <th style="width: 220px;">Hak Akses</th>
-                                        <th class="text-right" style="width: 170px;">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($roles as $role)
-                                        @php($granted = $isAdminRole($role) ? $totalPermissions : $role->permissions->count())
-                                        <tr>
-                                            <td>
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="role-avatar {{ $isAdminRole($role) ? 'is-admin' : '' }}">
-                                                        <i class="fas {{ $isAdminRole($role) ? 'fa-shield-alt' : 'fa-user-tag' }}"></i>
-                                                    </span>
-                                                    <div>
-                                                        <strong class="d-block">{{ $role->name }}</strong>
-                                                        <span class="text-muted small">{{ $role->isBuiltIn() ? 'Bawaan' : 'Kustom' }}</span>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td class="text-center">{{ $role->level ?? '-' }}</td>
-                                            <td>
-                                                @if ($role->requires_approval)
-                                                    <span class="badge badge-warning">Wajib</span>
-                                                @else
-                                                    <span class="text-muted">Tidak</span>
-                                                @endif
-                                            </td>
-                                            <td class="text-center">
-                                                <a href="{{ route('user.index', ['role_id' => $role->id]) }}" class="text-reset" title="Lihat pengguna dengan jabatan {{ $role->name }}">
-                                                    {{ $role->users_count }}
-                                                </a>
-                                            </td>
-                                            <td>
-                                                <div class="perm-meter">
-                                                    <div class="perm-meter-bar">
-                                                        <span style="width: {{ $totalPermissions ? round($granted / $totalPermissions * 100) : 0 }}%;"></span>
-                                                    </div>
-                                                    <span class="perm-meter-label">
-                                                        {{ $isAdminRole($role) ? 'Semua' : $granted.' / '.$totalPermissions }}
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td class="text-right">
-                                                <div class="d-inline-flex align-items-center gap-1">
-                                                    <a href="{{ route('roles.edit', $role->id) }}" class="btn btn-default btn-xs">Atur Hak Akses</a>
-                                                    @unless ($role->isBuiltIn())
-                                                        <form action="{{ route('roles.destroy', $role->id) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus jabatan '.$role->name.'?' }}">
-                                                            @csrf
-                                                            @method('DELETE')
-                                                            <button type="submit" class="btn btn-default btn-xs text-danger" title="Hapus jabatan">
-                                                                <i class="fas fa-trash-alt"></i>
-                                                            </button>
-                                                        </form>
-                                                    @endunless
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-header">
-                            <div class="min-w-0">
-                                <h3 class="card-title">Matriks Hak Akses</h3>
-                                <p class="section-subtitle">Fitur yang dapat diakses setiap jabatan. Klik nama jabatan untuk mengubah hak aksesnya.</p>
-                            </div>
-                        </div>
-                        <div class="card-body table-responsive p-0">
-                            <table class="table perm-matrix mb-0">
-                                <thead>
-                                    <tr>
-                                        <th class="perm-matrix-feature">Fitur</th>
-                                        @foreach ($roles as $role)
-                                            <th class="text-center">
-                                                <a href="{{ route('roles.edit', $role->id) }}" class="perm-matrix-role">{{ $role->name }}</a>
-                                                <span class="d-block text-muted small font-weight-normal">Level {{ $role->level ?? '-' }}</span>
-                                            </th>
-                                        @endforeach
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($permissionGroups as $groupName => $group)
-                                        <tr class="perm-matrix-group">
-                                            <td class="perm-matrix-feature">
-                                                <i class="{{ $group['icon'] }} {{ $group['color'] }} mr-1"></i> {{ $groupName }}
-                                            </td>
-                                            <td colspan="{{ $roles->count() }}"></td>
-                                        </tr>
-                                        @foreach ($group['permissions'] as $permName => $label)
-                                            <tr>
-                                                <td class="perm-matrix-feature">
-                                                    <span class="d-block">{{ $label }}</span>
-                                                    @if ($label !== $permName)
-                                                        <code class="perm-slug">{{ $permName }}</code>
-                                                    @endif
-                                                </td>
-                                                @foreach ($roles as $role)
-                                                    <td class="text-center align-middle">
-                                                        @if (isset($roleGrants[$role->id][$permName]))
-                                                            <i class="fas fa-check-circle perm-yes" title="{{ $role->name }}: boleh"></i>
-                                                            <span class="sr-only">Ya</span>
-                                                        @else
-                                                            <span class="perm-no" title="{{ $role->name }}: tidak">&ndash;</span>
-                                                            <span class="sr-only">Tidak</span>
-                                                        @endif
-                                                    </td>
-                                                @endforeach
-                                            </tr>
-                                        @endforeach
-                                    @endforeach
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td class="perm-matrix-feature"><strong>Total</strong></td>
-                                        @foreach ($roles as $role)
-                                            <td class="text-center"><strong>{{ $roleGrants[$role->id]->count() }}</strong><span class="text-muted"> / {{ $totalPermissions }}</span></td>
-                                        @endforeach
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- TAMPILAN KARTU --}}
-                <div data-role-panel="cards" hidden>
-                    <div class="row">
-                        @foreach ($roles as $role)
-                            @php($granted = $roleGrants[$role->id]->count())
-                            <div class="col-xl-4 col-md-6 mb-4">
-                                <div class="card role-card h-100 mb-0">
-                                    <div class="card-header">
-                                        <div class="d-flex align-items-center gap-2 min-w-0">
-                                            <span class="role-avatar {{ $isAdminRole($role) ? 'is-admin' : '' }}">
-                                                <i class="fas {{ $isAdminRole($role) ? 'fa-shield-alt' : 'fa-user-tag' }}"></i>
-                                            </span>
-                                            <div class="min-w-0">
-                                                <h3 class="card-title">{{ $role->name }}</h3>
-                                                <div class="text-muted small">
-                                                    Level {{ $role->level ?? '-' }}
-                                                    @if ($role->requires_approval)
-                                                        &middot; Wajib atasan
-                                                    @endif
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <a href="{{ route('user.index', ['role_id' => $role->id]) }}" class="badge badge-secondary">
-                                            {{ $role->users_count }} pengguna
-                                        </a>
-                                    </div>
-                                    <div class="card-body">
-                                        <div class="d-flex justify-content-between align-items-baseline mb-1">
-                                            <span class="eyebrow">Hak akses fitur</span>
-                                            <span class="small font-weight-bold">
-                                                {{ $isAdminRole($role) ? 'Semua' : $granted.' / '.$totalPermissions }}
-                                            </span>
-                                        </div>
-                                        <div class="perm-meter-bar mb-3">
-                                            <span style="width: {{ $totalPermissions ? round($granted / $totalPermissions * 100) : 0 }}%;"></span>
-                                        </div>
-
-                                        <ul class="role-module-list">
-                                            @foreach ($permissionGroups as $groupName => $group)
-                                                @php($moduleTotal = count($group['permissions']))
-                                                @php($moduleGranted = collect(array_keys($group['permissions']))->filter(fn ($p) => isset($roleGrants[$role->id][$p]))->count())
-                                                <li class="{{ $moduleGranted ? '' : 'is-off' }}"
-                                                    title="{{ collect($group['permissions'])->filter(fn ($l, $p) => isset($roleGrants[$role->id][$p]))->implode(', ') ?: 'Tidak ada akses' }}">
-                                                    <span class="role-module-name"><i class="{{ $group['icon'] }} fa-fw"></i> {{ $groupName }}</span>
-                                                    <span class="role-module-count">{{ $moduleGranted }}/{{ $moduleTotal }}</span>
-                                                </li>
-                                            @endforeach
-                                        </ul>
-                                    </div>
-                                    <div class="card-footer d-flex align-items-center flex-wrap gap-2">
-                                        <a href="{{ route('roles.edit', $role->id) }}" class="btn btn-default btn-sm flex-grow-1">Atur Hak Akses</a>
-                                        @unless ($role->isBuiltIn())
-                                            <form action="{{ route('roles.destroy', $role->id) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus jabatan '.$role->name.'?' }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-default btn-sm text-danger" title="Hapus jabatan">
-                                                    <i class="fas fa-trash-alt"></i>
-                                                </button>
-                                            </form>
-                                        @endunless
-                                    </div>
-                                </div>
-                            </div>
+            <x-data-table :name="$table::KEY" :columns="$columns" class="card">
+                <div class="card-header filter-toolbar data-table-toolbar">
+                    <form action="{{ route('roles.index') }}" method="GET" class="data-table-search m-0" role="search">
+                        @foreach ($table->searchParams() as $name => $value)
+                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
                         @endforeach
+                        <x-search-field placeholder="Cari peran..." :clear-url="route('roles.index', request()->except(['search', 'page']))" />
+                    </form>
+                    <div class="data-table-actions">
+                        <x-data-table.filter-menu :filters="$table->filters()" />
+                        <x-data-table.sort-menu :columns="$columns" :direction="$table->direction()" />
+                        <x-data-table.column-menu :columns="$columns" />
                     </div>
                 </div>
-            </div>
+                <x-data-table.chips :chips="$table->chips()" :reset-url="$table->resetUrl()" />
 
-            {{-- TAB 2: PENETAPAN JABATAN PENGGUNA --}}
-            <div class="tab-pane fade" id="tab-users" role="tabpanel" aria-labelledby="users-tab">
-                <div class="card">
-                    <div class="card-header filter-toolbar">
-                        {{-- Cari & filter dijalankan server (halaman hanya memuat satu halaman user); #tab-users membuka tab ini lagi. --}}
-                        <form action="{{ route('roles.index') }}#tab-users" method="GET" class="role-user-filters w-100 m-0" role="search" id="userRoleFilterForm">
-                            <div class="filter-group">
-                                <div class="filter-group-icon"><i class="fas fa-user-tag"></i></div>
-                                <select id="filterUserRole" name="role" class="custom-select select2" aria-label="Jabatan" style="width: 100%;">
-                                    <option value="">Semua jabatan</option>
-                                    @foreach ($roles as $r)
-                                        <option value="{{ $r->name }}" @selected(request('role') === $r->name)>{{ $r->name }}</option>
-                                    @endforeach
-                                    <option value="{{ \App\Http\Controllers\RoleController::FILTER_TRAINER }}" @selected(request('role') === \App\Http\Controllers\RoleController::FILTER_TRAINER)>Trainer</option>
-                                    <option value="{{ \App\Http\Controllers\RoleController::FILTER_NO_ROLE }}" @selected(request('role') === \App\Http\Controllers\RoleController::FILTER_NO_ROLE)>Belum ada jabatan</option>
-                                </select>
-                            </div>
-                            <x-search-field placeholder="Cari nama, username, ID, No. HP, divisi..."
-                                :clear-url="route('roles.index', request()->except(['search', 'page'])).'#tab-users'" />
-                        </form>
-                    </div>
-
-                    <div class="px-3 py-2 border-bottom bg-light text-muted small">
-                        Hak akses mengikuti jabatan. Centang <strong>Trainer</strong> untuk memberi akses tambahan kelola training, video, dan dokumen.
-                    </div>
-
-                    <div class="card-body table-responsive p-0{{ $users->isEmpty() ? ' table-empty-wrap' : '' }}">
-                        <table class="table table-hover mb-0" id="userRoleTable">
-                            <thead>
+                <div @class(['card-body table-responsive p-0', 'table-empty-wrap' => $roles->isEmpty()])>
+                    <table class="table table-hover mb-0 data-table-grid">
+                        <thead>
+                            <tr>
+                                @if ($deletable->isNotEmpty())
+                                    <th class="dt-col-select"><input type="checkbox" id="checkAll" aria-label="Pilih semua peran yang bisa dihapus di halaman ini"></th>
+                                @endif
+                                @foreach ($columns as $column)
+                                    <x-data-table.th :column="$column" />
+                                @endforeach
+                                <th class="text-right col-sticky-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($roles as $role)
                                 <tr>
-                                    <th style="width: 60px;" class="text-center">No</th>
-                                    <th>Nama Lengkap</th>
-                                    <th>Username / Kontak</th>
-                                    <th>Divisi</th>
-                                    <th>Jabatan Saat Ini</th>
-                                    <th class="text-right">Ubah Jabatan</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse ($users as $u)
-                                    <tr>
-                                        <td class="text-center text-muted">{{ $users->firstItem() + $loop->index }}</td>
-                                        <td>
-                                            <strong class="d-block">{{ $u->nama_lengkap }}</strong>
-                                            <span class="text-muted small">ID: {{ $u->employee_id ?? '-' }}</span>
-                                        </td>
-                                        <td>
-                                            <span class="d-block">{{ $u->username }}</span>
-                                            @if ($u->no_hp)
-                                                <span class="text-muted small"><i class="fab fa-whatsapp mr-1"></i>{{ $u->no_hp }}</span>
+                                    @if ($deletable->isNotEmpty())
+                                        <td class="dt-col-select">
+                                            @if ($deletable->has($role->id))
+                                                <input type="checkbox" class="row-check" value="{{ $role->id }}" aria-label="Pilih peran {{ $role->name }}">
                                             @endif
                                         </td>
-                                        <td class="text-muted">{{ $u->divisi->name ?? '-' }}</td>
-                                        <td>
-                                            <div class="d-flex flex-wrap gap-1">
-                                                @forelse ($u->roles as $r)
-                                                    <span class="badge {{ $r->name === 'ADMIN' ? 'badge-danger' : 'badge-primary' }}">{{ $r->name }}</span>
-                                                @empty
-                                                    <span class="badge badge-secondary">Belum ada jabatan</span>
-                                                @endforelse
-                                                @if ($u->isTrainer())
-                                                    <span class="badge badge-success">TRAINER</span>
-                                                @endif
-                                            </div>
-                                        </td>
-                                        <td class="text-right">
-                                            <form action="{{ route('roles.assign') }}" method="POST" class="role-assign-form m-0">
-                                                @csrf
-                                                <input type="hidden" name="user_id" value="{{ $u->id }}">
-                                                <select name="role" class="form-control form-control-sm select2" style="width: 140px;" aria-label="Jabatan {{ $u->nama_lengkap }}">
-                                                    @foreach ($roles as $r)
-                                                        <option value="{{ $r->name }}" @selected($u->hasRole($r->name))>{{ $r->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                                <input type="hidden" name="trainer" value="0">
-                                                <div class="custom-control custom-checkbox">
-                                                    <input type="checkbox" class="custom-control-input" id="trainer{{ $u->id }}" name="trainer" value="1" @checked($u->isTrainer())>
-                                                    <label class="custom-control-label small" for="trainer{{ $u->id }}">Trainer</label>
-                                                </div>
-                                                <button type="submit" class="btn btn-default btn-sm">Simpan</button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="6" class="text-wrap table-empty-cell">
-                                            <div class="table-empty-sticky">
-                                                <x-empty-state icon="fa-search" title="Pengguna tidak ditemukan" text="Coba ubah kata kunci atau filter jabatan." />
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                    <x-list-footer :items="$users" noun="pengguna" />
+                                    @endif
+                                    @foreach ($columns as $column)
+                                        @switch($column['key'])
+                                            @case('nama')
+                                                <td data-col="nama" class="dt-col-primary">
+                                                    <a href="{{ route('roles.show', $role) }}" class="dt-primary-link" title="{{ $role->name }}">{{ $role->name }}</a>
+                                                    @if ($role->isSystem())
+                                                        <span class="badge badge-secondary ml-1" title="Dipakai langsung oleh aplikasi: tidak bisa diganti nama atau dihapus">Sistem</span>
+                                                    @endif
+                                                    @if ($role->description())
+                                                        <span class="d-block text-muted small text-wrap role-description">{{ $role->description() }}</span>
+                                                    @endif
+                                                </td>
+                                                @break
+                                            @case('hak_akses')
+                                                <td data-col="hak_akses" class="dt-num">
+                                                    @if ($role->isSuperAdmin())
+                                                        <span class="badge badge-success">Semua</span>
+                                                    @else
+                                                        <span class="badge badge-primary">{{ $role->permissions_count }}</span>
+                                                        <span class="text-muted small">dari {{ $totalPermissions }}</span>
+                                                    @endif
+                                                </td>
+                                                @break
+                                            @case('pengguna')
+                                                <td data-col="pengguna" class="dt-num">
+                                                    @can('viewAny', App\Models\User::class)
+                                                        <a href="{{ route('user.index', ['role_id' => $role->id]) }}" title="Lihat pengguna berperan {{ $role->name }}">{{ $role->users_count }}</a>
+                                                    @else
+                                                        {{ $role->users_count }}
+                                                    @endcan
+                                                </td>
+                                                @break
+                                            @case('diperbarui')
+                                                <td data-col="diperbarui" class="dt-num">{{ $role->updated_at?->format('d/m/Y H:i') ?? '–' }}</td>
+                                                @break
+                                            @default
+                                                <td data-col="ditambahkan" class="dt-num">{{ $role->created_at?->format('d/m/Y H:i') ?? '–' }}</td>
+                                        @endswitch
+                                    @endforeach
+                                    <td class="text-right text-nowrap col-sticky-end">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <a href="{{ route('roles.show', $role) }}" class="btn btn-default btn-xs">Lihat</a>
+                                            @if (! $role->isSuperAdmin() && $actor->can('update', $role))
+                                                <a href="{{ route('roles.edit', $role) }}" class="btn btn-default btn-xs">Edit</a>
+                                            @endif
+                                            @if ($canCreate && ! $role->isSuperAdmin())
+                                                <a href="{{ route('roles.create', ['dari' => $role->id]) }}" class="btn btn-default btn-xs" title="Buat peran baru dengan hak akses yang sama">Duplikat</a>
+                                            @endif
+                                            @if (! $role->isSystem() && $actor->can('delete', $role))
+                                                <form action="{{ route('roles.destroy', $role) }}" method="POST" class="d-inline m-0" data-confirm="Hapus peran {{ $role->name }}?">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-default btn-xs text-danger">Hapus</button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ count($columns) + 2 }}" class="text-wrap table-empty-cell">
+                                        <div class="table-empty-sticky">
+                                            <x-empty-state icon="fa-search" title="Tidak ada hasil" text="Tidak ada peran yang cocok dengan pencarian atau filter ini.">
+                                                <a href="{{ route('roles.index') }}" class="btn btn-default btn-sm">Tampilkan semua peran</a>
+                                            </x-empty-state>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
                 </div>
-            </div>
+
+                @if ($deletable->isNotEmpty())
+                    {{-- Muncul begitu ada peran yang dipilih. --}}
+                    <form action="{{ route('roles.bulk-destroy') }}" method="POST" class="dt-selection m-0" id="roleSelection" hidden
+                        data-confirm="Hapus peran yang dipilih? Peran yang masih dipegang pengguna dilewati.">
+                        @csrf
+                        <span class="dt-selection-count"><span id="selectedCount">0</span> peran dipilih</span>
+                        <button type="submit" class="btn btn-default btn-sm text-danger bulk-action" disabled>
+                            <i class="fas fa-trash" aria-hidden="true"></i> Hapus yang Dipilih
+                        </button>
+                        <button type="button" class="btn btn-link btn-sm text-muted" id="clearSelection">Batal pilih</button>
+                    </form>
+                @endif
+
+                <x-data-table.footer :items="$roles" noun="peran" :table="$table" />
+            </x-data-table>
         </div>
-    </div>
-</section>
+    </section>
 @endsection
 
 @section('footer')
-<style>
-    .table-empty-wrap { container-type: inline-size; }
-    .table-empty-wrap .table tbody td.table-empty-cell { padding: 0 !important; }
-    .table-empty-sticky { position: sticky; left: 0; width: min(100%, 100vw); width: 100cqi; max-width: 100%; }
-</style>
 <script>
+    // Pilih peran untuk dihapus sekaligus. Bar aksinya muncul begitu ada yang dipilih.
     $(function () {
-        function store(key, value) {
-            try { localStorage.setItem(key, value); } catch (e) {}
-        }
-        function read(key) {
-            try { return localStorage.getItem(key); } catch (e) { return null; }
+        const $rows = $('.row-check');
+        const $all = $('#checkAll');
+        const $form = $('#roleSelection');
+
+        function selectedIds() {
+            return $rows.filter(':checked').map(function () { return this.value; }).get();
         }
 
-        // Tampilan tabel / kartu, diingat per browser.
-        function showView(view) {
-            $('[data-role-view]').each(function () {
-                const on = this.dataset.roleView === view;
-                $(this).toggleClass('active', on).attr('aria-pressed', on);
+        function refreshSelection() {
+            const count = selectedIds().length;
+            $('#selectedCount').text(count);
+            $form.prop('hidden', count === 0).find('.bulk-action').prop('disabled', count === 0);
+            $all.prop({ checked: count > 0 && count === $rows.length, indeterminate: count > 0 && count < $rows.length });
+            $rows.each(function () {
+                $(this).closest('tr').toggleClass('is-selected', this.checked);
             });
-            $('[data-role-panel]').each(function () {
-                this.hidden = this.dataset.rolePanel !== view;
+        }
+
+        $all.on('change', function () {
+            $rows.prop('checked', this.checked);
+            refreshSelection();
+        });
+        $rows.on('change', refreshSelection);
+        $('#clearSelection').on('click', function () {
+            $rows.prop('checked', false);
+            refreshSelection();
+        });
+        $form.on('submit', function () {
+            $form.find('input[name="ids[]"]').remove();
+            selectedIds().forEach(function (id) {
+                $form.append($('<input type="hidden" name="ids[]">').val(id));
             });
-        }
-        $('[data-role-view]').on('click', function () {
-            showView(this.dataset.roleView);
-            store('roles.view', this.dataset.roleView);
         });
-        showView(read('roles.view') === 'cards' ? 'cards' : 'table');
 
-        // Kembali ke tab terakhir (mis. setelah Simpan di Penetapan Jabatan).
-        $('#roleTab a[data-toggle="tab"]').on('shown.bs.tab', function () {
-            sessionStorage.setItem('roles.tab', this.getAttribute('href'));
-        });
-        let lastTab = location.hash || null;
-        try { lastTab = lastTab || sessionStorage.getItem('roles.tab'); } catch (e) {}
-        if (lastTab && $('#roleTab a[href="' + lastTab + '"]').length) {
-            $('#roleTab a[href="' + lastTab + '"]').tab('show');
-        }
-
-        // Filter jabatan langsung dijalankan server; kotak pencarian mencari sendiri saat berhenti mengetik (layout.footer).
-        $('#filterUserRole').on('change', function () {
-            document.getElementById('userRoleFilterForm').submit();
-        });
+        refreshSelection();
     });
 </script>
 @endsection

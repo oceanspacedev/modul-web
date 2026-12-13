@@ -7,8 +7,13 @@ use App\Models\Position;
 use App\Support\PositionTable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\View\View;
 
+#[Authorize('ViewAny:Position', only: ['index'])]
+#[Authorize('Create:Position', only: ['store'])]
+#[Authorize('Update:Position', only: ['update'])]
+#[Authorize('Delete:Position', only: ['destroy'])]
 class PositionController extends Controller
 {
     /** Baris per halaman di daftar master data. */
