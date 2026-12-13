@@ -30,7 +30,8 @@
     $emptyAction ??= ['url' => route('training.questions.index', $training), 'label' => 'Buat soal dulu'];
     $subtext ??= null;
     $menu ??= [];
-    if ($extraControl) {
+    // Pelatihan yang sudah selesai atau dibatalkan tidak menawarkan Tidak Dipakai / Nonaktifkan, sama seperti tombol bukanya.
+    if ($extraControl && ! $training->isClosed()) {
         $menu[] = ['label' => $extraControl['label'], 'url' => $extraControl['url'], 'post' => true, 'confirm' => $extraControl['confirm'] ?? null, 'class' => $extraControl['class'] ?? ''];
     }
     // Kalimat status hanya tampil bila menambah keterangan (jadwal, sisa waktu, soal belum ada); selebihnya badge
@@ -110,7 +111,7 @@
     @endif
 
     {{-- Fase tertutup (atau waktunya habis): buka atau jadwalkan lewat dialog waktu. --}}
-    <div class="{{ $phaseActive || $phaseOpensAt ? 'd-none' : 'd-flex' }} training-step-group" data-phase-closed-controls>
+    <div class="{{ $training->isClosed() || $phaseActive || $phaseOpensAt ? 'd-none' : 'd-flex' }} training-step-group" data-phase-closed-controls>
         @if($questionCount === 0)
             <a href="{{ $emptyAction['url'] }}" class="btn btn-default btn-sm text-nowrap" title="{{ $emptyText }}">
                 {{ $emptyAction['label'] }}

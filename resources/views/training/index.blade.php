@@ -118,7 +118,7 @@
                                             </button>
                                             <div class="dropdown-menu dropdown-menu-right">
                                                 <a class="dropdown-item" href="/training/{{ $t->id }}/questions">Kelola Soal Kuis</a>
-                                                <a class="dropdown-item btn-upload-video-shortcut" href="javascript:void(0)" data-toggle="modal" data-target="#uploadTrainingVideoModal" data-id="{{ $t->id }}" data-title="{{ $t->title }}" data-date="{{ $t->training_date->format('d F Y') }}">
+                                                <a class="dropdown-item btn-upload-video-shortcut" href="javascript:void(0)" data-toggle="modal" data-target="#uploadTrainingVideoModal" data-id="{{ $t->id }}" data-title="{{ $t->title }}" data-date="{{ $t->training_date->translatedFormat('j F Y') }}">
                                                     Upload Video Materi
                                                 </a>
                                                 <a class="dropdown-item" href="/training/{{ $t->id }}/edit">Edit Pelatihan</a>

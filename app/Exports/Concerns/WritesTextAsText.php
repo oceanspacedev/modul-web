@@ -15,6 +15,9 @@ use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
  *
  * Dipakai bersama `implements WithCustomValueBinder, WithEvents`. Class yang punya registerEvents() sendiri harus
  * memanggil self::restoreDefaultValueBinder() di AfterSheet-nya.
+ *
+ * Sheet yang menulis nilai atau hitungan juga `implements WithStrictNullComparison`: tanpa itu angka 0 dianggap kosong
+ * dan selnya tidak ditulis, padahal nilai 0 berarti mengerjakan dan salah semua.
  */
 trait WritesTextAsText
 {

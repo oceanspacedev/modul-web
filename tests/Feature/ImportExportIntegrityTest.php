@@ -4,8 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\TrainingQuestionsExport;
 use App\Exports\TrainingQuestionTemplate;
-use App\Exports\TrainingRekapExport;
-use App\Exports\TrainingRekapWorkbook;
+use App\Exports\TrainingStepSheet;
 use App\Exports\UserExport;
 use App\Imports\FirstSheetOnly;
 use App\Imports\LearningModuleQuestionImport;
@@ -25,8 +24,9 @@ use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
-use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 use Throwable;
 
@@ -37,6 +37,8 @@ use Throwable;
  */
 class ImportExportIntegrityTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private const QUESTION_HEADER = 'tipe_soal,pertanyaan,kunci_jawaban,pilihan_a,pilihan_b,pilihan_c,pilihan_d,pilihan_e,pilihan_f,penjelasan,dipakai_di';
 
     private User $admin;
@@ -331,25 +333,33 @@ class ImportExportIntegrityTest extends TestCase
     {
         $staff = User::factory()->staff()->create(['nama_lengkap' => '=BUDI', 'employee_id' => '25.10', 'no_hp' => '081234567890']);
         TrainingParticipant::create(['training_id' => $this->training->id, 'user_id' => $staff->id, 'token' => 'tok', 'attendance_status' => 'hadir', 'attended_at' => now(), 'attendance_proof' => 'attendance_proofs/bukti.png']);
-        $this->training->load(['trainer', 'evaluationQuestions', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult', 'participants.evaluation']);
 
-        $path = Storage::disk('local')->path('rekap.xlsx');
-        Storage::disk('local')->put('rekap.xlsx', Excel::raw(new TrainingRekapWorkbook($this->training), ExcelFormat::XLSX));
-        $sheet = IOFactory::load($path)->getSheet(0);
+        $workbook = $this->rekapSpreadsheet($this->training);
+        $column = fn (Worksheet $sheet, int $headingRow, string $heading) => collect(range(1, 30))->first(fn (int $c) => $sheet->getCell([$c, $headingRow])->getValue() === $heading);
 
-        $row = collect(range(1, 12))->first(fn (int $r) => $sheet->getCell("C{$r}")->getValue() === '=BUDI');
-        $this->assertNotNull($row, 'Baris peserta tidak ditemukan di rekap.');
-        // ID "25.10" tidak menjadi 25.1, No. HP tidak kehilangan nol depannya, dan "=BUDI" tidak menjadi rumus.
-        $this->assertSame(['25.10', DataType::TYPE_STRING], [$sheet->getCell("B{$row}")->getValue(), $sheet->getCell("B{$row}")->getDataType()]);
-        $this->assertSame(['081234567890', DataType::TYPE_STRING], [$sheet->getCell("E{$row}")->getValue(), $sheet->getCell("E{$row}")->getDataType()]);
-        $this->assertSame(DataType::TYPE_STRING, $sheet->getCell("C{$row}")->getDataType());
+        // Sheet depan: ID "25.10" tidak menjadi 25.1 dan "=BUDI" tidak menjadi rumus.
+        $summary = $workbook->getSheetByName('Hasil Keseluruhan');
+        $heading = $this->rekapHeadingRow($summary);
+        $row = $heading + 1;
+        $this->assertSame(['25.10', DataType::TYPE_STRING], [$summary->getCell("B{$row}")->getValue(), $summary->getCell("B{$row}")->getDataType()]);
+        $this->assertSame(['=BUDI', DataType::TYPE_STRING], [$summary->getCell("C{$row}")->getValue(), $summary->getCell("C{$row}")->getDataType()]);
         // Belum mengerjakan ditulis "-", bukan 0.
-        $this->assertSame(['Nilai Pretest (0-100)', '-'], [$sheet->getCell('G'.TrainingRekapExport::HEADING_ROW)->getValue(), $sheet->getCell("G{$row}")->getValue()]);
+        $this->assertSame('-', $summary->getCell([$column($summary, $heading, 'Nilai Pretest (0-100)'), $row])->getValue());
+
+        // Sheet rincian: sama, dan No. HP tidak kehilangan nol depannya.
+        $attendance = $workbook->getSheetByName('Presensi');
+        $heading = TrainingStepSheet::HEADING_ROW;
+        $row = TrainingStepSheet::DATA_START;
+        foreach (['B' => '25.10', 'C' => '=BUDI', 'E' => '081234567890'] as $cell => $expected) {
+            $this->assertSame([$expected, DataType::TYPE_STRING], [$attendance->getCell($cell.$row)->getValue(), $attendance->getCell($cell.$row)->getDataType()]);
+        }
+        $pretest = $workbook->getSheetByName('Hasil Pretest');
+        $this->assertSame(['=BUDI', '-'], [$pretest->getCell("C{$row}")->getValue(), $pretest->getCell([$column($pretest, $heading, 'Nilai Pretest (0-100)'), $row])->getValue()]);
 
         // Bukti presensi ditulis sebagai tautan pendek yang bisa diklik, bukan URL panjang.
-        $proofColumn = collect(range(1, 30))->first(fn (int $c) => $sheet->getCell([$c, TrainingRekapExport::HEADING_ROW])->getValue() === 'Bukti Screenshot');
-        $this->assertSame('Lihat bukti', $sheet->getCell([$proofColumn, $row])->getValue());
-        $this->assertStringEndsWith('attendance_proofs/bukti.png', $sheet->getCell([$proofColumn, $row])->getHyperlink()->getUrl());
+        $proofColumn = $column($attendance, $heading, 'Foto Kehadiran');
+        $this->assertSame('Lihat bukti', $attendance->getCell([$proofColumn, $row])->getValue());
+        $this->assertStringEndsWith('attendance_proofs/bukti.png', $attendance->getCell([$proofColumn, $row])->getHyperlink()->getUrl());
 
         // Pengikat nilai khusus tidak tertinggal untuk export/import berikutnya di proses yang sama.
         $this->assertInstanceOf(DefaultValueBinder::class, Cell::getValueBinder());

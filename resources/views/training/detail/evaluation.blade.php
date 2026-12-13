@@ -65,7 +65,7 @@
                                         @forelse($item['entries'] as $entry)
                                             <div class="text-sm border-left pl-2 mb-2">
                                                 <strong class="text-break">{{ $entry['name'] }}</strong>
-                                                <span class="text-muted">· {{ $entry['at']->format('d M Y H:i') }}</span>
+                                                <span class="text-muted">· {{ $entry['at']->translatedFormat('j M Y H:i') }}</span>
                                                 <div class="text-break" style="white-space: pre-line;">{{ $entry['text'] }}</div>
                                             </div>
                                         @empty

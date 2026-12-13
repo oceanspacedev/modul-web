@@ -2,16 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Exports\TrainingRekapExport;
+use App\Exports\TrainingStepSheet;
 use App\Models\Training;
 use App\Models\TrainingEvaluationQuestion;
 use App\Models\TrainingParticipant;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Maatwebsite\Excel\Excel as ExcelFormat;
-use Maatwebsite\Excel\Facades\Excel;
-use PhpOffice\PhpSpreadsheet\IOFactory;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 
 /**
@@ -20,6 +18,8 @@ use Tests\TestCase;
  */
 class TrainingAttendanceFormTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private User $admin;
 
     private Training $training;
@@ -280,13 +280,12 @@ class TrainingAttendanceFormTest extends TestCase
             'attendance_status' => 'hadir', 'attended_at' => now(),
             'attendance_answers' => [$fields['photo']->id => 'attendance_proofs/baru.jpg', $fields['text']->id => 'Toko A'],
         ]);
-        $this->training->load(['trainer', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult']);
 
-        Storage::disk('local')->put('rekap.xlsx', Excel::raw(new TrainingRekapExport($this->training), ExcelFormat::XLSX));
-        $sheet = IOFactory::load(Storage::disk('local')->path('rekap.xlsx'))->getSheet(0);
+        // Kolom form presensi ada di sheet rincian Presensi, bukan di sheet ringkasan depan.
+        $sheet = $this->rekapSpreadsheet($this->training)->getSheetByName('Presensi');
 
-        $heading = TrainingRekapExport::HEADING_ROW;
-        $row = TrainingRekapExport::DATA_START;
+        $heading = TrainingStepSheet::HEADING_ROW;
+        $row = TrainingStepSheet::DATA_START;
         $column = fn (string $title) => collect(range(1, 40))->first(fn (int $c) => $sheet->getCell([$c, $heading])->getValue() === $title);
 
         $this->assertNotNull($column('Presensi: Foto di lokasi'));

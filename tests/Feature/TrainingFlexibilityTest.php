@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\TrainingStatus;
-use App\Exports\TrainingRekapExport;
 use App\Models\Training;
 use App\Models\TrainingEvaluation;
 use App\Models\TrainingEvaluationQuestion;
@@ -12,6 +11,7 @@ use App\Models\TrainingQuestion;
 use App\Models\TrainingQuizResult;
 use App\Models\User;
 use App\Services\WhatsAppService;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 
 /**
@@ -21,6 +21,8 @@ use Tests\TestCase;
  */
 class TrainingFlexibilityTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private const PORTAL = '/training/portal/token_bebas';
 
     private User $admin;
@@ -91,7 +93,7 @@ class TrainingFlexibilityTest extends TestCase
 
     public function test_questions_can_belong_to_one_phase_only(): void
     {
-        $training = $this->training(['has_pretest' => true, 'is_pretest_active' => true, 'is_quiz_active' => true]);
+        $training = $this->training(['has_attendance' => false, 'has_pretest' => true, 'is_pretest_active' => true, 'is_quiz_active' => true]);
         $shared = $this->question($training, 'Soal untuk keduanya');
         $pretestOnly = $this->question($training, 'Soal khusus pretest', ['used_in' => 'pretest']);
         $posttestOnly = $this->question($training, 'Soal khusus posttest', ['used_in' => 'posttest']);
@@ -306,7 +308,7 @@ class TrainingFlexibilityTest extends TestCase
 
     public function test_each_phase_can_use_its_own_quiz_mode(): void
     {
-        $training = $this->training(['has_pretest' => true, 'is_pretest_active' => true, 'is_quiz_active' => true]);
+        $training = $this->training(['has_attendance' => false, 'has_pretest' => true, 'is_pretest_active' => true, 'is_quiz_active' => true]);
         $this->question($training, 'Soal');
 
         $this->actingAs($this->admin)->post(route('training.quiz-rules', $training), [
@@ -335,7 +337,7 @@ class TrainingFlexibilityTest extends TestCase
     public function test_evaluation_without_posttest_can_have_its_own_hours(): void
     {
         // Sebelum pemateri membuka atau menjadwalkannya, form tertutup.
-        $training = $this->training(['has_posttest' => false, 'has_evaluation' => true, 'status' => TrainingStatus::Scheduled]);
+        $training = $this->training(['has_attendance' => false, 'has_posttest' => false, 'has_evaluation' => true, 'status' => TrainingStatus::Scheduled]);
         $this->get(self::PORTAL.'/evaluation')->assertRedirect(self::PORTAL);
 
         // Dijadwalkan 09.50 sampai 10.00.
@@ -376,7 +378,7 @@ class TrainingFlexibilityTest extends TestCase
         $training = $this->training(['has_posttest' => false, 'has_evaluation' => true, 'status' => TrainingStatus::Scheduled]);
 
         $this->actingAs($this->admin)->post(route('training.toggle-evaluation-access', $training), ['open' => '1', 'close_mode' => 'minutes', 'close_minutes' => '15'])
-            ->assertSessionHas('success', 'Form evaluasi telah DIBUKA untuk seluruh peserta, tutup otomatis pukul 09:15.');
+            ->assertSessionHas('success', 'Form evaluasi telah DIBUKA untuk peserta yang sudah tercatat Hadir, tutup otomatis pukul 09:15.');
         $this->assertTrue($training->fresh()->isEvaluationOpen());
 
         $this->actingAs($this->admin)->post(route('training.quiz-deadline', $training), ['phase' => 'evaluation', 'close_mode' => 'none'])
@@ -394,6 +396,8 @@ class TrainingFlexibilityTest extends TestCase
         $training->update(['status' => TrainingStatus::Completed]);
         $this->assertFalse($training->fresh()->isEvaluationOpen());
 
+        $this->actingAs($this->admin)->post(route('training.toggle-evaluation-access', $training), ['open' => '1'])->assertSessionHas('error');
+        $training->update(['status' => TrainingStatus::Ongoing]);
         // Dengan posttest pun form evaluasi dibuka terpisah, supaya tidak memotong waktu posttest.
         $training->update(['has_posttest' => true]);
         $this->actingAs($this->admin)->post(route('training.toggle-evaluation-access', $training), ['open' => '1'])->assertSessionHas('success');
@@ -441,11 +445,11 @@ class TrainingFlexibilityTest extends TestCase
         $this->assertSame('Ikuti sesi', $this->participant($training)->nextStep()['label']);
         $this->actingAs($training->participants()->sole()->user)->get(route('training.my-trainings'))->assertOk()->assertDontSee('Belum Konfirmasi');
 
-        // Rekap dan undangan tidak menyebut presensi.
-        $training->load(['trainer', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult']);
-        $rows = (new TrainingRekapExport($training))->array();
-        $header = collect($rows)->search(fn ($row) => ($row[0] ?? null) === 'No');
-        $this->assertNotContains('Status Kehadiran', $rows[$header]);
+        // Rekap dan undangan tidak menyebut presensi: tanpa sheet Presensi, kolom kehadiran, maupun hitungan belum absen.
+        $sheets = $this->rekapSheets($training);
+        $this->assertArrayNotHasKey('Presensi', $sheets);
+        $this->assertSame([], array_values(array_intersect(['Kehadiran', 'Keterangan Presensi'], $sheets['Hasil Keseluruhan']->headings())));
+        $this->assertStringNotContainsString('absen', $this->rekapSummaryRows($training)['Budi Peserta']['Keterangan']);
         $this->assertStringContainsString('Untuk melihat rincian pelatihan, silakan', WhatsAppService::buildInvitationMessage($training, $this->participant($training)));
 
         // Dinyalakan lagi: presensi kembali seperti biasa.

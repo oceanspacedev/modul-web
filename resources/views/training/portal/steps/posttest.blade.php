@@ -10,7 +10,7 @@
         <span class="text-muted small">{{ $training->questionsFor('posttest')->count() }} Pertanyaan</span>
     </div>
 
-    @if($training->quizAttemptsLeft($participant->quizResult) !== 0)
+    @if(! $attendanceBarrier && $training->quizAttemptsLeft($participant->quizResult) !== 0)
         @include('training.partials.portal-deadline', ['phase' => 'posttest'])
     @endif
 
@@ -27,7 +27,7 @@
             <a href="/training/portal/{{ $participant->token }}/result" class="btn btn-default">
                 Lihat Pembahasan
             </a>
-            @if($training->canRetakeQuiz($participant->quizResult))
+            @if(! $attendanceBarrier && $training->canRetakeQuiz($participant->quizResult))
                 <a href="{{ $awaitsEvaluation ? $evaluationUrl : '/training/portal/'.$participant->token.'/quiz' }}" class="btn btn-primary">
                     Kerjakan Ulang
                 </a>
@@ -40,7 +40,11 @@
         @endif
     @else
         <div id="quizBody">
-        @if($quizActive && $awaitsEvaluation)
+        @if($closedMessage)
+            <p class="text-muted small mb-0">Tidak ada jawaban kuis yang tersimpan.</p>
+        @elseif($attendanceBarrier)
+            <p class="text-muted small mb-0">{{ $attendanceBarrier }}</p>
+        @elseif($quizActive && $awaitsEvaluation)
             <p class="text-muted small mb-3">
                 Kuis sudah dibuka. Isi form evaluasi terlebih dahulu, setelah itu kuis langsung terbuka.
             </p>

@@ -7454,6 +7454,12 @@ body.page-center {
     color: var(--success-700);
 }
 
+/* Petunjuk langkah berikutnya, bukan peringatan. */
+.training-notice-info {
+    background: var(--info-50);
+    color: var(--info-700);
+}
+
 /* Rekap kamera: tabel periksa satu baris per peserta, status dipilih satu klik */
 .camera-review-scroll {
     max-height: 50vh;

@@ -39,20 +39,12 @@
             </div>
         @endif
 
-        @if($quizResult->is_force_submitted)
-            <div class="alert alert-danger mb-4" role="alert">
-                <div class="d-flex align-items-start">
-                    <i class="fas fa-shield-alt mr-2 mt-1"></i>
-                    <div>
-                        <strong class="d-block">Kuis Dikumpulkan Otomatis (Terdeteksi Berpindah Tab)</strong>
-                        <span class="text-sm">Anda telah melanggar toleransi keluar tab sebanyak <strong>{{ $quizResult->tab_switch_count }} kali</strong>. Kuis Anda dikunci dan dikumpulkan otomatis oleh sistem.</span>
-                    </div>
-                </div>
-            </div>
-        @elseif($quizResult->tab_switch_count > 0)
-            <div class="alert alert-warning mb-4" role="alert">
-                <i class="fas fa-info-circle mr-1"></i>
-                Catatan Integritas: Terdeteksi <strong>{{ $quizResult->tab_switch_count }} kali</strong> perpindahan tab selama pengerjaan kuis. Catatan ini tersimpan di laporan pemateri.
+        @if($quizResult->wasAutoSubmitted() || $quizResult->tab_switch_count)
+            <div class="alert alert-info mb-4" role="status">
+                <strong>Pengiriman jawaban · {{ $quizResult->submissionLabel() }}</strong>
+                @if($quizResult->activityDescription() !== '-')
+                    <div>{{ $quizResult->activityDescription() }}</div>
+                @endif
             </div>
         @endif
 
@@ -150,10 +142,10 @@
                 $isEssay = ($q->type === 'essay');
                 $isCorrect = $ansData['is_correct'] ?? false;
             @endphp
-            <div class="p-3 mb-3 rounded-lg border {{ $isEssay ? '' : ($isCorrect ? 'bg-soft-success' : 'bg-soft-danger') }}" style="color: inherit !important;">
+            <div class="p-3 mb-3 rounded-lg border {{ ($isEssay || blank($userAns)) ? '' : ($isCorrect ? 'bg-soft-success' : 'bg-soft-danger') }}" style="color: inherit !important;">
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                     <div class="min-w-0">
-                        <span class="badge {{ $isEssay ? 'badge-primary' : ($isCorrect ? 'badge-success' : 'badge-danger') }} mr-1">
+                        <span class="badge {{ blank($userAns) ? 'badge-secondary' : ($isEssay ? 'badge-primary' : ($isCorrect ? 'badge-success' : 'badge-danger')) }} mr-1">
                             Soal {{ $index + 1 }} {{ $isEssay ? '(Essay)' : '' }}
                         </span>
                         <strong class="d-block mt-2 text-break">{{ $q->question }}</strong>
@@ -162,7 +154,9 @@
                         @endif
                     </div>
                     <div class="flex-shrink-0">
-                        @if($isEssay)
+                        @if(blank($userAns))
+                            <span class="badge badge-secondary">Belum dijawab</span>
+                        @elseif($isEssay)
                             <span class="badge badge-secondary">Tersimpan</span>
                         @else
                             <span class="text-xs font-weight-bold {{ $isCorrect ? 'text-success' : 'text-danger' }}">
@@ -176,7 +170,7 @@
                     @if($isEssay)
                         <div class="mb-2">
                             <span class="text-muted d-block">Jawaban Anda:</span>
-                            <div class="p-2 bg-white rounded border mt-1 text-dark text-break" style="white-space: pre-wrap;">{{ $userAns ?: '(Tidak ada jawaban)' }}</div>
+                            <div class="p-2 bg-white rounded border mt-1 text-dark text-break" style="white-space: pre-wrap;">{{ filled($userAns) ? $userAns : '(Tidak ada jawaban)' }}</div>
                         </div>
                         @if($q->correct_answer)
                             <div class="mb-1 text-muted text-break">
@@ -184,15 +178,17 @@
                             </div>
                         @endif
                     @else
-                        <div class="mb-1 text-break">
-                            Jawaban Anda: 
-                            <strong class="{{ $isCorrect ? 'text-success' : 'text-danger' }}">
-                                {{ strtoupper($userAns ?? '-') }}. {{ $q->{'option_' . $userAns} ?? '-' }}
-                            </strong>
-                            @if($userAns && $q->optionImageUrl($userAns))
-                                <img src="{{ $q->optionImageUrl($userAns) }}" alt="Gambar jawaban Anda" class="quiz-img quiz-opt-img mt-1">
-                            @endif
-                        </div>
+                        @if(filled($userAns))
+                            <div class="mb-1 text-break">
+                                Jawaban Anda:
+                                <strong class="{{ $isCorrect ? 'text-success' : 'text-danger' }}">
+                                    {{ strtoupper($userAns ?? '-') }}. {{ $q->{'option_' . $userAns} ?? '-' }}
+                                </strong>
+                                @if($userAns && $q->optionImageUrl($userAns))
+                                    <img src="{{ $q->optionImageUrl($userAns) }}" alt="Gambar jawaban Anda" class="quiz-img quiz-opt-img mt-1">
+                                @endif
+                            </div>
+                        @endif
                         @if(!$isCorrect && $q->correct_answer)
                         <div class="mb-1 text-success text-break">
                             Kunci Jawaban: <strong>{{ strtoupper($q->correct_answer) }}. {{ $q->{'option_' . $q->correct_answer} ?? '-' }}</strong>

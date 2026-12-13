@@ -39,9 +39,10 @@
                                     <label for="status">Status <span class="text-danger">*</span></label>
                                     <select id="status" name="status" class="form-control @error('status') is-invalid @enderror" required>
                                         @foreach (App\Enums\TrainingStatus::cases() as $status)
-                                            <option value="{{ $status->value }}" @selected(old('status', $training->status->value) === $status->value)>{{ $status->label() }}</option>
+                                            <option value="{{ $status->value }}" @disabled($status === App\Enums\TrainingStatus::Completed && $training->status !== $status) @selected(old('status', $training->status->value) === $status->value)>{{ $status->label() }}</option>
                                         @endforeach
                                     </select>
+                                    <small class="form-text text-muted">Selesaikan pelatihan melalui <a href="{{ route('training.show', $training) }}#kontrol-sesi">Kontrol Sesi</a> untuk memeriksa rekap.</small>
                                     <x-field-error name="status" />
                                 </div>
                                 <div class="form-group col-md-6">
@@ -139,24 +140,44 @@
                     {{-- PRESENSI --}}
                     <div class="card">
                         <div class="card-header">
-                            <h3 class="card-title">Pengaturan</h3>
+                            <h3 class="card-title">Presensi</h3>
                         </div>
                         <div class="card-body">
-                            <div class="custom-control custom-switch mb-3">
-                                {{-- Tanpa ini saklar yang dimatikan tidak terkirim, jadi presensi tidak pernah tertutup dari form ini. --}}
-                                <input type="hidden" name="is_attendance_active" value="0">
-                                <input type="checkbox" class="custom-control-input" id="is_attendance_active" name="is_attendance_active" value="1" {{ old('is_attendance_active', $training->isAttendanceOpenOrScheduled()) ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="is_attendance_active">
-                                    Buka presensi
-                                </label>
-                            </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="require_attendance_proof" value="0">
-                                <input type="checkbox" class="custom-control-input" id="require_attendance_proof" name="require_attendance_proof" value="1" {{ old('require_attendance_proof', $training->require_attendance_proof) ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="require_attendance_proof">
-                                    Wajib upload bukti screenshot
-                                </label>
-                            </div>
+                            {{-- Buka presensi dan foto bukti hanya untuk presensi yang diisi peserta di portal: tampil tepat di
+                                 bawah pilihan itu (stack attendance-manual-options di partial cara presensi). --}}
+                            @push('attendance-manual-options')
+                                <div class="mt-2" data-attendance-manual-only @if($training->attendanceFromMeeting()) hidden @endif>
+                                    <div class="custom-control custom-switch mb-2">
+                                        {{-- Tanpa ini saklar yang dimatikan tidak terkirim, jadi presensi tidak pernah tertutup dari form ini. --}}
+                                        <input type="hidden" name="is_attendance_active" value="0">
+                                        <input type="checkbox" class="custom-control-input" id="is_attendance_active" name="is_attendance_active" value="1" {{ old('is_attendance_active', $training->isAttendanceOpenOrScheduled()) ? 'checked' : '' }}>
+                                        <label class="custom-control-label font-weight-normal" for="is_attendance_active">
+                                            Buka presensi
+                                        </label>
+                                    </div>
+                                    <div class="custom-control custom-switch">
+                                        <input type="hidden" name="require_attendance_proof" value="0">
+                                        <input type="checkbox" class="custom-control-input" id="require_attendance_proof" name="require_attendance_proof" value="1" {{ old('require_attendance_proof', $training->require_attendance_proof) ? 'checked' : '' }}>
+                                        <label class="custom-control-label font-weight-normal" for="require_attendance_proof">
+                                            Wajib upload bukti screenshot
+                                        </label>
+                                    </div>
+                                </div>
+                            @endpush
+                            @if($training->has_attendance)
+                                {{-- Pilihan "dari meeting" mengikuti platform dan monitoring di kartu Informasi Pelatihan. --}}
+                                @php
+                                    $attendanceHasRecords = $training->attendance_source === App\Models\Training::ATTENDANCE_FROM_MEETING || $training->hasMeetingRecords();
+                                @endphp
+                                @include('training.partials.attendance-rules', [
+                                    'training' => $training,
+                                    'meetingAvailable' => $training->isOnline() && ($attendanceHasRecords || $training->canTakeAttendanceFromMeeting()),
+                                    'hasRecords' => $attendanceHasRecords,
+                                ])
+                            @else
+                                {{-- Presensi tidak dipakai: tidak ada pilihan cara presensi, isian portalnya tampil sendiri. --}}
+                                @stack('attendance-manual-options')
+                            @endif
                         </div>
                     </div>
 
