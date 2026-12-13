@@ -154,20 +154,18 @@ class TrainingParticipant extends Model
 
     /**
      * Alasan peserta dihitung tidak hadir saat presensinya disimpan dari catatan meeting, untuk ditampilkan ke peserta
-     * di portal: syarat hadir yang tidak terpenuhi, tidak tercatat di meeting, atau keputusan pemateri. Null bila
-     * peserta hadir atau presensinya bukan dari catatan meeting.
+     * di portal: tidak tercatat di meeting, atau keputusan pemateri. Null bila peserta hadir atau presensinya bukan
+     * dari catatan meeting.
      */
     public function meetingAbsenceReason(string $platformLabel): ?string
     {
         if ($this->attendance_status !== 'tidak_hadir' || $this->attendance_meeting_code === null) {
             return null;
         }
-        if ($this->attendance_details === null) {
-            return "tidak tercatat di {$platformLabel}";
-        }
-        $unmet = $this->attendance_details['unmet'] ?? [];
 
-        return $unmet === [] ? 'ditandai tidak hadir oleh pemateri' : implode(', ', $unmet);
+        return $this->attendance_details === null
+            ? "tidak tercatat di {$platformLabel}"
+            : 'ditandai tidak hadir oleh pemateri';
     }
 
     public function reportCameraStatus(Training $training): ?CameraStatus
