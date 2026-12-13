@@ -5,9 +5,11 @@
         <div class="container-fluid">
             <x-page-header title="Tipe Dokumen" subtitle="Kategori yang dipakai untuk mengelompokkan dokumen." eyebrow="Pengaturan / Master Data">
                 <x-slot:actions>
-                    <button type="button" class="btn btn-primary" data-record-add="#dokumentypePanel">
-                        <i class="fas fa-plus"></i> Tambah Tipe Dokumen
-                    </button>
+                    @can('Create:DokumenType')
+                        <button type="button" class="btn btn-primary" data-record-add="#dokumentypePanel">
+                            <i class="fas fa-plus"></i> Tambah Tipe Dokumen
+                        </button>
+                    @endcan
                 </x-slot:actions>
             </x-page-header>
         </div>
@@ -18,12 +20,14 @@
             <x-flash :with-errors="false" />
 
             @include('setting.partials.master-table', [
-                'routeBase' => 'dokumentype', 'noun' => 'tipe dokumen', 'emptyIcon' => 'fa-folder',
+                'routeBase' => 'dokumentype', 'subject' => 'DokumenType', 'noun' => 'tipe dokumen', 'emptyIcon' => 'fa-folder',
                 'emptyText' => 'Tambahkan tipe dokumen pertama untuk mengelompokkan dokumen.', 'addLabel' => 'Tambah Tipe Dokumen', 'panel' => '#dokumentypePanel',
             ])
         </div>
     </section>
 
+    {{-- Panel tambah/edit hanya untuk yang boleh menambah atau mengubah. --}}
+    @canany(['Create:DokumenType', 'Update:DokumenType'])
     <x-record-panel id="dokumentypePanel" noun="Tipe Dokumen" :store-url="route('dokumentype.store')" :update-url="route('dokumentype.update', '__ID__')">
         <div class="form-group mb-0">
             <label for="name">Nama Tipe Dokumen <span class="text-danger">*</span></label>
@@ -34,4 +38,5 @@
             @enderror
         </div>
     </x-record-panel>
+    @endcanany
 @endsection

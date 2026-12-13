@@ -3,11 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Document;
+use App\Models\Jabatan;
 use App\Models\User;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 // Setelah gagal simpan, pesan validasi muncul di bawah kolomnya (bukan hanya di daftar atas halaman)
@@ -43,10 +43,10 @@ class FormFieldErrorTest extends TestCase
     public function test_component_reads_array_names_and_item_errors(): void
     {
         $bag = new ViewErrorBag;
-        $bag->put('default', new MessageBag(['role_id.0' => ['Jabatan tidak valid.'], 'quiz.mode' => ['Mode wajib.']]));
+        $bag->put('default', new MessageBag(['jabatan_id.0' => ['Jabatan tidak valid.'], 'quiz.mode' => ['Mode wajib.']]));
         view()->share('errors', $bag);
 
-        $this->assertStringContainsString('Jabatan tidak valid.', Blade::render('<x-field-error name="role_id[]" />'));
+        $this->assertStringContainsString('Jabatan tidak valid.', Blade::render('<x-field-error name="jabatan_id[]" />'));
         $this->assertStringContainsString('Mode wajib.', Blade::render('<x-field-error name="quiz[mode]" />'));
         $this->assertSame('', trim(Blade::render('<x-field-error name="title" />')));
     }
@@ -73,7 +73,7 @@ class FormFieldErrorTest extends TestCase
         $document = Document::create([
             'name' => 'SOP PENJUALAN',
             'divisi_id' => 1,
-            'role_id' => Role::findByName('STAFF', 'web')->id,
+            'jabatan_id' => Jabatan::named('STAFF')->id,
             'document_type' => 1,
             'path' => 'sop-penjualan-v1.pdf',
             'version' => 1,
@@ -86,7 +86,7 @@ class FormFieldErrorTest extends TestCase
         }
 
         $this->assertFieldErrorsShown($page, 'put', "/document/{$document->id}", [
-            'document_type' => 999, 'divisi_id' => 1, 'role_id' => 0, 'change_note' => 'Revisi bab 2',
+            'document_type' => 999, 'divisi_id' => 1, 'jabatan_id' => 0, 'change_note' => 'Revisi bab 2',
         ], ['document_type']);
 
         // Catatan yang sudah diketik tidak hilang.

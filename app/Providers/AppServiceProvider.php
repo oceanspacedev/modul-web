@@ -150,11 +150,11 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureAuthorization(): void
     {
-        // Implicitly grant the "Admin" role (and job level 1) every ability.
+        // Super Admin melewati setiap pengecekan hak akses (padanan super_admin di filament-shield).
         Gate::before(fn (User $user) => $user->isAdministrator() ? true : null);
 
-        // Dashboard memuat bagian pelatihan (view-dashboard) dan/atau bagian OD Report (access-od-report).
-        Gate::define('open-dashboard', fn (User $user) => $user->canAny(['view-dashboard', 'access-od-report']));
+        // Dashboard memuat bagian pelatihan (View:Dashboard) dan/atau bagian OD Report (Access:OdReport).
+        Gate::define('open-dashboard', fn (User $user) => $user->canAny(['View:Dashboard', 'Access:OdReport']));
 
         // Log Viewer (/log-viewer) exposes stack traces and request data, so administrators only.
         Gate::define('viewLogViewer', fn (User $user) => $user->isAdministrator());

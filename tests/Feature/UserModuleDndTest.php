@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DataAccessService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -25,6 +27,11 @@ class UserModuleDndTest extends TestCase
 
     private function jabatanId(string $name): int
     {
+        return Jabatan::named($name)->id;
+    }
+
+    private function roleId(string $name): int
+    {
         return Role::findByName($name, 'web')->id;
     }
 
@@ -42,7 +49,7 @@ class UserModuleDndTest extends TestCase
             'email' => $user->email,
             'area_id' => $user->area_id,
             'divisi_id' => $user->divisi_id,
-            'role_id' => $user->jabatan?->id ?? $this->jabatanId('STAFF'),
+            'jabatan_id' => $user->jabatan?->id ?? $this->jabatanId('STAFF'),
             'position_id' => $user->position_id,
             'approval_id' => $user->approval_id,
             ...$overrides,
@@ -51,14 +58,7 @@ class UserModuleDndTest extends TestCase
 
     private function areaScopedAdmin(Area $area, array $attributes = []): User
     {
-        $admin = User::factory()->jabatan('ADMIN')->create([
-            'data_access' => User::DATA_ACCESS_SELECTED,
-            'area_id' => $area->id,
-            ...$attributes,
-        ]);
-        $admin->dataAccessAreas()->sync([$area->id]);
-
-        return $admin->fresh();
+        return User::factory()->areaAdmin($area->id)->create(['area_id' => $area->id, ...$attributes])->fresh();
     }
 
     public function test_super_admin_can_create_user_with_area_divisi_jabatan_position_and_approval(): void
@@ -75,12 +75,12 @@ class UserModuleDndTest extends TestCase
             'no_hp' => '+62 812-9999-0077',
             'area_id' => $area->id,
             'divisi_id' => $divisi->id,
-            'role_id' => $this->jabatanId('STAFF'),
+            'jabatan_id' => $this->jabatanId('STAFF'),
             'position_id' => $position->id,
             'approval_id' => $manager->id,
             'username' => 'Siti.Aminah',
             'password' => 'rahasia-kuat-123',
-            'trainer' => '1',
+            'roles' => [$this->roleId(Role::USER), $this->roleId(Role::TRAINER)],
         ])->assertRedirect('/user')->assertSessionHas('success');
 
         $user = User::where('username', 'siti.aminah')->firstOrFail();
@@ -93,9 +93,26 @@ class UserModuleDndTest extends TestCase
         $this->assertSame($position->id, (int) $user->position_id);
         $this->assertSame($manager->id, (int) $user->approval_id);
         $this->assertSame('STAFF', $user->jabatan->name);
-        $this->assertSame(1, $user->roles()->count());
-        $this->assertTrue($user->isTrainer());
+        $this->assertEqualsCanonicalizing([Role::USER, Role::TRAINER], $user->roles->pluck('name')->all());
+        $this->assertTrue($user->can('Create:Training'));
         $this->assertFalse($user->isAdministrator());
+    }
+
+    public function test_new_user_gets_the_basic_role_and_an_emptied_role_field_is_refused(): void
+    {
+        $payload = [
+            'nama_lengkap' => 'Tanpa Pilihan Peran', 'area_id' => 1, 'divisi_id' => 1, 'jabatan_id' => $this->jabatanId('STAFF'),
+            'username' => 'tanpa_peran', 'password' => 'rahasia-kuat-123',
+        ];
+
+        // Form yang dikirim dengan pilihan peran dikosongkan ditolak.
+        $this->actingAs($this->superAdmin())->from('/user/create')->post('/user', [...$payload, 'roles_submitted' => '1'])
+            ->assertRedirect('/user/create')->assertSessionHasErrors('roles');
+        $this->assertDatabaseMissing('users', ['username' => 'tanpa_peran']);
+
+        // Tanpa kolom peran sama sekali, pengguna baru mendapat peran dasar.
+        $this->actingAs($this->superAdmin())->post('/user', $payload)->assertRedirect('/user')->assertSessionHas('success');
+        $this->assertSame([Role::USER], User::where('username', 'tanpa_peran')->firstOrFail()->roles->pluck('name')->all());
     }
 
     public function test_super_admin_can_create_area_scoped_admin(): void
@@ -106,29 +123,29 @@ class UserModuleDndTest extends TestCase
             'nama_lengkap' => 'Admin Cabang',
             'area_id' => 1,
             'divisi_id' => 1,
-            'role_id' => $this->jabatanId('ADMIN'),
+            'jabatan_id' => $this->jabatanId('STAFF'),
             'username' => 'admin_cabang',
             'password' => 'rahasia-kuat-123',
-            'data_access' => 'selected',
+            'roles' => [$this->roleId(Role::ADMIN)],
             'data_access_areas' => [$areaB->id],
         ])->assertRedirect('/user')->assertSessionHas('success');
 
         $user = User::where('username', 'admin_cabang')->firstOrFail();
         $this->assertTrue($user->isAdmin());
-        $this->assertSame('selected', $user->data_access);
+        $this->assertSame([Role::ADMIN], $user->roles->pluck('name')->all());
         $this->assertSame([$areaB->id], $user->dataAccessAreas()->pluck('areas.id')->map(fn ($id) => (int) $id)->all());
         $this->assertFalse($user->isAdministrator());
     }
 
     public function test_jabatan_requiring_approval_needs_an_approval_line(): void
     {
-        $role = Role::create(['name' => 'SALES LEAD', 'guard_name' => 'web', 'level' => 15, 'requires_approval' => true]);
+        $role = Jabatan::create(['name' => 'SALES LEAD', 'level' => 15, 'requires_approval' => true]);
 
         $this->actingAs($this->superAdmin())->from('/user/create')->post('/user', [
             'nama_lengkap' => 'Butuh Atasan',
             'area_id' => 1,
             'divisi_id' => 1,
-            'role_id' => $role->id,
+            'jabatan_id' => $role->id,
             'username' => 'butuh_atasan',
             'password' => 'rahasia-kuat-123',
         ])->assertRedirect('/user/create')->assertSessionHasErrors('approval_id');
@@ -136,31 +153,57 @@ class UserModuleDndTest extends TestCase
         $this->assertDatabaseMissing('users', ['username' => 'butuh_atasan']);
     }
 
-    public function test_non_super_admin_with_manage_users_cannot_grant_admin(): void
+    public function test_only_super_admin_can_grant_the_admin_roles(): void
     {
+        // Atasan dengan kelola user dan hak menetapkan peran, serta Admin badan usaha (yang memang punya Assign:Role).
         $manager = User::factory()->staff()->create(['area_id' => 1]);
-        $manager->givePermissionTo('manage-users');
+        $manager->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User', 'Assign:Role']);
         $areaAdmin = $this->areaScopedAdmin(Area::findOrFail(1));
 
-        foreach ([$manager, $areaAdmin] as $actor) {
-            $this->actingAs($actor)->from('/user/create')->post('/user', [
-                'nama_lengkap' => 'Calon Admin',
-                'area_id' => 1,
-                'divisi_id' => 1,
-                'role_id' => $this->jabatanId('ADMIN'),
-                'approval_id' => $actor->id,
-                'username' => 'calon_admin',
-                'password' => 'rahasia-kuat-123',
-            ])->assertRedirect('/user/create')->assertSessionHasErrors('role_id');
+        foreach ([Role::ADMIN, Role::SUPER_ADMIN] as $role) {
+            foreach ([$manager, $areaAdmin] as $actor) {
+                $this->actingAs($actor)->from('/user/create')->post('/user', [
+                    'nama_lengkap' => 'Calon Admin',
+                    'area_id' => 1,
+                    'divisi_id' => 1,
+                    'jabatan_id' => $this->jabatanId('STAFF'),
+                    'approval_id' => $actor->id,
+                    'username' => 'calon_admin',
+                    'password' => 'rahasia-kuat-123',
+                    'roles' => [$this->roleId($role)],
+                    'confirm_global_access' => '1',
+                    'data_access_areas' => [1],
+                ])->assertRedirect('/user/create')->assertSessionHasErrors('roles');
+            }
         }
 
         $this->assertDatabaseMissing('users', ['username' => 'calon_admin']);
 
-        // Promoting an existing employee to ADMIN is refused too.
+        // Promoting an existing employee to Admin is refused too.
         $employee = User::factory()->staff()->create(['area_id' => 1, 'approval_id' => $manager->id]);
-        $this->actingAs($manager)->from('/user')->put("/user/{$employee->id}", $this->payloadFor($employee, ['role_id' => $this->jabatanId('ADMIN')]))
-            ->assertSessionHasErrors('role_id');
+        $this->actingAs($manager)->from('/user')->put("/user/{$employee->id}", $this->payloadFor($employee, ['roles' => [$this->roleId(Role::ADMIN)]]))
+            ->assertSessionHasErrors('roles');
         $this->assertFalse($employee->fresh()->isAdmin());
+
+        // Peran admin juga tidak ditawarkan di form mereka.
+        $this->actingAs($manager)->get('/user/create')->assertOk()
+            ->assertSee('name="roles[]"', false)
+            ->assertDontSee('data-role="'.Role::ADMIN.'"', false)
+            ->assertDontSee('data-role="'.Role::SUPER_ADMIN.'"', false);
+    }
+
+    public function test_user_manager_without_assign_role_cannot_change_roles(): void
+    {
+        $manager = User::factory()->staff()->create(['area_id' => 1]);
+        $manager->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User']);
+        $employee = User::factory()->staff()->trainer()->create(['area_id' => 1, 'approval_id' => $manager->id]);
+
+        $this->actingAs($manager)->get("/user/{$employee->id}/edit")->assertOk()->assertDontSee('name="roles[]"', false);
+
+        // Kolom peran yang dikirim paksa diabaikan: peran lama tetap, tidak ada yang bertambah.
+        $this->actingAs($manager)->put("/user/{$employee->id}", $this->payloadFor($employee, ['roles' => [$this->roleId(Role::OD_LEADER)]]))
+            ->assertRedirect('/user')->assertSessionHas('success');
+        $this->assertEqualsCanonicalizing([Role::USER, Role::TRAINER], $employee->fresh()->roles->pluck('name')->all());
     }
 
     public function test_approval_line_cannot_be_self_or_create_a_cycle(): void
@@ -189,8 +232,8 @@ class UserModuleDndTest extends TestCase
 
         $inArea = User::factory()->staff()->create(['nama_lengkap' => 'KARYAWAN AREA SATU', 'username' => 'user_area_satu', 'area_id' => $areaA->id]);
         $outside = User::factory()->staff()->create(['nama_lengkap' => 'KARYAWAN AREA LAIN', 'username' => 'user_area_lain', 'area_id' => $areaB->id]);
-        $otherAdmin = User::factory()->jabatan('ADMIN')->create([
-            'nama_lengkap' => 'ADMIN LAIN SATU AREA', 'username' => 'admin_lain_satu_area', 'area_id' => $areaA->id, 'data_access' => 'selected',
+        $otherAdmin = User::factory()->areaAdmin()->create([
+            'nama_lengkap' => 'ADMIN LAIN SATU AREA', 'username' => 'admin_lain_satu_area', 'area_id' => $areaA->id,
         ]);
 
         // Usernames are only rendered in the user table rows.
@@ -229,7 +272,7 @@ class UserModuleDndTest extends TestCase
     public function test_non_admin_supervisor_only_sees_and_edits_their_team(): void
     {
         $supervisor = User::factory()->staff()->create(['nama_lengkap' => 'ATASAN TIM', 'area_id' => 1]);
-        $supervisor->givePermissionTo('manage-users');
+        $supervisor->givePermissionTo(['ViewAny:User', 'Create:User', 'Update:User', 'Delete:User', 'Restore:User']);
 
         $direct = User::factory()->staff()->create(['nama_lengkap' => 'BAWAHAN LANGSUNG', 'area_id' => 1, 'approval_id' => $supervisor->id]);
         $secondLevel = User::factory()->staff()->create(['nama_lengkap' => 'BAWAHAN TINGKAT DUA', 'area_id' => 1, 'approval_id' => $direct->id]);
@@ -256,7 +299,7 @@ class UserModuleDndTest extends TestCase
             'nama_lengkap' => 'Anggota Baru',
             'area_id' => 1,
             'divisi_id' => 1,
-            'role_id' => $this->jabatanId('STAFF'),
+            'jabatan_id' => $this->jabatanId('STAFF'),
             'username' => 'anggota_baru',
             'password' => 'rahasia-kuat-123',
         ];
@@ -389,25 +432,68 @@ class UserModuleDndTest extends TestCase
     public function test_last_super_admin_cannot_be_demoted(): void
     {
         $admin = $this->superAdmin();
-        $this->assertSame(1, User::role('ADMIN')->count());
+        $this->assertSame(1, User::role(Role::SUPER_ADMIN)->count());
+        $other = User::factory()->admin()->create(['area_id' => 1]);
+        $other->delete();
 
+        // Super Admin yang diarsipkan tidak dihitung: akun ini tetap yang terakhir.
         $this->actingAs($admin)->from('/user')
-            ->put("/user/{$admin->id}", $this->payloadFor($admin, ['role_id' => $this->jabatanId('STAFF')]))
+            ->put("/user/{$admin->id}", $this->payloadFor($admin, ['roles' => [$this->roleId(Role::USER)]]))
             ->assertRedirect('/user')
-            ->assertSessionHasErrors('role_id');
+            ->assertSessionHasErrors('roles');
 
         $admin->refresh();
         $this->assertTrue($admin->isAdmin());
         $this->assertTrue($admin->isAdministrator());
 
-        // Once another super admin exists, the demotion is allowed.
-        User::factory()->admin()->create(['area_id' => 1]);
+        // Begitu ada Super Admin lain, ia boleh menurunkan Super Admin itu, tetapi tidak dirinya sendiri.
+        $other->restore();
+        $this->actingAs($admin)->from('/user')
+            ->put("/user/{$admin->id}", $this->payloadFor($admin, ['roles' => [$this->roleId(Role::USER)]]))
+            ->assertSessionHasErrors('roles');
+        $this->assertTrue($admin->fresh()->isAdministrator());
 
         $this->actingAs($admin)
-            ->put("/user/{$admin->id}", $this->payloadFor($admin, ['role_id' => $this->jabatanId('STAFF')]))
+            ->put("/user/{$other->id}", $this->payloadFor($other, ['roles' => [$this->roleId(Role::USER)]]))
             ->assertRedirect('/user')
             ->assertSessionHas('success');
-        $this->assertSame('STAFF', $admin->fresh()->jabatan->name);
+        $this->assertFalse($other->fresh()->isAdmin());
+        $this->assertSame('ADMIN', $other->fresh()->jabatan->name);
+    }
+
+    public function test_granting_super_admin_needs_explicit_confirmation(): void
+    {
+        $employee = User::factory()->staff()->create(['area_id' => 1]);
+        $roles = ['roles' => [$this->roleId(Role::SUPER_ADMIN)]];
+
+        $this->actingAs($this->superAdmin())->from('/user')->put("/user/{$employee->id}", $this->payloadFor($employee, $roles))
+            ->assertSessionHasErrors('confirm_global_access');
+        $this->assertFalse($employee->fresh()->isAdministrator());
+
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, [...$roles, 'confirm_global_access' => '1']))
+            ->assertRedirect('/user')->assertSessionHas('success');
+        $this->assertTrue($employee->fresh()->isAdministrator());
+    }
+
+    public function test_admin_role_needs_business_units_and_loses_them_when_the_role_is_removed(): void
+    {
+        $areaB = Area::create(['name' => 'PT CABANG DUA']);
+        $employee = User::factory()->staff()->create(['area_id' => 1]);
+        $admin = ['roles' => [$this->roleId(Role::USER), $this->roleId(Role::ADMIN)]];
+
+        $this->actingAs($this->superAdmin())->from('/user')->put("/user/{$employee->id}", $this->payloadFor($employee, $admin))
+            ->assertSessionHasErrors('data_access_areas');
+
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, [...$admin, 'data_access_areas' => [1, $areaB->id]]))
+            ->assertRedirect('/user');
+        $employee = $employee->fresh();
+        $this->assertTrue(DataAccessService::isAreaScopedAdmin($employee));
+        $this->assertEqualsCanonicalizing([1, $areaB->id], DataAccessService::allowedAreaIds($employee));
+
+        $this->actingAs($this->superAdmin())->put("/user/{$employee->id}", $this->payloadFor($employee, ['roles' => [$this->roleId(Role::USER)]]))
+            ->assertRedirect('/user');
+        $this->assertFalse($employee->fresh()->isAdmin());
+        $this->assertSame(0, $employee->dataAccessAreas()->count());
     }
 
     public function test_dnd_sync_previews_then_creates_and_updates_users(): void
@@ -421,6 +507,9 @@ class UserModuleDndTest extends TestCase
             'nama_lengkap' => 'BUDI LAMA',
             'area_id' => 1,
         ]);
+        // Peran tambahan yang sudah diatur di aplikasi ini harus bertahan setelah sinkronisasi.
+        $existing->assignRole(Role::TRAINER);
+        $rolesBefore = $existing->fresh()->roles->pluck('name')->all();
         $usersBefore = User::count();
 
         $area = ['id' => 11, 'name' => 'PT DND JAKARTA'];
@@ -502,12 +591,9 @@ class UserModuleDndTest extends TestCase
         $newDivisi = Divisi::where('name', 'SALES DND')->firstOrFail();
         $this->assertTrue(Position::where('name', 'SALES MANAGER')->exists());
         $this->assertTrue(Position::where('name', 'SALES EXECUTIVE')->exists());
-        $newRole = Role::where('name', 'SUPERVISOR GUDANG')->firstOrFail();
-        // New DnD jabatan inherit the STAFF permissions.
-        $this->assertEqualsCanonicalizing(
-            Role::findByName('STAFF', 'web')->permissions->pluck('name')->all(),
-            $newRole->permissions->pluck('name')->all()
-        );
+        // Jabatan baru dari DnD masuk ke master Jabatan, bukan menjadi peran akses.
+        $this->assertTrue(Jabatan::where('name', 'SUPERVISOR GUDANG')->exists());
+        $this->assertFalse(Role::where('name', 'SUPERVISOR GUDANG')->exists());
 
         $this->assertSame($usersBefore + 3, User::count());
 
@@ -520,7 +606,8 @@ class UserModuleDndTest extends TestCase
         $this->assertSame($newDivisi->id, (int) $budi->divisi_id);
         $this->assertSame('SALES MANAGER', $budi->position->name);
         $this->assertSame('MANAGER', $budi->jabatan->name);
-        $this->assertSame(1, $budi->roles()->count());
+        // Sinkronisasi hanya mengganti jabatan; peran aksesnya tidak tersentuh.
+        $this->assertSame($rolesBefore, $budi->roles->pluck('name')->all());
 
         // New users are created, supervisors mapped to approval_id.
         $siti = User::where('username', 'siti')->firstOrFail();
@@ -535,12 +622,12 @@ class UserModuleDndTest extends TestCase
         $this->assertSame('SUPERVISOR GUDANG', $andi->jabatan->name);
         $this->assertSame($siti->id, (int) $andi->approval_id);
 
-        // ADMIN from DnD never becomes a super admin: restricted to its own area.
+        // ADMIN di DnD hanya menjadi jabatan: tidak ada peran admin yang ikut diberikan.
         $dndAdmin = User::where('username', 'dnd_admin')->firstOrFail();
-        $this->assertTrue($dndAdmin->isAdmin());
-        $this->assertSame('selected', $dndAdmin->data_access);
-        $this->assertFalse($dndAdmin->isAdministrator());
-        $this->assertSame([$newArea->id], $dndAdmin->dataAccessAreas()->pluck('areas.id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame('ADMIN', $dndAdmin->jabatan->name);
+        $this->assertSame([Role::USER], $dndAdmin->roles->pluck('name')->all());
+        $this->assertFalse($dndAdmin->isAdmin());
+        $this->assertSame(0, $dndAdmin->dataAccessAreas()->count());
 
         // The local super admin is untouched.
         $this->assertTrue($this->superAdmin()->isAdministrator());

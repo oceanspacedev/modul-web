@@ -73,7 +73,7 @@
                                             // Kolom teks biasa: isinya satu baris, terpotong bila panjang (lengkapnya di tooltip).
                                             $text = match ($key) {
                                                 'divisi' => $document->divisi?->name,
-                                                'jabatan' => $document->role->name ?? 'SEMUA JABATAN',
+                                                'jabatan' => $document->jabatan->name ?? 'SEMUA JABATAN',
                                                 'tipe' => $document->dokumentype?->name,
                                                 default => null,
                                             };

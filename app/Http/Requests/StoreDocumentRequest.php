@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Role;
+use App\Models\Jabatan;
 use App\Services\MaterialQuizService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,8 +27,8 @@ class StoreDocumentRequest extends FormRequest
             'change_note' => ['nullable', 'string', 'max:500'],
             'document_type' => ['required', 'integer', Rule::exists('dokumen_types', 'id')->withoutTrashed()],
             'divisi_id' => ['required', 'integer', Rule::exists('divisis', 'id')->withoutTrashed()],
-            'role_id' => ['required', 'array', 'min:1'],
-            'role_id.*' => ['integer', $this->validTargetRole()],
+            'jabatan_id' => ['required', 'array', 'min:1'],
+            'jabatan_id.*' => ['integer', $this->validTargetJabatan()],
             ...MaterialQuizService::rules(),
         ];
     }
@@ -43,18 +43,18 @@ class StoreDocumentRequest extends FormRequest
             'change_note' => 'catatan perubahan',
             'document_type' => 'tipe dokumen',
             'divisi_id' => 'divisi',
-            'role_id' => 'jabatan',
-            'role_id.*' => 'jabatan',
+            'jabatan_id' => 'jabatan',
+            'jabatan_id.*' => 'jabatan',
         ];
     }
 
     /**
      * 0 berarti untuk semua jabatan.
      */
-    protected function validTargetRole(): \Closure
+    protected function validTargetJabatan(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail) {
-            if ((int) $value !== 0 && ! Role::whereKey($value)->exists()) {
+            if ((int) $value !== 0 && ! Jabatan::whereKey($value)->exists()) {
                 $fail('Jabatan yang dipilih tidak valid.');
             }
         };

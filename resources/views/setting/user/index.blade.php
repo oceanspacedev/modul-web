@@ -10,7 +10,7 @@
 @section('content')
     <section class="content-header">
         <div class="container-fluid">
-            <x-page-header title="User" subtitle="Data karyawan, jabatan, approval line, dan akses datanya." eyebrow="Pengaturan">
+            <x-page-header title="User" subtitle="Data karyawan, jabatan, approval line, dan peran aksesnya." eyebrow="Pengaturan">
                 <x-slot:actions>
                     @can('import', App\Models\User::class)
                         <form action="{{ route('user.dnd.preview') }}" method="POST" class="m-0">
@@ -96,10 +96,12 @@
                                                 'area' => $user->area?->name,
                                                 'posisi' => $user->position?->name,
                                                 'approval' => $user->approval?->nama_lengkap,
-                                                // Cakupan badan usaha hanya berlaku untuk ADMIN.
-                                                'cakupan' => $user->isAdmin()
-                                                    ? ($user->data_access === App\Models\User::DATA_ACCESS_SELECTED ? 'Badan usaha tertentu' : 'Semua badan usaha')
-                                                    : null,
+                                                // Cakupan badan usaha hanya berlaku untuk Super Admin dan Admin.
+                                                'cakupan' => match (true) {
+                                                    $user->isSuperAdmin() => 'Semua badan usaha',
+                                                    $user->isAdmin() => $user->dataAccessAreas->pluck('name')->join(', ') ?: 'Belum dipilih',
+                                                    default => null,
+                                                },
                                                 default => null,
                                             };
                                         @endphp
@@ -129,8 +131,15 @@
                                             @case('jabatan')
                                                 <td data-col="jabatan">
                                                     @if ($user->jabatan)
-                                                        <span class="badge {{ $user->jabatan->name === 'ADMIN' ? 'badge-danger' : 'badge-primary' }}">{{ $user->jabatan->name }}</span>
+                                                        <span class="badge badge-secondary">{{ $user->jabatan->name }}</span>
                                                     @else{!! $emptyCell !!}@endif
+                                                </td>
+                                                @break
+                                            @case('peran')
+                                                <td data-col="peran">
+                                                    @forelse ($user->roles as $role)
+                                                        <span class="badge {{ $role->isAdminRole() ? 'badge-danger' : 'badge-primary' }}">{{ $role->name }}</span>
+                                                    @empty{!! $emptyCell !!}@endforelse
                                                 </td>
                                                 @break
                                             @case('terakhir_aktif')

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -9,15 +10,16 @@ use Illuminate\Support\Facades\DB;
 /**
  * Akses data karyawan per badan usaha (tabel areas, kolom users.area_id), sama dengan DnD.
  *
- * - ADMIN dengan data_access 'all'      => seluruh badan usaha (super admin).
- * - ADMIN dengan data_access 'selected' => hanya badan usaha di user_area_access,
- *                                          ditambah tim (approval line) dan dirinya sendiri.
- * - Non-admin                           => tidak punya akses badan usaha; hanya timnya sendiri.
+ * Cakupan data mengikuti peran sistem (lihat Role), bukan jabatan:
+ *
+ * - Super Admin => seluruh badan usaha.
+ * - Admin       => hanya badan usaha di user_area_access, ditambah tim (approval line) dan dirinya sendiri.
+ * - Peran lain  => tidak punya akses badan usaha; hanya timnya sendiri.
  */
 class DataAccessService
 {
     /** Jabatan atasan yang mengelola tim lewat approval line. */
-    public const SUPERVISOR_ROLES = ['TEAM LEADER', 'COORDINATOR', 'MANAGER', 'CHIEF', 'BOD'];
+    public const SUPERVISOR_JABATAN = ['TEAM LEADER', 'COORDINATOR', 'MANAGER', 'CHIEF', 'BOD'];
 
     /** @var array<int, array<int>> */
     private array $areaMemo = [];
@@ -34,30 +36,27 @@ class DataAccessService
     }
 
     /**
-     * Super admin: ADMIN dengan akses seluruh badan usaha.
+     * Super Admin melihat seluruh badan usaha.
      */
     public static function hasGlobalAccess(?User $user): bool
     {
-        return self::isAdmin($user) && $user->data_access !== User::DATA_ACCESS_SELECTED;
+        return $user?->isSuperAdmin() ?? false;
     }
 
     /**
-     * Minimal satu super admin harus tersisa sebelum role ADMIN / akses seluruh badan usaha dilepas.
+     * Minimal satu Super Admin harus tersisa sebelum peran itu dicabut dari seseorang.
      */
     public static function anotherGlobalAdminExists(User $user): bool
     {
-        return User::query()
-            ->whereKeyNot($user->getKey())
-            ->role(User::ROLE_ADMIN)
-            ->where(fn (Builder $access) => $access
-                ->whereNull('data_access')
-                ->orWhere('data_access', '!=', User::DATA_ACCESS_SELECTED))
-            ->exists();
+        return User::query()->whereKeyNot($user->getKey())->role(Role::SUPER_ADMIN)->exists();
     }
 
+    /**
+     * Admin badan usaha: berperan Admin tanpa peran Super Admin.
+     */
     public static function isAreaScopedAdmin(?User $user): bool
     {
-        return self::isAdmin($user) && $user->data_access === User::DATA_ACCESS_SELECTED;
+        return self::isAdmin($user) && ! self::hasGlobalAccess($user);
     }
 
     /**
@@ -85,7 +84,7 @@ class DataAccessService
             return false;
         }
 
-        return in_array($user->jabatan?->name, self::SUPERVISOR_ROLES, true)
+        return in_array($user->jabatan?->name, self::SUPERVISOR_JABATAN, true)
             || ApprovalScopeService::getManagedUserIdsOneLevelDown((int) $user->getKey()) !== [];
     }
 

@@ -16,6 +16,7 @@ use App\Http\Controllers\DokumenTypeController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HelpdeskSettingController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\JabatanController;
 use App\Http\Controllers\LearningModuleController;
 use App\Http\Controllers\LearningModulePortalController;
 use App\Http\Controllers\LearningModuleQuestionController;
@@ -133,7 +134,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // # OD REPORT (tim Organization Development; Staff melihat datanya sendiri, Leader seluruh tim)
-    Route::prefix('od-report')->name('od-report.')->middleware('can:access-od-report')->group(function () {
+    Route::prefix('od-report')->name('od-report.')->middleware('can:Access:OdReport')->group(function () {
         // Dashboard OD sudah digabung ke Dashboard; alamat lamanya diarahkan ke sana.
         Route::redirect('/', '/dashboard');
         Route::controller(OdReportController::class)->group(function () {
@@ -175,7 +176,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('{documentRequest}', 'destroy')->whereNumber('documentRequest')->name('destroy');
         });
 
-        Route::controller(OdSettingController::class)->prefix('pengaturan')->name('settings.')->middleware('can:manage-od-report')->group(function () {
+        Route::controller(OdSettingController::class)->prefix('pengaturan')->name('settings.')->middleware('can:Manage:OdReport')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('status', 'storeStatus')->name('statuses.store');
             Route::put('status/{status}', 'updateStatus')->whereNumber('status')->name('statuses.update');
@@ -188,7 +189,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // # DOKUMEN BUILDER (tim OD menyusun SOP, IK, JD, SE, MEMO, ... lewat form bertahap dibantu AI)
-    Route::controller(DocumentBuilderController::class)->prefix('dokumen-builder')->name('document-builder.')->middleware('can:access-od-report')->group(function () {
+    Route::controller(DocumentBuilderController::class)->prefix('dokumen-builder')->name('document-builder.')->middleware('can:Access:OdReport')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('buat', 'create')->name('create');
         Route::get('buat/{category}', 'form')->whereNumber('category')->name('form');
@@ -205,7 +206,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // # KATEGORI DOKUMEN (master jenis dokumen OD dan tahapannya; dikelola OD Leader)
-    Route::controller(DocumentCategoryController::class)->prefix('kategori-dokumen')->name('document-category.')->middleware('can:manage-od-report')->group(function () {
+    Route::controller(DocumentCategoryController::class)->prefix('kategori-dokumen')->name('document-category.')->middleware('can:Manage:OdReport')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::get('{category}/edit', 'edit')->whereNumber('category')->name('edit');
@@ -241,13 +242,12 @@ Route::middleware('auth')->group(function () {
     Route::patch('document/{document}/restore', [DocumentController::class, 'restore'])->withTrashed()->name('document.restore');
     Route::resource('document', DocumentController::class)->except('show');
 
-    // # MASTER DATA
-    Route::middleware('can:manage-master-data')->group(function () {
-        Route::resource('divisi', DivisiController::class)->except(['create', 'show', 'edit'])->parameters(['divisi' => 'divisi']);
-        Route::resource('area', AreaController::class)->except(['create', 'show', 'edit']);
-        Route::resource('position', PositionController::class)->except(['create', 'show', 'edit']);
-        Route::resource('dokumentype', DokumenTypeController::class)->except(['create', 'show', 'edit'])->parameters(['dokumentype' => 'dokumentype']);
-    });
+    // # MASTER DATA (tiap master punya hak akses lihat/tambah/ubah/hapus sendiri, dicek di controllernya)
+    Route::resource('divisi', DivisiController::class)->except(['create', 'show', 'edit'])->parameters(['divisi' => 'divisi']);
+    Route::resource('area', AreaController::class)->except(['create', 'show', 'edit']);
+    Route::resource('position', PositionController::class)->except(['create', 'show', 'edit']);
+    Route::resource('jabatan', JabatanController::class)->except(['create', 'show', 'edit']);
+    Route::resource('dokumentype', DokumenTypeController::class)->except(['create', 'show', 'edit'])->parameters(['dokumentype' => 'dokumentype']);
 
     // # USERS (authorized by UserPolicy)
     Route::controller(UserController::class)->prefix('user')->name('user.')->group(function () {
@@ -281,11 +281,14 @@ Route::middleware('auth')->group(function () {
         Route::delete('/', 'disconnect')->name('disconnect');
     });
 
-    // # ROLES & PERMISSIONS
-    Route::middleware('can:manage-roles')->group(function () {
-        Route::post('roles/assign', [RoleController::class, 'assignUserRole'])->name('roles.assign');
-        Route::resource('roles', RoleController::class)->except('show')->parameters(['roles' => 'role']);
+    // # PERAN & HAK AKSES (authorized by RolePolicy)
+    Route::controller(RoleController::class)->prefix('roles')->name('roles.')->group(function () {
+        Route::post('bulk-delete', 'bulkDestroy')->name('bulk-destroy');
+        Route::get('{role}/members/search', 'memberCandidates')->whereNumber('role')->name('members.search');
+        Route::post('{role}/members', 'attachMember')->whereNumber('role')->name('members.store');
+        Route::delete('{role}/members/{user}', 'detachMember')->whereNumber(['role', 'user'])->name('members.destroy');
     });
+    Route::resource('roles', RoleController::class)->parameters(['roles' => 'role'])->whereNumber('role');
 
     // # TRAINING MANAGEMENT (authorized by TrainingPolicy)
     Route::controller(MeetingAccountController::class)->prefix('training/meeting-accounts')->name('training.meeting-accounts.')->group(function () {
@@ -457,7 +460,7 @@ Route::middleware('auth')->group(function () {
             $quizManagementRoutes();
         });
 
-    Route::get('modul-saya', [LearningModulePortalController::class, 'index'])->middleware('can:view-learning-modules')->name('learning.index');
+    Route::get('modul-saya', [LearningModulePortalController::class, 'index'])->middleware('can:View:MyLearningModules')->name('learning.index');
     Route::prefix('modul-saya/{module}')->whereNumber('module')->name('learning.')->middleware($standalone)->scopeBindings()
         ->group($quizParticipantRoutes);
 

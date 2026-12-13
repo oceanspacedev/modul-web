@@ -33,11 +33,11 @@
                 </li>
 
                 {{-- Bahan belajar yang berdiri sendiri: dikelompokkan supaya tidak terbaca sebagai urutan langkah. --}}
-                @canany(['view-videos', 'manage-documents', 'view-documents'])
+                @canany(['ViewAny:Video', 'ViewAny:Document'])
                 <li class="nav-header">Pustaka</li>
                 @endcanany
 
-                @can('view-videos')
+                @can('ViewAny:Video')
                 <li class="nav-item">
                     <a href="/video" class="nav-link {{ ($active ?? '') === 'video' ? 'active' : '' }}">
                         <i class="nav-icon far fa-play-circle"></i>
@@ -46,7 +46,7 @@
                 </li>
                 @endcan
 
-                @canany(['manage-documents', 'view-documents'])
+                @canany(['ViewAny:Document'])
                 <li class="nav-item">
                     <a href="/document" class="nav-link {{ ($active ?? '') === 'document' ? 'active' : '' }}">
                         <i class="nav-icon far fa-file-alt"></i>
@@ -55,11 +55,11 @@
                 </li>
                 @endcanany
 
-                @canany(['manage-trainings', 'view-my-trainings', 'manage-learning-modules', 'view-learning-modules'])
+                @canany(['ViewAny:Training', 'View:MyTrainings', 'ViewAny:LearningModule', 'View:MyLearningModules'])
                 <li class="nav-header">Kegiatan</li>
                 @endcanany
 
-                @canany(['manage-trainings', 'view-my-trainings'])
+                @canany(['ViewAny:Training', 'View:MyTrainings'])
                 <li class="nav-item {{ (($active ?? '') === 'training' || request()->is('training*') || request()->is('my-trainings*')) ? 'menu-open' : '' }}">
                     <a href="#" class="nav-link">
                         <i class="nav-icon fas fa-chalkboard-teacher"></i>
@@ -69,7 +69,7 @@
                         </p>
                     </a>
                     <ul class="nav nav-treeview">
-                        @can('manage-trainings')
+                        @can('ViewAny:Training')
                         <li class="nav-item">
                             <a href="/training" class="nav-link {{ request()->is('training*') ? 'active' : '' }}">
                                 <i class="fas fa-calendar-alt nav-icon"></i>
@@ -77,7 +77,7 @@
                             </a>
                         </li>
                         @endcan
-                        @can('view-my-trainings')
+                        @can('View:MyTrainings')
                         <li class="nav-item">
                             <a href="/my-trainings" class="nav-link {{ request()->is('my-trainings*') ? 'active' : '' }}">
                                 <i class="fas fa-user-graduate nav-icon"></i>
@@ -89,7 +89,7 @@
                 </li>
                 @endcanany
 
-                @canany(['manage-learning-modules', 'view-learning-modules'])
+                @canany(['ViewAny:LearningModule', 'View:MyLearningModules'])
                 <li class="nav-item {{ (($active ?? '') === 'learning-module' || request()->is('learning-module*') || request()->is('modul-saya*')) ? 'menu-open' : '' }}">
                     <a href="#" class="nav-link">
                         <i class="nav-icon fas fa-graduation-cap"></i>
@@ -99,7 +99,7 @@
                         </p>
                     </a>
                     <ul class="nav nav-treeview">
-                        @can('manage-learning-modules')
+                        @can('ViewAny:LearningModule')
                         <li class="nav-item">
                             <a href="{{ route('learning-module.index') }}" class="nav-link {{ request()->is('learning-module*') ? 'active' : '' }}">
                                 <i class="fas fa-tasks nav-icon"></i>
@@ -107,7 +107,7 @@
                             </a>
                         </li>
                         @endcan
-                        @can('view-learning-modules')
+                        @can('View:MyLearningModules')
                         <li class="nav-item">
                             <a href="{{ route('learning.index') }}" class="nav-link {{ request()->is('modul-saya*') ? 'active' : '' }}">
                                 <i class="fas fa-book-reader nav-icon"></i>
@@ -130,7 +130,7 @@
                 @endcanany
 
                 <li class="nav-header">Dokumen</li>
-                @can('manage-od-report')
+                @can('Manage:OdReport')
                 <li class="nav-item">
                     <a href="{{ route('document-category.index') }}" class="nav-link {{ ($active ?? '') === 'document-category' ? 'active' : '' }}">
                         <i class="nav-icon fas fa-tags"></i>
@@ -144,7 +144,7 @@
                         <p>Permintaan Dokumen</p>
                     </a>
                 </li>
-                @can('access-od-report')
+                @can('Access:OdReport')
                 <li class="nav-item">
                     <a href="{{ route('od-report.requests.index') }}" class="nav-link {{ ($active ?? '') === 'od-requests' ? 'active' : '' }}">
                         <i class="nav-icon fas fa-inbox"></i>
@@ -165,7 +165,7 @@
                 </li>
                 @endcan
 
-                @can('access-od-report')
+                @can('Access:OdReport')
                 <li class="nav-header">Report</li>
                 @foreach ([
                     ['od-report.daily.index', 'od-daily', 'fas fa-edit', 'Daily Report'],
@@ -179,7 +179,7 @@
                     </a>
                 </li>
                 @endforeach
-                @can('manage-od-report')
+                @can('Manage:OdReport')
                 <li class="nav-item">
                     <a href="{{ route('od-report.settings.index') }}" class="nav-link {{ ($active ?? '') === 'od-settings' ? 'active' : '' }}">
                         <i class="nav-icon fas fa-cog"></i>
@@ -189,10 +189,10 @@
                 @endcan
                 @endcan
 
-                @canany(['manage-users', 'manage-roles', 'manage-master-data'])
+                @canany(['ViewAny:User', 'ViewAny:Role', ...App\Support\Access\PermissionCatalog::MASTER_DATA_MENUS])
                 <li class="nav-header">Pengaturan</li>
 
-                @can('manage-users')
+                @can('ViewAny:User')
                 <li class="nav-item">
                     <a href="/user" class="nav-link {{ request()->is('user*') ? 'active' : '' }}">
                         <i class="nav-icon fas fa-users"></i>
@@ -201,17 +201,17 @@
                 </li>
                 @endcan
 
-                @can('manage-roles')
+                @can('ViewAny:Role')
                 <li class="nav-item">
                     <a href="/roles" class="nav-link {{ request()->is('roles*') ? 'active' : '' }}">
                         <i class="nav-icon fas fa-user-shield"></i>
-                        <p>Jabatan & Hak Akses</p>
+                        <p>Peran & Hak Akses</p>
                     </a>
                 </li>
                 @endcan
 
-                @can('manage-master-data')
-                <li class="nav-item {{ (request()->is('area*') || request()->is('divisi*') || request()->is('position*') || request()->is('dokumentype*')) ? 'menu-open' : '' }}">
+                @canany(App\Support\Access\PermissionCatalog::MASTER_DATA_MENUS)
+                <li class="nav-item {{ (request()->is('area*') || request()->is('divisi*') || request()->is('position*') || request()->is('jabatan*') || request()->is('dokumentype*')) ? 'menu-open' : '' }}">
                     <a href="#" class="nav-link">
                         <i class="nav-icon fas fa-database"></i>
                         <p>
@@ -220,33 +220,49 @@
                         </p>
                     </a>
                     <ul class="nav nav-treeview">
+                        @can('ViewAny:Area')
                         <li class="nav-item">
                             <a href="/area" class="nav-link {{ request()->is('area*') ? 'active' : '' }}">
                                 <i class="fas fa-building nav-icon"></i>
                                 <p>Area</p>
                             </a>
                         </li>
+                        @endcan
+                        @can('ViewAny:Divisi')
                         <li class="nav-item">
                             <a href="/divisi" class="nav-link {{ request()->is('divisi*') ? 'active' : '' }}">
                                 <i class="fas fa-sitemap nav-icon"></i>
                                 <p>Divisi</p>
                             </a>
                         </li>
+                        @endcan
+                        @can('ViewAny:Position')
                         <li class="nav-item">
                             <a href="/position" class="nav-link {{ request()->is('position*') ? 'active' : '' }}">
                                 <i class="fas fa-briefcase nav-icon"></i>
                                 <p>Posisi</p>
                             </a>
                         </li>
+                        @endcan
+                        @can('ViewAny:Jabatan')
+                        <li class="nav-item">
+                            <a href="/jabatan" class="nav-link {{ request()->is('jabatan*') ? 'active' : '' }}">
+                                <i class="fas fa-id-badge nav-icon"></i>
+                                <p>Jabatan</p>
+                            </a>
+                        </li>
+                        @endcan
+                        @can('ViewAny:DokumenType')
                         <li class="nav-item">
                             <a href="/dokumentype" class="nav-link {{ request()->is('dokumentype*') ? 'active' : '' }}">
                                 <i class="fas fa-file-alt nav-icon"></i>
                                 <p>Tipe Dokumen</p>
                             </a>
                         </li>
+                        @endcan
                     </ul>
                 </li>
-                @endcan
+                @endcanany
                 @endcanany
 
                 @canany(['viewHorizon', 'viewLogViewer', 'manage-ai-settings', 'manage-helpdesk-settings'])

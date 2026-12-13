@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Support\WhatsAppNumber;
 use Illuminate\Http\Client\PendingRequest;
@@ -75,7 +75,7 @@ class DndUserSyncService
             'Area' => $this->missingNames(Area::query()->pluck('name')->all(), $snapshot['areas']),
             'Divisi' => $this->missingNames(Divisi::query()->pluck('name')->all(), $snapshot['divisis']),
             'Posisi' => $this->missingNames(Position::query()->pluck('name')->all(), $snapshot['positions']),
-            'Jabatan' => $this->missingNames(Role::query()->pluck('name')->all(), $snapshot['roles']),
+            'Jabatan' => $this->missingNames(Jabatan::query()->pluck('name')->all(), $snapshot['roles']),
         ];
 
         $lookup = $this->localLookup();
@@ -138,7 +138,7 @@ class DndUserSyncService
             $areaIds = $this->ensureMasters(Area::class, $snapshot['areas']);
             $divisiIds = $this->ensureMasters(Divisi::class, $snapshot['divisis']);
             $positionIds = $this->ensureMasters(Position::class, $snapshot['positions']);
-            $roles = $this->ensureRoles($snapshot['roles']);
+            $jabatans = $this->ensureJabatan($snapshot['roles']);
 
             $lookup = $this->localLookup();
             $created = $updated = $unchanged = 0;
@@ -201,12 +201,10 @@ class DndUserSyncService
                     }
                 }
 
-                $role = $row['role'] ? $roles[$this->key($row['role'])] ?? null : null;
-                if ($role && $user->jabatan?->name !== $role->name) {
-                    $user->assignJabatan($role);
-                    if ($role->name === User::ROLE_ADMIN && DataAccessService::isAreaScopedAdmin($user)) {
-                        $notices[] = "{$label}: jabatan ADMIN dari DnD dibatasi ke badan usahanya sendiri.";
-                    }
+                // Role DnD hanya mengisi jabatan; peran akses di aplikasi ini tidak diubah sinkronisasi.
+                $jabatan = $row['role'] ? $jabatans[$this->key($row['role'])] ?? null : null;
+                if ($jabatan && $user->jabatan?->name !== $jabatan->name) {
+                    $user->assignJabatan($jabatan);
                 }
 
                 $lookup['employee'][$this->key((string) $user->employee_id)] ??= $user;
@@ -312,7 +310,7 @@ class DndUserSyncService
     {
         $lookup = ['employee' => [], 'username' => []];
 
-        foreach (User::withTrashed()->with(['roles', 'area', 'divisi', 'position', 'approval'])->get() as $user) {
+        foreach (User::withTrashed()->with(['jabatan', 'area', 'divisi', 'position', 'approval'])->get() as $user) {
             if (filled($user->employee_id)) {
                 $lookup['employee'][$this->key($user->employee_id)] ??= $user;
             }
@@ -375,27 +373,22 @@ class DndUserSyncService
     }
 
     /**
-     * Jabatan DnD baru dibuat dengan permission STAFF agar karyawannya tetap bisa memakai modul.
+     * Jabatan (role DnD) yang belum ada dibuat sebagai master Jabatan. Peran akses tidak ikut disinkronkan: karyawan
+     * baru mendapat peran dasar, dan perannya diatur di Peran & Hak Akses.
      *
      * @param  array<int, string>  $names
-     * @return array<string, Role>
+     * @return array<string, Jabatan>
      */
-    private function ensureRoles(array $names): array
+    private function ensureJabatan(array $names): array
     {
-        $roles = Role::query()->where('guard_name', 'web')->get()->keyBy(fn (Role $role) => $this->key($role->name))->all();
-        $staffPermissions = Role::findByName(User::ROLE_STAFF, 'web')->permissions;
+        $jabatans = Jabatan::query()->get()->keyBy(fn (Jabatan $jabatan) => $this->key($jabatan->name))->all();
 
         foreach ($names as $name) {
             $name = Str::upper($name);
-
-            if (! isset($roles[$this->key($name)])) {
-                $role = Role::create(['name' => $name, 'guard_name' => 'web', 'level' => Role::JABATAN[$name] ?? null]);
-                $role->syncPermissions($staffPermissions);
-                $roles[$this->key($name)] = $role;
-            }
+            $jabatans[$this->key($name)] ??= Jabatan::create(['name' => $name, 'level' => Jabatan::BUILT_IN[$name] ?? null]);
         }
 
-        return $roles;
+        return $jabatans;
     }
 
     /**

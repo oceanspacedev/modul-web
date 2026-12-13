@@ -269,7 +269,7 @@ class LearningModuleManagementTest extends TestCase
     {
         $module = $this->createModuleWithMaterials();
         $module->update(['is_published' => true]);
-        $module->load(['divisis', 'roles']);
+        $module->load(['divisis', 'jabatans']);
 
         $expected = User::all()->filter(fn (User $user) => $module->isVisibleTo($user))->pluck('id')->sort()->values()->all();
 

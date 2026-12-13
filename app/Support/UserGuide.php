@@ -91,7 +91,7 @@ class UserGuide
             ['id' => 'masuk', 'group' => 'mulai', 'label' => 'Masuk & keluar', 'icon' => 'fas fa-sign-in-alt', 'keywords' => 'login logout keluar kata sandi password otp whatsapp menu tema',
                 'tip' => 'Lupa kata sandi? Masuk lewat <b>WhatsApp</b> dengan kode 6 digit.', 'videos' => ['masuk']],
             ['id' => 'dashboard', 'group' => 'menu', 'label' => 'Dashboard', 'icon' => 'fas fa-th-large', 'keywords' => 'beranda ringkasan statistik',
-                'tip' => 'Isi kartu di Dashboard mengikuti hak akses jabatan Anda.', 'videos' => ['dashboard']],
+                'tip' => 'Isi kartu di Dashboard mengikuti hak akses peran Anda.', 'videos' => ['dashboard']],
             ['id' => 'notifikasi', 'group' => 'menu', 'label' => 'Notifikasi', 'icon' => 'far fa-bell', 'keywords' => 'lonceng unduh download export import hasil',
                 'tip' => 'File hasil export tersedia 7 hari, lalu dihapus otomatis.', 'videos' => ['notifikasi']],
             ['id' => 'video-materi', 'group' => 'pustaka', 'label' => 'Video Materi', 'icon' => 'far fa-play-circle', 'keywords' => 'video upload link youtube google drive pretest posttest kuis',
@@ -128,8 +128,8 @@ class UserGuide
                 'tip' => 'Status yang masih dipakai dokumen tidak bisa dihapus.', 'videos' => ['od-pengaturan']],
             ['id' => 'user', 'group' => 'pengaturan', 'label' => 'User', 'icon' => 'fas fa-users', 'keywords' => 'karyawan pengguna tambah import excel arsip no hp',
                 'tip' => 'Isi <b>No. HP</b> agar user bisa login lewat WhatsApp dan menerima undangan.', 'videos' => ['user']],
-            ['id' => 'jabatan', 'group' => 'pengaturan', 'label' => 'Jabatan & Hak Akses', 'icon' => 'fas fa-user-shield', 'keywords' => 'role izin permission trainer',
-                'tip' => 'Centang <b>Trainer</b> di form user agar ia bisa mengelola pelatihan.', 'videos' => ['jabatan']],
+            ['id' => 'peran', 'group' => 'pengaturan', 'label' => 'Peran & Hak Akses', 'icon' => 'fas fa-user-shield', 'keywords' => 'role izin permission trainer admin super admin',
+                'tip' => 'Tambahkan peran <b>Trainer</b> di form user agar ia bisa mengelola pelatihan.', 'videos' => ['peran']],
             ['id' => 'master-data', 'group' => 'pengaturan', 'label' => 'Master Data', 'icon' => 'fas fa-database', 'keywords' => 'area divisi posisi tipe dokumen badan usaha',
                 'tip' => 'Isi master data dulu sebelum menambah user.', 'videos' => ['master-data']],
             ['id' => 'pengaturan-ai', 'group' => 'sistem', 'label' => 'Pengaturan AI', 'icon' => 'fas fa-robot', 'keywords' => 'gemini openai anthropic api key model soal otomatis',
@@ -146,7 +146,7 @@ class UserGuide
     {
         return [
             ['Tidak bisa login', 'Cek username dan kata sandi, atau masuk lewat WhatsApp. Akun diarsipkan? Hubungi admin.'],
-            ['Menu tidak muncul', 'Jabatan Anda belum punya izinnya. Minta admin mengatur di Jabatan & Hak Akses.'],
+            ['Menu tidak muncul', 'Peran Anda belum punya izinnya. Minta admin mengatur di Peran & Hak Akses.'],
             ['Peserta tidak bisa presensi atau membuka kuis', 'Langkahnya belum dibuka atau jam tutupnya lewat. Buka lagi dari tab Kontrol sesi.'],
             ['Presensi peserta masih "Belum direkap"', 'Presensinya diambil dari Zoom/meeting. Jalankan monitoring saat sesi, lalu periksa pasangan nama dan klik Simpan Presensi di halaman meeting.'],
             ['Undangan WhatsApp tidak terkirim', 'No. HP peserta kosong atau salah. Perbaiki di data user, lalu kirim ulang.'],

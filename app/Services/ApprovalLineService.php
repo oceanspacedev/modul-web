@@ -12,7 +12,7 @@ use App\Models\User;
 class ApprovalLineService
 {
     /** Jabatan yang dikelompokkan sebagai atasan/manajemen. */
-    private const MANAGEMENT_ROLES = [User::ROLE_ADMIN, 'BOD', 'CHIEF', 'MANAGER', 'COORDINATOR', 'TEAM LEADER'];
+    private const MANAGEMENT_JABATAN = ['ADMIN', 'BOD', 'CHIEF', 'MANAGER', 'COORDINATOR', 'TEAM LEADER'];
 
     /**
      * Id user yang boleh dipilih sebagai atasan oleh actor. null = semua user.
@@ -40,7 +40,7 @@ class ApprovalLineService
      */
     public static function groupedOptions(User $actor, ?User $record, ?int $divisiId): array
     {
-        $query = User::with(['roles', 'divisi'])->orderBy('nama_lengkap');
+        $query = User::with(['jabatan', 'divisi'])->orderBy('nama_lengkap');
 
         if ($record?->exists) {
             $query->whereKeyNot($record->getKey());
@@ -61,7 +61,7 @@ class ApprovalLineService
 
         foreach ($query->get() as $user) {
             $label = $user->jabatan ? "{$user->nama_lengkap} ({$user->jabatan->name})" : $user->nama_lengkap;
-            $isManagement = in_array(strtoupper((string) $user->jabatan?->name), self::MANAGEMENT_ROLES, true);
+            $isManagement = in_array(strtoupper((string) $user->jabatan?->name), self::MANAGEMENT_JABATAN, true);
 
             if (! $divisiId) {
                 $groups[$isManagement ? 'Atasan & Manajemen' : 'Karyawan Lainnya'][$user->id] = $label;

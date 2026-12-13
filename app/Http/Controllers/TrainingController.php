@@ -201,7 +201,7 @@ class TrainingController extends Controller
      */
     public function show(Request $request, Training $training): View
     {
-        $canImportDocumentQuestions = $training->hasQuiz() && $request->user()->checkPermissionTo('manage-documents');
+        $canImportDocumentQuestions = $training->hasQuiz() && $request->user()->can('Update:Document');
         $relations = ['trainer', 'questions', 'evaluationQuestions', 'attendanceFields', 'documents.versions', 'documents.dokumentype'];
         if ($canImportDocumentQuestions) {
             $relations['documents.quizModule'] = fn ($query) => $query->withCount('questions');

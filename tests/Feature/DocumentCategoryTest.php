@@ -7,9 +7,11 @@ use App\Models\DocumentDraft;
 use App\Models\DocumentRequest;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -30,7 +32,7 @@ class DocumentCategoryTest extends TestCase
     private function member(string $access, string $name = 'Anggota OD'): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -90,8 +92,8 @@ class DocumentCategoryTest extends TestCase
 
     public function test_only_od_leader_manages_categories(): void
     {
-        $staff = $this->member(User::OD_STAFF);
-        $leader = $this->member(User::OD_LEADER);
+        $staff = $this->member(Role::OD_STAFF);
+        $leader = $this->member(Role::OD_LEADER);
 
         $this->actingAs($staff)->get(route('document-category.index'))->assertRedirect();
         $this->actingAs($staff)->post(route('document-category.store'), ['code' => 'BA', 'name' => 'Berita Acara'])->assertRedirect();
@@ -107,7 +109,7 @@ class DocumentCategoryTest extends TestCase
 
     public function test_leader_attaches_an_example_file_that_requesters_can_open(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $jd = $this->category('JD');
         $ik = $this->category('IK');
 
@@ -151,7 +153,7 @@ class DocumentCategoryTest extends TestCase
 
     public function test_leader_adds_category_and_edits_its_stages(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
 
         $this->actingAs($leader)->post(route('document-category.store'), ['code' => 'BA', 'name' => 'Berita Acara'])
             ->assertRedirect(route('document-category.edit', DocumentCategory::where('code', 'BA')->sole()));
@@ -188,7 +190,7 @@ class DocumentCategoryTest extends TestCase
 
     public function test_request_for_category_without_observation_uses_its_code_pic_and_the_request_statuses(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF JD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF JD');
         DocumentCategory::where('code', 'JD')->sole()->pics()->sync([$staff->id]);
 
         $this->get(route('document-request.create', ['kategori' => 'jd']))->assertOk()->assertSee('Job Description');
@@ -213,7 +215,7 @@ class DocumentCategoryTest extends TestCase
         $this->post(route('document-request.store'), $this->requestPayload('IK', ['idempotency_key' => 'ik-1']))->assertSessionHasErrors('obs_tanggal_1');
 
         // Permintaan memakai tiga status tetap: tahapan kategori ditolak, Selesai menutup dokumen.
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $form = fn (string $stage) => [
             'updated_at' => $request->fresh()->updated_at->toIso8601String(),
             'proses' => [$document->id => ['stage' => $stage, 'file' => UploadedFile::fake()->create('jd.pdf', 50, 'application/pdf')]],
@@ -226,9 +228,9 @@ class DocumentCategoryTest extends TestCase
 
     public function test_category_with_several_pics_assigns_new_requests_in_turn(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
-        $rizal = $this->member(User::OD_STAFF, 'Rizal');
-        $sekar = $this->member(User::OD_STAFF, 'Sekar');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
+        $rizal = $this->member(Role::OD_STAFF, 'Rizal');
+        $sekar = $this->member(Role::OD_STAFF, 'Sekar');
         $lainnya = $this->category('Dokumen Lainnya');
 
         $this->actingAs($leader)->put(route('document-category.update', $lainnya), $this->form($lainnya, ['pic_user_ids' => [$sekar->id, $rizal->id]]))
@@ -262,13 +264,94 @@ class DocumentCategoryTest extends TestCase
         $this->assertSame($rizal->id, $submit('lain-5')->processes()->value('pic_user_id'));
 
         // PIC yang kehilangan akses OD Report dilewati.
-        $rizal->setOdReportAccess(null);
+        $rizal->syncRoles([Role::USER]);
         $this->assertSame($sekar->id, $submit('lain-6')->processes()->value('pic_user_id'));
+    }
+
+    public function test_od_report_documents_do_not_count_as_request_load(): void
+    {
+        $rizal = $this->member(Role::OD_STAFF, 'Rizal');
+        $sekar = $this->member(Role::OD_STAFF, 'Sekar');
+        $lainnya = $this->category('Dokumen Lainnya');
+        $lainnya->pics()->sync([$rizal->id, $sekar->id]);
+
+        // Rizal sedang mengerjakan banyak dokumen OD Report miliknya sendiri (bukan dari pengajuan).
+        foreach (range(1, 5) as $i) {
+            OdDocument::create([
+                'title' => "SOP OD Report {$i}", 'jenis' => 'SOP', 'pic_user_id' => $rizal->id, 'submitted_at' => today(), 'month' => today()->format('Y-m'),
+                'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN)->id,
+            ]);
+        }
+
+        $submit = function (string $key): int {
+            $this->post(route('document-request.store'), $this->requestPayload('Dokumen Lainnya', [
+                'idempotency_key' => $key, 'proses' => [['judul' => "Dokumen {$key}", 'tujuan' => 'Perlu dokumen baru.', 'prioritas' => 'High']],
+            ]))->assertRedirect();
+
+            return (int) DocumentRequest::where('idempotency_key', $key)->sole()->processes()->value('pic_user_id');
+        };
+
+        // Giliran hanya melihat pengajuan: keduanya belum memegang satu pun, jadi tetap bergantian dari Rizal.
+        $this->assertSame($rizal->id, $submit('giliran-1'));
+        $this->assertSame($sekar->id, $submit('giliran-2'));
+        $this->assertSame($rizal->id, $submit('giliran-3'));
+        $this->assertSame($sekar->id, $submit('giliran-4'));
+    }
+
+    public function test_default_pic_migration_fills_only_what_is_still_empty(): void
+    {
+        $migration = require database_path('migrations/2026_12_13_120000_assign_default_pics_to_document_categories.php');
+
+        // Tanpa kedua akun tim OD (instalasi baru, tes): tidak ada yang berubah.
+        $migration->up();
+        $this->assertSame(0, DB::table('document_category_pics')->count());
+
+        $rizal = $this->member(Role::OD_STAFF, 'Rizal');
+        $rizal->update(['username' => 'rizalhamdi']);
+        $sekar = $this->member(Role::OD_LEADER, 'Sekar');
+        $sekar->update(['username' => 'sekarayuningsrikandi']);
+
+        // Pengajuan lama tanpa PIC di tiga kategori, dan satu yang sudah diberi PIC oleh leader.
+        $this->post(route('document-request.store'), $this->requestPayload('Dokumen Lainnya', ['idempotency_key' => 'lama-1']))->assertRedirect();
+        $shared = DocumentRequest::where('idempotency_key', 'lama-1')->sole()->processes()->sole();
+        $this->assertNull($shared->pic_user_id);
+        $old = fn (string $code, ?int $picId = null) => tap($shared->replicate()->forceFill(['jenis' => $code, 'pic_user_id' => $picId, 'title' => "Lama {$code}"]))->save();
+        $ik = $old('IK');
+        $se = $old('SE');
+        $seTaken = $old('SE', $rizal->id);
+        // Kategori SOP sudah diatur sendiri dari halaman Kategori Dokumen.
+        $this->category('SOP')->pics()->sync([$rizal->id]);
+
+        $migration->up();
+
+        $pics = fn (string $code) => $this->category($code)->pics()->pluck('users.id')->sort()->values()->all();
+        $this->assertSame([$rizal->id], $pics('JD'));
+        $this->assertSame([$rizal->id], $pics('IK'));
+        $this->assertSame([$sekar->id], $pics('SE'));
+        $this->assertSame([$sekar->id], $pics('MEMO'));
+        $this->assertSame([$rizal->id], $pics('SOP'), 'Kategori yang sudah diatur tidak ditimpa.');
+        $this->assertEqualsCanonicalizing([$rizal->id, $sekar->id], $pics('Dokumen Lainnya'));
+
+        $this->assertSame($rizal->id, $ik->fresh()->pic_user_id);
+        $this->assertSame($sekar->id, $se->fresh()->pic_user_id);
+        $this->assertSame($rizal->id, $seTaken->fresh()->pic_user_id, 'Dokumen yang sudah ber-PIC tidak dipindahkan.');
+        $this->assertNull($shared->fresh()->pic_user_id, 'Kategori ber-PIC dua orang dibagi leader, bukan migrasi.');
+
+        // Setelahnya staff melihat pengajuan miliknya, dan pengajuan baru langsung masuk ke PIC kategorinya.
+        $this->assertSame(1, DocumentRequest::query()->visibleTo($rizal)->count());
+        $this->assertSame($rizal->id, $this->category('IK')->nextPic()->id);
+        $this->assertSame($sekar->id, $this->category('MEMO')->nextPic()->id);
+
+        // Dijalankan lagi (atau setelah tim mengubah PIC): tidak ada yang ditambah atau ditimpa.
+        $this->category('JD')->pics()->sync([$sekar->id]);
+        $migration->up();
+        $this->assertSame([$sekar->id], $pics('JD'));
+        $this->assertSame(7, DB::table('document_category_pics')->count());
     }
 
     public function test_a_category_used_only_by_builder_drafts_is_locked_and_says_so(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $used = DocumentCategory::create(['code' => 'BA', 'name' => 'Berita Acara', 'is_active' => true, 'sort' => 99]);
         $fresh = DocumentCategory::create(['code' => 'SPK', 'name' => 'Surat Perintah Kerja', 'is_active' => true, 'sort' => 98]);
         DocumentDraft::create(['document_category_id' => $used->id, 'user_id' => $leader->id, 'title' => 'Berita Acara Serah Terima']);
@@ -298,7 +381,7 @@ class DocumentCategoryTest extends TestCase
 
     public function test_category_stages_only_move_manual_documents_and_used_codes_are_locked(): void
     {
-        $leader = $this->member(User::OD_LEADER);
+        $leader = $this->member(Role::OD_LEADER);
         $this->post(route('document-request.store'), $this->requestPayload('JD'));
         $fromRequest = OdDocument::sole();
         $manual = OdDocument::create([

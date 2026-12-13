@@ -5,9 +5,11 @@
         <div class="container-fluid">
             <x-page-header title="Area" subtitle="Badan usaha yang terdaftar beserta jumlah karyawannya." eyebrow="Pengaturan / Master Data">
                 <x-slot:actions>
-                    <button type="button" class="btn btn-primary" data-record-add="#areaPanel">
-                        <i class="fas fa-plus"></i> Tambah Area
-                    </button>
+                    @can('Create:Area')
+                        <button type="button" class="btn btn-primary" data-record-add="#areaPanel">
+                            <i class="fas fa-plus"></i> Tambah Area
+                        </button>
+                    @endcan
                 </x-slot:actions>
             </x-page-header>
         </div>
@@ -18,12 +20,14 @@
             <x-flash :with-errors="false" />
 
             @include('setting.partials.master-table', [
-                'routeBase' => 'area', 'noun' => 'area', 'emptyIcon' => 'fa-building',
+                'routeBase' => 'area', 'subject' => 'Area', 'noun' => 'area', 'emptyIcon' => 'fa-building',
                 'emptyText' => 'Tambahkan badan usaha pertama untuk mulai mengelompokkan karyawan.', 'addLabel' => 'Tambah Area', 'panel' => '#areaPanel',
             ])
         </div>
     </section>
 
+    {{-- Panel tambah/edit hanya untuk yang boleh menambah atau mengubah. --}}
+    @canany(['Create:Area', 'Update:Area'])
     <x-record-panel id="areaPanel" noun="Area" :store-url="route('area.store')" :update-url="route('area.update', '__ID__')">
         <div class="form-group mb-0">
             <label for="name">Nama Area <span class="text-danger">*</span></label>
@@ -34,4 +38,5 @@
             @enderror
         </div>
     </x-record-panel>
+    @endcanany
 @endsection

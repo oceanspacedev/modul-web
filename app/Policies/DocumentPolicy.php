@@ -9,27 +9,27 @@ class DocumentPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->checkPermissionTo('view-documents') || $user->checkPermissionTo('manage-documents');
+        return $user->checkPermissionTo('ViewAny:Document');
     }
 
     public function view(User $user, Document $document): bool
     {
-        return $this->viewAny($user);
+        return $user->checkPermissionTo('View:Document');
     }
 
     public function create(User $user): bool
     {
-        return $user->checkPermissionTo('manage-documents');
+        return $user->checkPermissionTo('Create:Document');
     }
 
     public function update(User $user, Document $document): bool
     {
-        return $user->checkPermissionTo('manage-documents');
+        return $user->checkPermissionTo('Update:Document');
     }
 
     public function delete(User $user, Document $document): bool
     {
-        return $user->checkPermissionTo('manage-documents');
+        return $user->checkPermissionTo('Delete:Document');
     }
 
     /**
@@ -37,6 +37,6 @@ class DocumentPolicy
      */
     public function restore(User $user, ?Document $document = null): bool
     {
-        return $user->checkPermissionTo('manage-documents');
+        return $user->checkPermissionTo('Restore:Document');
     }
 }

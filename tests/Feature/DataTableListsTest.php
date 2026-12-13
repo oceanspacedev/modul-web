@@ -9,6 +9,7 @@ use App\Models\Document;
 use App\Models\DocumentCategory;
 use App\Models\DocumentDraft;
 use App\Models\DokumenType;
+use App\Models\Jabatan;
 use App\Models\LearningModule;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
@@ -144,7 +145,7 @@ class DataTableListsTest extends TestCase
     // query-nya yang diperiksa.
     public function test_status_tab_counts_select_only_the_grouped_column(): void
     {
-        $this->admin->setOdReportAccess(User::OD_LEADER);
+        $this->admin->assignRole(Role::OD_LEADER);
         $grouped = [];
         DB::listen(function ($query) use (&$grouped) {
             if (str_contains($query->sql, 'group by')) {
@@ -165,9 +166,9 @@ class DataTableListsTest extends TestCase
     {
         $finance = Divisi::create(['name' => 'Finance', 'area_id' => 1]);
         $sop = DokumenType::create(['name' => 'SOP']);
-        $staff = Role::findByName('STAFF', 'web');
+        $staff = Jabatan::named('STAFF');
 
-        Document::create(['name' => 'Alur Kas', 'divisi_id' => $finance->id, 'document_type' => $sop->id, 'path' => 'kas.pdf', 'role_id' => $staff->id, 'version' => 3]);
+        Document::create(['name' => 'Alur Kas', 'divisi_id' => $finance->id, 'document_type' => $sop->id, 'path' => 'kas.pdf', 'jabatan_id' => $staff->id, 'version' => 3]);
         Document::create(['name' => 'Buku Saku', 'divisi_id' => 1, 'document_type' => 1, 'path' => 'saku.pdf', 'is_active' => false]);
         $deleted = Document::create(['name' => 'Catatan Lama', 'divisi_id' => 1, 'document_type' => 1, 'path' => 'lama.pdf']);
         $deleted->delete();
@@ -185,8 +186,8 @@ class DataTableListsTest extends TestCase
         // Parameter lama (divisi_id, doctype_id) tetap berlaku.
         $this->assertSame(['Alur Kas'], $this->primary('document.index', 'nama', ['divisi_id' => $finance->id]));
         $this->assertSame(['Alur Kas'], $this->primary('document.index', 'nama', ['doctype_id' => $sop->id]));
-        $this->assertSame(['Alur Kas'], $this->primary('document.index', 'nama', ['role_id' => $staff->id]));
-        $this->assertSame(['Buku Saku'], $this->primary('document.index', 'nama', ['role_id' => 'semua']));
+        $this->assertSame(['Alur Kas'], $this->primary('document.index', 'nama', ['jabatan_id' => $staff->id]));
+        $this->assertSame(['Buku Saku'], $this->primary('document.index', 'nama', ['jabatan_id' => 'semua']));
         $this->assertSame(['Buku Saku'], $this->primary('document.index', 'nama', ['status' => 'nonaktif']));
         $this->assertSame(['Alur Kas', 'Buku Saku'], $this->primary('document.index', 'nama', ['kuis' => 'tidak']));
         $this->assertSame([], $this->primary('document.index', 'nama', ['kuis' => 'ada']));
@@ -209,9 +210,9 @@ class DataTableListsTest extends TestCase
     public function test_approval_document_list_keeps_old_links_and_respects_who_may_see_what(): void
     {
         $leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $leader->setOdReportAccess(User::OD_LEADER);
+        $leader->assignRole(Role::OD_LEADER);
         $staff = User::factory()->staff()->create(['nama_lengkap' => 'STAFF OD']);
-        $staff->setOdReportAccess(User::OD_STAFF);
+        $staff->assignRole(Role::OD_STAFF);
         $open = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
         $done = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE);
 
@@ -284,9 +285,9 @@ class DataTableListsTest extends TestCase
     public function test_document_builder_list_filters_by_category_author_and_department(): void
     {
         $leader = User::factory()->staff()->create(['nama_lengkap' => 'LEADER OD']);
-        $leader->setOdReportAccess(User::OD_LEADER);
+        $leader->assignRole(Role::OD_LEADER);
         $staff = User::factory()->staff()->create(['nama_lengkap' => 'STAFF OD']);
-        $staff->setOdReportAccess(User::OD_STAFF);
+        $staff->assignRole(Role::OD_STAFF);
         $policy = DocumentCategory::create(['code' => 'KEB', 'name' => 'Kebijakan', 'is_active' => true, 'sort' => 98]);
         $form = DocumentCategory::create(['code' => 'FRM', 'name' => 'Formulir', 'is_active' => true, 'sort' => 99]);
 

@@ -4,11 +4,10 @@ namespace App\Imports;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
-use App\Services\DataAccessService;
 use App\Support\WhatsAppNumber;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +18,8 @@ use Throwable;
 
 /**
  * Import Excel karyawan dengan kolom yang sama seperti DnD: user dicocokkan lewat id_karyawan lalu username,
- * area/divisi/posisi dibuat bila belum ada, jabatan (role) harus sudah ada.
+ * area/divisi/posisi dibuat bila belum ada, jabatan harus sudah ada. Peran akses tidak diubah impor: user baru
+ * mendapat peran dasar, selebihnya diatur di Peran & Hak Akses.
  *
  * Baris yang bermakna ganda ditolak dengan nomor barisnya, bukan ditebak: ID karyawan dan username yang menunjuk dua
  * orang berbeda, nama yang sama dengan user lain tanpa username, user yang muncul dua kali di file, dan approval yang
@@ -108,12 +108,12 @@ class UserImport implements ToModel, WithHeadingRow
         }
 
         $roleInput = Str::squish((string) $this->value($row, ['role', 'role_name', 'jabatan']));
-        $role = $roleInput === '' ? null : Role::query()
+        $jabatan = $roleInput === '' ? null : Jabatan::query()
             ->whereRaw('LOWER(name) = ?', [Str::lower($roleInput)])
             ->orWhereRaw("LOWER(REPLACE(name, ' ', '')) = ?", [Str::lower(str_replace(' ', '', $roleInput))])
             ->first();
-        if (! $role) {
-            throw new Exception('Jabatan (role) "'.($roleInput ?: '-').'" tidak ditemukan');
+        if (! $jabatan) {
+            throw new Exception('Jabatan "'.($roleInput ?: '-').'" tidak ditemukan');
         }
 
         $area = $this->master(Area::class, (string) $this->value($row, ['area', 'area_name']));
@@ -140,10 +140,6 @@ class UserImport implements ToModel, WithHeadingRow
         if ($user) {
             if ($user->trashed()) {
                 $user->restore();
-            }
-
-            if ($role->name !== User::ROLE_ADMIN && DataAccessService::hasGlobalAccess($user) && ! DataAccessService::anotherGlobalAdminExists($user)) {
-                throw new Exception('Minimal harus ada satu super admin; jabatan ADMIN tidak dilepas');
             }
 
             $data = [
@@ -192,9 +188,9 @@ class UserImport implements ToModel, WithHeadingRow
             ]);
         }
 
-        // ADMIN dari import tidak pernah otomatis menjadi super admin (dibatasi ke badan usahanya sendiri).
-        if ($user->jabatan?->isNot($role)) {
-            $user->assignJabatan($role);
+        // Jabatan hanya keterangan karyawan; peran aksesnya tidak ikut berubah.
+        if ((int) $user->jabatan_id !== (int) $jabatan->id) {
+            $user->assignJabatan($jabatan);
         }
 
         $this->importedRows[$user->id] = $this->rowNumber;

@@ -4,7 +4,7 @@
         <option value="{{ $value }}" @selected($month === $value)>{{ App\Support\OdWeek::monthLabel($value) }}</option>
     @endforeach
 </select>
-@if ($members->count() > 1 || auth()->user()->can('manage-od-report'))
+@if ($members->count() > 1 || auth()->user()->can('Manage:OdReport'))
     <select name="user" class="custom-select custom-select-sm" style="width: 190px;" onchange="this.form.submit()" aria-label="Anggota">
         <option value="">Semua anggota</option>
         @foreach ($members as $member)

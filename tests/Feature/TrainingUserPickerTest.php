@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\Jabatan;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\Training;
 use App\Models\User;
 use Tests\TestCase;
@@ -30,7 +30,7 @@ class TrainingUserPickerTest extends TestCase
             'password_confirmation' => 'Secret-Pass-123',
             'area_id' => $area->id,
             'divisi_id' => $divisi->id,
-            'role_id' => Role::findByName('STAFF', 'web')->id,
+            'jabatan_id' => Jabatan::named('STAFF')->id,
             'position_id' => $position->id,
         ])->assertSessionHasNoErrors();
 

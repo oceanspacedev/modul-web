@@ -1,7 +1,7 @@
 @extends('layout.main_template')
 
 @php
-    $isLeader = auth()->user()->can('manage-od-report');
+    $isLeader = auth()->user()->can('Manage:OdReport');
     // Satu kolom satu data, dan kolom yang tampil dipilih sendiri oleh pengguna (App\Support\OdDocumentTable).
     $columns = $table->columns();
     $emptyCell = '<span class="dt-empty" aria-label="Kosong">–</span>';

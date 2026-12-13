@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\OdActivity;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -25,7 +26,7 @@ class OdActivityTest extends TestCase
     private function member(string $access, string $name): User
     {
         $user = User::factory()->staff()->create(['nama_lengkap' => $name]);
-        $user->setOdReportAccess($access);
+        $user->assignRole($access);
 
         return $user->fresh();
     }
@@ -44,7 +45,7 @@ class OdActivityTest extends TestCase
 
     public function test_activity_starts_as_draft_and_simpan_laporan_saves_it(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
 
         $this->actingAs($staff)->post(route('od-report.daily.store'), [
             'date' => '2026-11-11', 'name' => 'Review IK gudang', 'result' => 'On Progress', 'kendala' => 'Menunggu PIC',
@@ -66,7 +67,7 @@ class OdActivityTest extends TestCase
 
     public function test_past_day_activity_is_saved_right_away_and_old_drafts_are_saved_on_open(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
         $old = $this->activity($staff, '2026-11-09', 'Draft kemarin', ['saved_at' => null]);
 
         $this->actingAs($staff)->post(route('od-report.daily.store'), ['date' => '2026-11-10', 'name' => 'Lupa input', 'result' => 'Done']);
@@ -81,8 +82,8 @@ class OdActivityTest extends TestCase
 
     public function test_drafts_can_be_reordered_and_staff_cannot_touch_others_activities(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         $first = $this->activity($staff, '2026-11-11', 'Satu', ['saved_at' => null, 'sort' => 1]);
         $second = $this->activity($staff, '2026-11-11', 'Dua', ['saved_at' => null, 'sort' => 2]);
 
@@ -96,8 +97,8 @@ class OdActivityTest extends TestCase
 
     public function test_activity_cannot_link_a_document_the_user_cannot_see(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
         $document = OdDocument::create([
             'title' => 'SOP rahasia', 'jenis' => 'SOP', 'pic_user_id' => $other->id, 'submitted_at' => today(), 'month' => '2026-11',
             'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN)->id,
@@ -111,9 +112,9 @@ class OdActivityTest extends TestCase
 
     public function test_weekly_merges_the_same_job_in_a_week_and_staff_only_sees_their_own(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $other = $this->member(User::OD_STAFF, 'STAFF LAIN');
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $other = $this->member(Role::OD_STAFF, 'STAFF LAIN');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $this->activity($staff, '2026-11-09', 'Drafting IK Retur', ['result' => 'On Progress', 'kendala' => 'Data belum lengkap']);
         $this->activity($staff, '2026-11-10', 'Drafting IK Retur', ['result' => 'Done']);
         $this->activity($staff, '2026-11-03', 'Drafting IK Retur', ['result' => 'On Progress']);
@@ -130,9 +131,9 @@ class OdActivityTest extends TestCase
 
     public function test_daily_text_is_the_afternoon_briefing_per_person(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'Sekar Ayuning');
-        $staff = $this->member(User::OD_STAFF, 'Rizal Hamdi');
-        $this->member(User::OD_STAFF, 'Tanpa Kerja');
+        $leader = $this->member(Role::OD_LEADER, 'Sekar Ayuning');
+        $staff = $this->member(Role::OD_STAFF, 'Rizal Hamdi');
+        $this->member(Role::OD_STAFF, 'Tanpa Kerja');
         $this->activity($leader, '2026-11-11', 'Review SOP', ['saved_at' => null, 'result' => 'On Progress', 'kendala' => 'masuk review bu thia']);
         $this->activity($leader, '2026-11-11', 'Rekap absensi');
         $this->activity($staff, '2026-11-11', 'Drafting IK Retur');
@@ -150,7 +151,7 @@ class OdActivityTest extends TestCase
 
     public function test_dashboard_and_monthly_render_with_data(): void
     {
-        $leader = $this->member(User::OD_LEADER, 'LEADER OD');
+        $leader = $this->member(Role::OD_LEADER, 'LEADER OD');
         $this->activity($leader, '2026-11-11', 'Review SOP');
         $this->activity($leader, '2026-11-02', 'Tahan dulu', ['result' => 'Hold']);
         OdDocument::create([
@@ -166,7 +167,7 @@ class OdActivityTest extends TestCase
 
     public function test_od_dashboard_is_part_of_the_main_dashboard(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
         $this->activity($staff, '2026-11-10', 'Drafting IK');
 
         $this->actingAs($staff)->get('/od-report')->assertRedirect('/dashboard');
@@ -185,11 +186,12 @@ class OdActivityTest extends TestCase
 
     public function test_od_member_without_dashboard_permission_still_gets_the_od_dashboard(): void
     {
-        $staff = $this->member(User::OD_STAFF, 'STAFF OD');
-        $staff->syncRoles([]);
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        // Tanpa peran dasar (pembawa View:Dashboard), hanya OD Staff.
+        $staff->syncRoles([Role::OD_STAFF]);
         $staff = $staff->fresh();
 
-        $this->assertFalse($staff->can('view-dashboard'));
+        $this->assertFalse($staff->can('View:Dashboard'));
         $this->assertSame(route('dashboard'), $staff->homeUrl());
         $this->actingAs($staff)->get(route('dashboard'))->assertOk()
             ->assertSee('Isi Daily')->assertDontSee('Penonton Video Materi');

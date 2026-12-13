@@ -187,7 +187,7 @@ class OdRequestController extends Controller
 
     public function destroy(Request $request, DocumentRequest $documentRequest): RedirectResponse
     {
-        throw_unless($request->user()->can('manage-od-report'), AuthorizationException::class);
+        throw_unless($request->user()->can('Manage:OdReport'), AuthorizationException::class);
 
         $documentRequest->processes()->each(fn (OdDocument $p) => $p->delete());
         $documentRequest->delete();

@@ -363,7 +363,7 @@ class OdSheetImport
             return $only($exact);
         }
 
-        [$leaders, $staff] = $members->partition(fn (User $user) => $user->can('manage-od-report'));
+        [$leaders, $staff] = $members->partition(fn (User $user) => $user->can('Manage:OdReport'));
 
         return match (true) {
             Str::contains($position, 'LEADER') => $only($leaders),

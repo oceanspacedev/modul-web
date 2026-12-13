@@ -1,14 +1,14 @@
+@use('App\Models\Role')
 @php
     $isEdit = $user->exists;
-    $selectedRoleId = (string) old('role_id', $user->jabatan?->id);
+    $selectedJabatanId = (string) old('jabatan_id', $user->jabatan_id);
     $selectedApprovalId = (string) old('approval_id', $isEdit ? $user->approval_id : ($approvalLocked ? auth()->id() : ''));
-    $isGlobalAdminRecord = $isEdit && $user->isAdmin() && $user->data_access !== \App\Models\User::DATA_ACCESS_SELECTED;
-    $dataAccess = old('data_access', $isEdit && $user->isAdmin() ? $user->data_access : \App\Models\User::DATA_ACCESS_SELECTED);
+    $isSuperAdminRecord = $isEdit && $user->isSuperAdmin();
+    // Pengguna baru: peran dasar sudah terpilih, sama dengan yang ia dapat bila kolom ini tidak diubah.
+    $selectedRoleIds = collect(old('roles', $isEdit ? $user->roles->pluck('id')->all() : $roles->where('name', Role::USER)->pluck('id')->all()))
+        ->map(fn ($id) => (string) $id)->all();
     $dataAccessAreaIds = collect(old('data_access_areas', $isEdit ? $user->dataAccessAreas->pluck('id')->all() : []))->map(fn ($id) => (string) $id)->all();
-    // Hak impersonate bisa datang dari jabatan ATAU grant langsung; yang dipakai policy adalah hak efektif.
-    $impersonateEfektif = $isEdit && $user->checkPermissionTo(\App\Models\User::IMPERSONATE_PERMISSION);
-    $impersonateDariJabatan = $impersonateEfektif && ! $user->canImpersonateDirectly();
-    $impersonateDitampilkan = $impersonateDariJabatan ? true : old('impersonate', $impersonateEfektif);
+    $directPermissions = $isEdit ? $user->getDirectPermissions()->pluck('name') : collect();
 @endphp
 
 <div class="card">
@@ -64,15 +64,16 @@
                 <small class="form-text text-muted">Divisi tidak harus sama dengan Area karyawan.</small>
             </div>
             <div class="form-group col-lg-6">
-                <label for="role_id">Jabatan <span class="text-danger">*</span></label>
-                <select class="form-control select2 @error('role_id') is-invalid @enderror" id="role_id" name="role_id" style="width: 100%;" required>
+                <label for="jabatan_id">Jabatan <span class="text-danger">*</span></label>
+                <select class="form-control select2 @error('jabatan_id') is-invalid @enderror" id="jabatan_id" name="jabatan_id" style="width: 100%;" required>
                     <option value="">-- Pilih Jabatan --</option>
-                    @foreach ($roles as $role)
-                        <option value="{{ $role->id }}" data-admin="{{ $role->name === 'ADMIN' ? 1 : 0 }}" data-requires-approval="{{ $role->requires_approval ? 1 : 0 }}"
-                            @selected($selectedRoleId === (string) $role->id)>{{ $role->name }}</option>
+                    @foreach ($jabatans as $jabatan)
+                        <option value="{{ $jabatan->id }}" data-requires-approval="{{ $jabatan->requires_approval ? 1 : 0 }}"
+                            @selected($selectedJabatanId === (string) $jabatan->id)>{{ $jabatan->name }}</option>
                     @endforeach
                 </select>
-                <x-field-error name="role_id" />
+                <x-field-error name="jabatan_id" />
+                <small class="form-text text-muted">Jabatan karyawan di perusahaan. Hak aksesnya diatur lewat Peran Akses di bawah.</small>
             </div>
             <div class="form-group col-lg-6">
                 <label for="position_id">Posisi</label>
@@ -108,51 +109,6 @@
     </div>
 </div>
 
-@if ($canManageDataAccess)
-    <div class="card d-none" id="dataAccessCard">
-        <div class="card-header">
-            <div class="min-w-0">
-                <h3 class="card-title">Akses Data</h3>
-                <p class="section-subtitle">Tentukan badan usaha yang datanya dapat dilihat dan dikelola admin ini.</p>
-            </div>
-        </div>
-        <div class="card-body">
-            <div class="form-group">
-                <label class="d-block">Cakupan Badan Usaha <span class="text-danger">*</span></label>
-                <div class="btn-group btn-group-toggle segmented" data-toggle="buttons">
-                    <label class="btn btn-sm {{ $dataAccess === 'all' ? 'active' : '' }}">
-                        <input type="radio" name="data_access" value="all" autocomplete="off" @checked($dataAccess === 'all')> Semua Badan Usaha
-                    </label>
-                    <label class="btn btn-sm {{ $dataAccess === 'selected' ? 'active' : '' }}">
-                        <input type="radio" name="data_access" value="selected" autocomplete="off" @checked($dataAccess === 'selected')> Badan Usaha Tertentu
-                    </label>
-                </div>
-                <x-field-error name="data_access" />
-            </div>
-            @unless ($isGlobalAdminRecord)
-                <div class="form-group d-none" id="confirmGlobalAccess">
-                    <div class="custom-control custom-checkbox">
-                        <input type="checkbox" class="custom-control-input" id="confirm_global_access" name="confirm_global_access" value="1" @checked(old('confirm_global_access'))>
-                        <label class="custom-control-label" for="confirm_global_access">Saya yakin menjadikan karyawan ini super admin</label>
-                    </div>
-                    <x-field-error name="confirm_global_access" />
-                    <small class="form-text text-muted">Super admin melihat dan mengelola data karyawan di semua badan usaha, dan dapat memberikan jabatan ADMIN kepada karyawan lain. Pilih Badan Usaha Tertentu bila admin cukup mengelola badan usaha tertentu.</small>
-                </div>
-            @endunless
-            <div class="form-group mb-0" id="dataAccessAreasGroup">
-                <label for="data_access_areas">Badan Usaha <span class="text-danger">*</span></label>
-                <select class="form-control select2 @error('data_access_areas') is-invalid @enderror" id="data_access_areas" name="data_access_areas[]" multiple style="width: 100%;">
-                    @foreach ($allAreas as $area)
-                        <option value="{{ $area->id }}" @selected(in_array((string) $area->id, $dataAccessAreaIds, true))>{{ $area->name }}</option>
-                    @endforeach
-                </select>
-                <x-field-error name="data_access_areas[]" />
-                <small class="form-text text-muted">Admin melihat karyawan di badan usaha ini, ditambah anggota timnya sendiri.</small>
-            </div>
-        </div>
-    </div>
-@endif
-
 <div class="row">
     <div class="col-lg-6">
         <div class="card">
@@ -179,44 +135,69 @@
             </div>
         </div>
     </div>
-    @if ($canManageTrainer)
+    @if ($canAssignRoles)
         <div class="col-lg-6">
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">Hak Akses Tambahan</h3>
+                    <div class="min-w-0">
+                        <h3 class="card-title">Peran Akses</h3>
+                        <p class="section-subtitle">Menentukan apa yang boleh dilakukan pengguna ini di aplikasi. Boleh lebih dari satu; hak aksesnya digabung.</p>
+                    </div>
                 </div>
                 <div class="card-body">
-                    <input type="hidden" name="trainer" value="0">
-                    <div class="custom-control custom-checkbox">
-                        <input type="checkbox" class="custom-control-input" id="trainer" name="trainer" value="1" @checked(old('trainer', $isEdit && $user->isTrainer()))>
-                        <label class="custom-control-label" for="trainer">Trainer</label>
-                    </div>
-                    <small class="form-text text-muted">Memberi akses kelola training, video, dan dokumen di luar hak akses jabatannya.</small>
-
-                    <input type="hidden" name="impersonate" value="0">
-                    <div class="custom-control custom-checkbox mt-3">
-                        <input type="checkbox" class="custom-control-input" id="impersonate" name="impersonate" value="1" @checked($impersonateDitampilkan) @disabled($impersonateDariJabatan)>
-                        <label class="custom-control-label" for="impersonate">Masuk sebagai User Lain (Impersonate)</label>
-                    </div>
-                    <small class="form-text text-muted">
-                        @if ($impersonateDariJabatan)
-                            Hak ini berasal dari jabatan {{ $user->jabatan?->name }} sehingga tidak bisa diubah di sini. Cabut lewat hak akses jabatan.
-                        @else
-                            Boleh masuk sebagai user lain yang bisa ia kelola.
-                        @endif
-                    </small>
-
-                    <div class="form-group mt-3 mb-0">
-                        <label for="od_access">OD Report</label>
-                        <select class="form-control @error('od_access') is-invalid @enderror" id="od_access" name="od_access">
-                            <option value="">Tidak ada akses</option>
-                            @foreach (App\Models\User::OD_ACCESS as $value => $label)
-                                <option value="{{ $value }}" @selected(old('od_access', $isEdit ? $user->odReportAccess() : null) === $value)>{{ $label }}</option>
+                    <div class="form-group">
+                        <input type="hidden" name="roles_submitted" value="1">
+                        <label for="roles">Peran <span class="text-danger">*</span></label>
+                        <select class="form-control select2 @error('roles') is-invalid @enderror" id="roles" name="roles[]" multiple style="width: 100%;" required
+                            data-placeholder="Pilih peran">
+                            @foreach ($roles as $role)
+                                <option value="{{ $role->id }}" data-role="{{ $role->name }}" @selected(in_array((string) $role->id, $selectedRoleIds, true))>{{ $role->name }}</option>
                             @endforeach
                         </select>
-                        <x-field-error name="od_access" />
-                        <small class="form-text text-muted">Staff: laporan & dokumen miliknya. Leader: seluruh tim + pengaturan.</small>
+                        <x-field-error name="roles[]" />
+                        <small class="form-text text-muted">
+                            @can('viewAny', Role::class)
+                                Isi tiap peran diatur di <a href="{{ route('roles.index') }}" target="_blank" rel="noopener">Peran &amp; Hak Akses</a>.
+                            @else
+                                Isi tiap peran diatur di menu Peran &amp; Hak Akses.
+                            @endcan
+                            @unless ($canManageDataAccess) Peran Super Admin dan Admin hanya dapat diberikan oleh Super Admin.@endunless
+                        </small>
                     </div>
+
+                    @if ($canManageDataAccess)
+                        @unless ($isSuperAdminRecord)
+                            <div class="form-group d-none" id="confirmGlobalAccess">
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input" id="confirm_global_access" name="confirm_global_access" value="1" @checked(old('confirm_global_access'))>
+                                    <label class="custom-control-label" for="confirm_global_access">Saya yakin menjadikan pengguna ini Super Admin</label>
+                                </div>
+                                <x-field-error name="confirm_global_access" />
+                                <small class="form-text text-muted">Super Admin memiliki semua hak akses, melihat seluruh badan usaha, dan dapat memberikan peran Super Admin atau Admin kepada pengguna lain. Pilih peran Admin bila cukup mengelola badan usaha tertentu.</small>
+                            </div>
+                        @endunless
+                        <div class="form-group d-none mb-0" id="dataAccessAreasGroup">
+                            <label for="data_access_areas">Badan Usaha yang Dikelola <span class="text-danger">*</span></label>
+                            <select class="form-control select2 @error('data_access_areas') is-invalid @enderror" id="data_access_areas" name="data_access_areas[]" multiple style="width: 100%;">
+                                @foreach ($allAreas as $area)
+                                    <option value="{{ $area->id }}" @selected(in_array((string) $area->id, $dataAccessAreaIds, true))>{{ $area->name }}</option>
+                                @endforeach
+                            </select>
+                            <x-field-error name="data_access_areas[]" />
+                            <small class="form-text text-muted">Berlaku untuk peran Admin: ia melihat karyawan di badan usaha ini, ditambah anggota timnya sendiri.</small>
+                        </div>
+                    @endif
+
+                    @if ($directPermissions->isNotEmpty())
+                        <div class="alert alert-light mt-3 mb-0">
+                            <strong>Hak akses di luar peran.</strong> Pengguna ini masih memegang hak akses yang diberikan langsung ke orangnya:
+                            {{ $directPermissions->map(fn ($name) => App\Support\Access\PermissionCatalog::label($name))->join('; ') }}.
+                            <div class="custom-control custom-checkbox mt-2">
+                                <input type="checkbox" class="custom-control-input" id="revoke_direct_permissions" name="revoke_direct_permissions" value="1" @checked(old('revoke_direct_permissions'))>
+                                <label class="custom-control-label" for="revoke_direct_permissions">Cabut, supaya aksesnya hanya mengikuti peran</label>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -226,36 +207,35 @@
 @section('footer')
 <script>
     $(function () {
-        const $role = $('#role_id');
+        const $jabatan = $('#jabatan_id');
+        const $roles = $('#roles');
         const $approval = $('#approval_id');
         const $area = $('#area_id');
-        const isExistingAdmin = @json($isEdit && $user->isAdmin());
+        const wasAdmin = @json($isEdit && $user->hasRole(Role::ADMIN));
 
-        function selectedRole() {
-            return $role.find('option:selected');
+        function refreshApprovalRequired() {
+            $('#approvalRequired').toggleClass('d-none', $jabatan.find('option:selected').data('requires-approval') !== 1);
         }
 
-        function refreshDataAccess(roleChanged) {
-            const isAdmin = selectedRole().data('admin') === 1;
-            $('#dataAccessCard').toggleClass('d-none', !isAdmin);
-            $('#approvalRequired').toggleClass('d-none', selectedRole().data('requires-approval') !== 1);
+        // Badan usaha hanya berlaku untuk peran Admin; Super Admin melihat semuanya dan perlu konfirmasi.
+        function refreshRoles(changed) {
+            const names = $roles.find('option:selected').map((i, option) => $(option).data('role')).get();
+            const superAdmin = names.includes(@json(Role::SUPER_ADMIN));
+            const admin = names.includes(@json(Role::ADMIN)) && !superAdmin;
 
-            // Admin baru: default Badan Usaha Tertentu dengan area karyawan ini (fail closed seperti DnD).
-            if (roleChanged && isAdmin && !isExistingAdmin) {
-                $('input[name=data_access][value=selected]').prop('checked', true).parent().addClass('active').siblings().removeClass('active');
-                if (!$('#data_access_areas').val().length && $area.val()) {
-                    $('#data_access_areas').val([$area.val()]).trigger('change');
-                }
+            $('#confirmGlobalAccess').toggleClass('d-none', !superAdmin);
+            $('#dataAccessAreasGroup').toggleClass('d-none', !admin);
+
+            // Admin baru: default badan usaha karyawan ini sendiri (fail closed seperti DnD).
+            if (changed && admin && !wasAdmin && $('#data_access_areas').length && !$('#data_access_areas').val().length && $area.val()) {
+                $('#data_access_areas').val([$area.val()]).trigger('change');
             }
-
-            const access = $('input[name=data_access]:checked').val();
-            $('#dataAccessAreasGroup').toggleClass('d-none', access !== 'selected');
-            $('#confirmGlobalAccess').toggleClass('d-none', access !== 'all');
         }
 
-        $role.on('change', () => refreshDataAccess(true));
-        $('input[name=data_access]').on('change', () => refreshDataAccess(false));
-        refreshDataAccess(false);
+        $jabatan.on('change', refreshApprovalRequired);
+        $roles.on('change', () => refreshRoles(true));
+        refreshApprovalRequired();
+        refreshRoles(false);
 
         @unless ($approvalLocked)
             $('#divisi_id').on('change', function () {

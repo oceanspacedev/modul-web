@@ -58,15 +58,14 @@ class TrainingDummySeeder extends Seeder
                 'password' => Hash::make('password123'),
                 'divisi_id' => $divisiIds[array_rand($divisiIds)],
             ]);
-            $user->assignJabatan(Role::findByName(User::ROLE_STAFF, 'web'));
+            $user->assignJabatan('STAFF');
             $users[] = $user;
         }
 
         $this->command->info('30 user berhasil dibuat/ditemukan.');
 
         // ── 3. Buat training dummy ────────────────────────────────────────
-        $admin = User::whereHas('roles', fn ($q) => $q->where('name', User::ROLE_ADMIN))
-            ->first() ?? User::first();
+        $admin = User::role(Role::SUPER_ADMIN)->first() ?? User::first();
 
         $this->command->info('Membuat training dummy...');
 

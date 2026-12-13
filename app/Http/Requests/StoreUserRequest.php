@@ -2,20 +2,25 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Jabatan;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ApprovalLineService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
+use App\Support\Access\PermissionCatalog;
+use App\Support\Access\RoleAssignment;
 use App\Support\WhatsAppNumber;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * Form karyawan mengikuti DnD: identitas, jabatan & approval line, akses data badan usaha, dan login.
+ * Form karyawan: identitas, jabatan & approval line (mengikuti DnD), peran akses sistem, badan usaha seorang Admin,
+ * dan login.
  */
 class StoreUserRequest extends FormRequest
 {
@@ -34,6 +39,9 @@ class StoreUserRequest extends FormRequest
     {
         return null;
     }
+
+    /** @var Collection<int, Role>|null */
+    private ?Collection $selectedRoles = null;
 
     protected function prepareForValidation(): void
     {
@@ -61,19 +69,23 @@ class StoreUserRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'area_id' => ['required', 'integer', Rule::exists('areas', 'id'), $this->areaInScope()],
             'divisi_id' => ['required', 'integer', Rule::exists('divisis', 'id')->withoutTrashed()],
-            'role_id' => ['required', 'integer', Rule::exists('roles', 'id')->where('guard_name', 'web'), $this->adminRoleAllowed()],
+            'jabatan_id' => ['required', 'integer', Rule::exists('jabatans', 'id')],
             'position_id' => ['nullable', 'integer', Rule::exists('positions', 'id')->withoutTrashed()],
             'approval_id' => [
-                Rule::requiredIf(fn () => (bool) $this->selectedRole()?->requires_approval),
+                Rule::requiredIf(fn () => (bool) $this->selectedJabatan()?->requires_approval),
                 'nullable',
                 'integer',
                 Rule::exists('users', 'id')->withoutTrashed(),
                 $this->validApprover(),
             ],
-            'trainer' => ['sometimes', 'boolean'],
-            'impersonate' => ['sometimes', 'boolean'],
-            'od_access' => ['sometimes', 'nullable', Rule::in(array_keys(User::OD_ACCESS))],
         ];
+
+        if ($this->canAssignRoles()) {
+            // Form selalu mengirim roles_submitted, jadi mengosongkan pilihan peran ditolak. Tanpa penanda itu (kolom
+            // peran memang tidak dikirim) peran tidak diubah.
+            $rules['roles'] = [Rule::requiredIf(fn () => $this->boolean('roles_submitted')), 'array', 'min:1', $this->rolesAllowed()];
+            $rules['roles.*'] = ['integer', 'distinct', Rule::exists('roles', 'id')->where('guard_name', PermissionCatalog::GUARD)];
+        }
 
         if ($this->canChangeCredentials()) {
             $rules['username'] = ['required', 'string', 'max:255', 'regex:/^\S+$/', Rule::unique('users', 'username')->ignore($record)];
@@ -85,13 +97,12 @@ class StoreUserRequest extends FormRequest
         }
 
         if ($this->managesDataAccess()) {
-            $rules['data_access'] = ['required', Rule::in([User::DATA_ACCESS_ALL, User::DATA_ACCESS_SELECTED]), $this->dataAccessAllowed()];
-            $rules['data_access_areas'] = ['exclude_unless:data_access,'.User::DATA_ACCESS_SELECTED, 'required', 'array', 'min:1'];
+            $rules['data_access_areas'] = ['required', 'array', 'min:1'];
             $rules['data_access_areas.*'] = ['integer', Rule::exists('areas', 'id')];
+        }
 
-            if (! $this->isGlobalAdminRecord()) {
-                $rules['confirm_global_access'] = ['exclude_unless:data_access,'.User::DATA_ACCESS_ALL, 'accepted'];
-            }
+        if ($this->grantsSuperAdmin()) {
+            $rules['confirm_global_access'] = ['accepted'];
         }
 
         return $rules;
@@ -105,8 +116,10 @@ class StoreUserRequest extends FormRequest
         return [
             'username.regex' => 'Username tidak boleh mengandung spasi.',
             'approval_id.required' => 'Jabatan ini wajib memiliki approval line (atasan).',
-            'data_access_areas.required' => 'Pilih minimal satu badan usaha.',
-            'confirm_global_access.accepted' => 'Centang konfirmasi untuk memberi akses Semua Badan Usaha.',
+            'roles.required' => 'Pilih minimal satu peran.',
+            'data_access_areas.required' => 'Pilih minimal satu badan usaha untuk peran Admin.',
+            'confirm_global_access.accepted' => 'Centang konfirmasi untuk menjadikan pengguna ini Super Admin.',
+            'confirm_global_access.required' => 'Centang konfirmasi untuk menjadikan pengguna ini Super Admin.',
         ];
     }
 
@@ -121,27 +134,64 @@ class StoreUserRequest extends FormRequest
             'no_hp' => 'No. HP',
             'area_id' => 'area',
             'divisi_id' => 'divisi',
-            'role_id' => 'jabatan',
+            'jabatan_id' => 'jabatan',
             'position_id' => 'posisi',
             'approval_id' => 'approval line',
-            'data_access' => 'cakupan badan usaha',
+            'roles' => 'peran',
+            'roles.*' => 'peran',
             'data_access_areas' => 'badan usaha',
         ];
     }
 
-    public function selectedRole(): ?Role
+    public function selectedJabatan(): ?Jabatan
     {
-        $roleId = $this->input('role_id');
+        $jabatanId = $this->input('jabatan_id');
 
-        return is_numeric($roleId) ? Role::find((int) $roleId) : null;
+        return is_numeric($jabatanId) ? Jabatan::find((int) $jabatanId) : null;
     }
 
     /**
-     * Akses data hanya berlaku untuk jabatan ADMIN dan hanya diatur super admin.
+     * Memilih peran butuh Assign:Role. Tanpa itu, atau bila kolom peran tidak dikirim, peran tidak diubah: pengguna
+     * baru mendapat peran dasar dan pengguna lama mempertahankan perannya.
+     */
+    public function canAssignRoles(): bool
+    {
+        return $this->user()->can('assignRoles', User::class);
+    }
+
+    /**
+     * Peran yang dipilih di form; null bila peran tidak diubah (actor tidak boleh memilih peran, atau kolomnya
+     * tidak dikirim).
+     *
+     * @return Collection<int, Role>|null
+     */
+    public function selectedRoles(): ?Collection
+    {
+        if (! $this->canAssignRoles() || ! $this->hasAny(['roles', 'roles_submitted'])) {
+            return null;
+        }
+
+        $ids = collect((array) $this->input('roles'))->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->unique();
+
+        return $this->selectedRoles ??= Role::query()->where('guard_name', PermissionCatalog::GUARD)->whereIn('id', $ids)->get();
+    }
+
+    /**
+     * Badan usaha hanya berlaku untuk peran Admin (Super Admin melihat semuanya) dan hanya diatur Super Admin.
      */
     public function managesDataAccess(): bool
     {
-        return $this->user()->can('manageDataAccess', User::class) && $this->selectedRole()?->name === User::ROLE_ADMIN;
+        $roles = $this->selectedRoles()?->pluck('name') ?? collect();
+
+        return $this->user()->can('manageDataAccess', User::class) && $roles->contains(Role::ADMIN) && ! $roles->contains(Role::SUPER_ADMIN);
+    }
+
+    /**
+     * Pengguna yang belum Super Admin dijadikan Super Admin: perlu konfirmasi eksplisit.
+     */
+    private function grantsSuperAdmin(): bool
+    {
+        return (bool) $this->selectedRoles()?->contains('name', Role::SUPER_ADMIN) && ! $this->isGlobalAdminRecord();
     }
 
     public function canChangeCredentials(): bool
@@ -181,35 +231,13 @@ class StoreUserRequest extends FormRequest
         };
     }
 
-    private function adminRoleAllowed(): Closure
+    private function rolesAllowed(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
-            $role = $this->selectedRole();
-            $record = $this->record();
+            $violation = RoleAssignment::violation($this->user(), $this->record(), $this->selectedRoles());
 
-            if ($role?->name === User::ROLE_ADMIN && ! $this->user()->can('manageDataAccess', User::class)) {
-                $fail('Jabatan ADMIN hanya dapat diberikan admin dengan akses seluruh badan usaha.');
-
-                return;
-            }
-
-            if ($role?->name !== User::ROLE_ADMIN && $this->isGlobalAdminRecord() && ! DataAccessService::anotherGlobalAdminExists($record)) {
-                $fail('Minimal harus ada satu super admin. Jadikan karyawan lain super admin terlebih dahulu.');
-            }
-        };
-    }
-
-    private function dataAccessAllowed(): Closure
-    {
-        return function (string $attribute, mixed $value, Closure $fail): void {
-            if ($value !== User::DATA_ACCESS_SELECTED || ! $this->isGlobalAdminRecord()) {
-                return;
-            }
-
-            if ($this->user()->is($this->record())) {
-                $fail('Anda tidak dapat membatasi akses data akun Anda sendiri.');
-            } elseif (! DataAccessService::anotherGlobalAdminExists($this->record())) {
-                $fail('Minimal harus ada satu super admin. Jadikan karyawan lain super admin terlebih dahulu.');
+            if ($violation !== null) {
+                $fail($violation);
             }
         };
     }

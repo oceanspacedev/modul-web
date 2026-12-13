@@ -8,7 +8,7 @@
         ->filter(fn ($key) => $materialLabels->has($key))
         ->values();
     $selectedDivisis = collect(old('divisi_ids', $module->exists ? $module->divisis->pluck('id')->all() : []))->map(fn ($id) => (int) $id);
-    $selectedRoles = collect(old('role_ids', $module->exists ? $module->roles->pluck('id')->all() : []))->map(fn ($id) => (int) $id);
+    $selectedJabatans = collect(old('jabatan_ids', $module->exists ? $module->jabatans->pluck('id')->all() : []))->map(fn ($id) => (int) $id);
 @endphp
 
 @section('content')
@@ -134,13 +134,13 @@
                             </div>
 
                             <div class="form-group mb-0">
-                                <label for="role_ids">Jabatan</label>
-                                <select id="role_ids" name="role_ids[]" class="form-control select2 @error('role_ids') is-invalid @enderror" multiple data-placeholder="Semua jabatan">
-                                    @foreach($roles as $role)
-                                        <option value="{{ $role->id }}" {{ $selectedRoles->contains($role->id) ? 'selected' : '' }}>{{ $role->name }}</option>
+                                <label for="jabatan_ids">Jabatan</label>
+                                <select id="jabatan_ids" name="jabatan_ids[]" class="form-control select2 @error('jabatan_ids') is-invalid @enderror" multiple data-placeholder="Semua jabatan">
+                                    @foreach($jabatans as $jabatan)
+                                        <option value="{{ $jabatan->id }}" {{ $selectedJabatans->contains($jabatan->id) ? 'selected' : '' }}>{{ $jabatan->name }}</option>
                                     @endforeach
                                 </select>
-                                <x-field-error name="role_ids[]" />
+                                <x-field-error name="jabatan_ids[]" />
                                 <small class="form-text text-muted">Kosongkan untuk semua divisi/jabatan.</small>
                             </div>
                         </div>

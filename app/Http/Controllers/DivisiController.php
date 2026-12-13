@@ -9,8 +9,13 @@ use App\Models\User;
 use App\Support\DivisiTable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\View\View;
 
+#[Authorize('ViewAny:Divisi', only: ['index'])]
+#[Authorize('Create:Divisi', only: ['store'])]
+#[Authorize('Update:Divisi', only: ['update'])]
+#[Authorize('Delete:Divisi', only: ['destroy'])]
 class DivisiController extends Controller
 {
     public function index(Request $request): View

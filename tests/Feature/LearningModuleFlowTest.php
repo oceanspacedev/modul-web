@@ -4,11 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Divisi;
 use App\Models\Document;
+use App\Models\Jabatan;
 use App\Models\LearningModule;
 use App\Models\LearningModuleAttempt;
 use App\Models\LearningModuleItem;
 use App\Models\LearningModuleItemProgress;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\Video;
 use Tests\TestCase;
@@ -200,10 +200,10 @@ class LearningModuleFlowTest extends TestCase
         $this->actingAs($this->staff)->get(route('learning.show', $this->module))->assertSessionHas('error');
 
         $this->module->divisis()->sync([1]);
-        $this->module->roles()->sync([Role::findByName('MANAGER', 'web')->id]);
+        $this->module->jabatans()->sync([Jabatan::named('MANAGER')->id]);
         $this->actingAs($this->staff)->get(route('learning.show', $this->module))->assertSessionHas('error');
 
-        $this->module->roles()->sync([Role::findByName(User::ROLE_STAFF, 'web')->id]);
+        $this->module->jabatans()->sync([Jabatan::named('STAFF')->id]);
         $this->actingAs($this->staff)->get(route('learning.show', $this->module))->assertOk();
     }
 

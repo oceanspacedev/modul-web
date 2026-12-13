@@ -113,7 +113,7 @@
                                     @endforeach
                                     <li>Makin detail jawaban, makin spesifik hasilnya</li>
                                 </ul>
-                                @can('manage-od-report')
+                                @can('Manage:OdReport')
                                     <a href="{{ route('document-category.builder-steps.edit', $category) }}" class="d-inline-block mt-2"><i class="fas fa-sliders-h"></i> Atur langkah</a>
                                 @endcan
                             </div>
