@@ -100,8 +100,8 @@ class TrainingStepOrderTest extends TestCase
         // Kontrol sesi mengikuti urutan yang dipilih pemateri.
         $this->saveOrder(['session', 'attendance', 'pretest', 'evaluation', 'posttest'])->assertSessionHas('success');
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()->assertSeeInOrder([
-            'class="text-sm font-weight-bold">Akses Presensi', 'class="text-sm font-weight-bold">Akses Pretest',
-            'class="text-sm font-weight-bold">Akses Posttest',
+            '<span>Akses Presensi', '<span>Akses Pretest',
+            '<span>Akses Posttest',
         ], false);
     }
 
@@ -122,15 +122,15 @@ class TrainingStepOrderTest extends TestCase
 
     public function test_session_controls_follow_the_step_order(): void
     {
-        $headings = ['class="text-sm font-weight-bold">Akses Pretest', 'class="text-sm font-weight-bold">Akses Presensi', 'class="text-sm font-weight-bold">Form Evaluasi', 'class="text-sm font-weight-bold">Akses Posttest'];
+        $headings = ['<span>Akses Pretest', '<span>Akses Presensi', '<span>Form Evaluasi', '<span>Akses Posttest'];
 
         // Bawaan: pretest, presensi, evaluasi, posttest; Urutan Langkah dan Aturan Kuis tetap di bawah.
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertSeeInOrder([...$headings, 'class="text-sm font-weight-bold">Urutan Langkah Peserta'], false);
+            ->assertSeeInOrder([...$headings, '<span>Urutan Langkah Peserta'], false);
 
         $this->saveOrder(['attendance', 'session', 'posttest', 'evaluation', 'pretest'])->assertSessionHas('success');
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
-            ->assertSeeInOrder([$headings[1], 'Form Presensi', $headings[3], $headings[2], $headings[0], 'class="text-sm font-weight-bold">Urutan Langkah Peserta'], false);
+            ->assertSeeInOrder([$headings[1], 'Form Presensi', $headings[3], $headings[2], $headings[0], '<span>Urutan Langkah Peserta'], false);
     }
 
     public function test_portal_attendance_controls_evaluation_and_posttest_but_not_pretest(): void

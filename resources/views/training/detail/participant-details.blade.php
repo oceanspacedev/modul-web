@@ -5,10 +5,9 @@
             <div class="modal-header">
                 <div class="min-w-0 pr-2">
                     <h5 class="modal-title" id="participantDetailsTitle_{{ $part->id }}">{{ $userName }}</h5>
-                    <p class="participant-detail-identity">{{ $userIdKaryawan }} &middot; {{ $userDivisi }}</p>
-                    @if(filled($userEmail) && $userEmail !== '-')
-                        <p class="participant-detail-identity text-break">{{ $userEmail }}</p>
-                    @endif
+                    <p class="participant-detail-identity text-break">
+                        {{ $userIdKaryawan }} &middot; {{ $userDivisi }}@if(filled($userEmail) && $userEmail !== '-') &middot; {{ $userEmail }}@endif
+                    </p>
                 </div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">
                     <span aria-hidden="true">&times;</span>
@@ -75,13 +74,10 @@
                                 @if($result->submitted_at)
                                     <p class="participant-detail-meta">{{ $result->submitted_at->translatedFormat('d M Y, H:i') }} WIB</p>
                                 @endif
-                                @if($result->essay_status === 'pending')
-                                    <p class="participant-detail-meta">Nilai saat ini baru dari pilihan ganda.</p>
-                                @endif
                                 @if($result->wasAutoSubmitted() || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
                                     <div class="participant-detail-flags">
                                         @if($result->essay_status === 'pending')
-                                            <span class="participant-detail-pill is-warning">Esai perlu dinilai</span>
+                                            <span class="participant-detail-pill is-warning" title="Nilai saat ini baru dari pilihan ganda">Esai perlu dinilai</span>
                                         @endif
                                         @if($result->wasAutoSubmitted())
                                             <span class="participant-detail-pill is-muted">{{ $result->submissionLabel() }}</span>
@@ -94,7 +90,7 @@
                             @endif
                         </div>
                         @if($result)
-                            <span class="participant-detail-value">{{ $result->score }}</span>
+                            <span class="participant-detail-value">{{ rtrim(rtrim(number_format((float) $result->score, 2, ',', '.'), '0'), ',') }}</span>
                         @else
                             <span class="participant-detail-pill is-muted">Belum mengerjakan</span>
                         @endif
