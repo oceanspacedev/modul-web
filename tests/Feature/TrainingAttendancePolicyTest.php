@@ -62,21 +62,15 @@ class TrainingAttendancePolicyTest extends TestCase
             ->assertSee('Peserta mengisi presensi di portal')
             ->assertSee('name="attendance_source"', false)
             ->assertDontSee('Atur syarat hadir')
-            ->assertDontSee('name="meeting_max_late_minutes"', false)
-            ->assertDontSee('name="meeting_min_minutes"', false)
-            ->assertDontSee('name="meeting_camera_rule"', false)
             // Begitu monitoring dinyalakan, presensi dari meeting yang terpilih; foto bukti ada di bawah pilihan portal.
             ->assertSee('data-prefer-meeting="1"', false)
             ->assertSeeInOrder(['id="attendance_source_manual"', 'id="require_attendance_proof"', 'id="attendance_source_meeting"'], false);
 
-        // Isian dari form versi lama tidak lagi menentukan kehadiran.
-        $this->post($store, [
-            ...$payload, ...$zoom, 'title' => 'Presensi dari Zoom', 'attendance_source' => 'meeting',
-            'meeting_max_late_minutes' => '15', 'meeting_min_minutes' => '', 'meeting_camera_rule' => 'not_off_cam',
-        ])->assertSessionHasNoErrors();
+        // Presensi dari meeting: peserta tidak punya langkah presensi di portal.
+        $this->post($store, [...$payload, ...$zoom, 'title' => 'Presensi dari Zoom', 'attendance_source' => 'meeting'])
+            ->assertSessionHasNoErrors();
         $training = Training::where('title', 'Presensi dari Zoom')->sole();
         $this->assertTrue($training->attendanceFromMeeting());
-        $this->assertSame([null, null, null], [$training->meeting_max_late_minutes, $training->meeting_min_minutes, $training->meeting_camera_rule]);
         $this->assertNotContains(Training::STEP_ATTENDANCE, $training->portalSteps());
 
         // Tanpa monitoring tidak ada catatan untuk dijadikan presensi, jadi pilihannya ditolak sebelum pelatihan dibuat.
@@ -91,14 +85,13 @@ class TrainingAttendancePolicyTest extends TestCase
         $this->post($store, [...$payload, ...$zoom, 'title' => 'Salah Isi', 'attendance_source' => 'zoom'])
             ->assertSessionHasErrors('attendance_source');
 
-        // Presensi di portal: syarat hadir yang ikut terkirim tidak disimpan, dan peserta tetap punya langkah presensi.
+        // Presensi di portal: peserta tetap punya langkah presensi, dan foto bukti bisa diwajibkan.
         $this->post($store, [
-            ...$payload, ...$zoom, 'title' => 'Presensi di Portal', 'attendance_source' => 'manual',
-            'meeting_max_late_minutes' => '15', 'meeting_camera_rule' => 'on_cam', 'require_attendance_proof' => '1',
+            ...$payload, ...$zoom, 'title' => 'Presensi di Portal', 'attendance_source' => 'manual', 'require_attendance_proof' => '1',
         ])->assertSessionHasNoErrors();
         $manual = Training::where('title', 'Presensi di Portal')->sole();
         $this->assertFalse($manual->attendanceFromMeeting());
-        $this->assertSame([null, null, true], [$manual->meeting_max_late_minutes, $manual->meeting_camera_rule, $manual->require_attendance_proof]);
+        $this->assertTrue($manual->require_attendance_proof);
         $this->assertContains(Training::STEP_ATTENDANCE, $manual->portalSteps());
 
         // Pelatihan tanpa presensi tidak menyimpan cara presensi.
@@ -125,20 +118,19 @@ class TrainingAttendancePolicyTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('training.edit', $training))->assertOk()
             ->assertSee('Cara presensi')
-            ->assertSee('Dari kehadiran di')
-            ->assertDontSee('name="meeting_min_minutes"', false);
+            ->assertSee('Dari kehadiran di');
 
         // Pindah ke presensi dari meeting: form presensi di portal yang sedang terbuka ikut tertutup.
-        $this->put($update, [...$payload, 'attendance_source' => 'meeting', 'meeting_min_minutes' => '45', 'is_attendance_active' => '1'])
+        $this->put($update, [...$payload, 'attendance_source' => 'meeting', 'is_attendance_active' => '1'])
             ->assertSessionHasNoErrors();
         $training->refresh();
         $this->assertTrue($training->attendanceFromMeeting());
-        $this->assertSame([null, null, false], [$training->meeting_min_minutes, $training->meeting_max_late_minutes, $training->is_attendance_active]);
-        $this->get(route('training.edit', $training))->assertOk()->assertDontSee('name="meeting_min_minutes"', false);
+        $this->assertFalse($training->is_attendance_active);
+        $this->get(route('training.edit', $training))->assertOk();
 
         // Form lain yang tidak mengirim cara presensi tidak mengubahnya.
         $this->put($update, $payload)->assertSessionHasNoErrors();
-        $this->assertSame(['meeting', null], [$training->refresh()->attendance_source, $training->meeting_min_minutes]);
+        $this->assertSame('meeting', $training->refresh()->attendance_source);
 
         // Monitoring dimatikan bersamaan dengan memilih presensi dari meeting pada pelatihan yang masih manual: ditolak.
         $training->update(['attendance_source' => 'manual']);
@@ -152,17 +144,17 @@ class TrainingAttendancePolicyTest extends TestCase
         $this->assertSame([true, false], [$training->refresh()->attendanceFromMeeting(), $training->meeting_monitoring_enabled]);
         $this->get(route('training.edit', $training))->assertOk()->assertSee('data-has-records="1"', false);
 
-        // Kembali ke presensi di portal: syarat hadir dikosongkan, langkah presensi peserta kembali.
+        // Kembali ke presensi di portal: langkah presensi peserta kembali.
         $training->update(['attendance_source' => 'meeting']);
-        $this->put($update, [...$payload, 'attendance_source' => 'manual', 'meeting_min_minutes' => '45'])->assertSessionHasNoErrors();
+        $this->put($update, [...$payload, 'attendance_source' => 'manual'])->assertSessionHasNoErrors();
         $training->refresh();
-        $this->assertSame(['manual', null], [$training->attendance_source, $training->meeting_min_minutes]);
+        $this->assertSame('manual', $training->attendance_source);
         $this->assertContains(Training::STEP_ATTENDANCE, $training->portalSteps());
     }
 
-    public function test_recorded_participants_are_present_even_with_legacy_thresholds(): void
+    public function test_recorded_participants_are_present_whatever_their_lateness_duration_or_camera(): void
     {
-        $training = $this->training(['meeting_max_late_minutes' => 10, 'meeting_min_minutes' => 30, 'meeting_camera_rule' => 'not_off_cam']);
+        $training = $this->training();
         [$ana, $budi, $cici, $dedi, $eka, $fani, $gita] = array_map(
             fn (string $name) => $this->participant($training, $name),
             ['Ana Tepat', 'Budi Telat', 'Cici Sebentar', 'Dedi Gelap', 'Eka Absen', 'Fani Senyap', 'Gita Separuh'],
@@ -173,7 +165,7 @@ class TrainingAttendancePolicyTest extends TestCase
         $this->event($monitor, 'join', '3', 'Cici Sebentar', '14:28:00', true);
         $this->event($monitor, 'leave', '3', 'Cici Sebentar', '14:48:00');
         $this->event($monitor, 'join', '4', 'Dedi Gelap', '14:29:00', false);
-        // Kamera Fani tidak pernah terekam: syarat kamera tidak menggugurkannya.
+        // Kamera Fani tidak pernah terekam: ia tetap dihitung hadir.
         $this->event($monitor, 'join', '6', 'Fani Senyap', '14:30:00');
         $this->event($monitor, 'join', '7', 'Gita Separuh', '14:30:00', true);
         $this->event($monitor, 'camera', '7', 'Gita Separuh', '14:50:00', false);
@@ -204,7 +196,6 @@ class TrainingAttendancePolicyTest extends TestCase
         // Usulan tiap peserta tampil bersama dasarnya; presensi yang belum disimpan mengikuti usulan itu.
         $response = $this->get($page)->assertOk()
             ->assertDontSee('Menurut aturan')
-            ->assertDontSee('name="meeting_camera_rule"', false)
             ->assertSee('Terlambat 15 menit')
             ->assertSee('20 menit')
             ->assertSee('OFFCAM 70 menit (1 kali)')
@@ -272,12 +263,10 @@ class TrainingAttendancePolicyTest extends TestCase
         $this->assertSame('OFFCAM 90 menit (1 kali)', $export['Dedi Gelap']['Keterangan']);
         $this->assertSame('Tidak Hadir', $export['Ana Tepat']['Kehadiran']);
 
-        // Pengaturan lama tidak lagi berlaku, meski masih dikirim oleh tab lama.
-        $this->patch(route('training.meeting.rules', $training), [
-            'attendance_source' => 'meeting', 'meeting_max_late_minutes' => '10', 'meeting_min_minutes' => '30', 'meeting_camera_rule' => 'on_cam',
-        ])->assertSessionHasNoErrors();
+        // Mengubah batas tepat waktu tidak menilai ulang presensi yang sudah disimpan: keterlambatan hanya informasi.
+        $this->patch(route('training.meeting.rules', $training), ['attendance_source' => 'meeting', 'meeting_on_time_until' => '14:20'])
+            ->assertSessionHasNoErrors();
         $this->assertSame('hadir', $gita->refresh()->attendance_status);
-        $this->assertSame('not_off_cam', $training->refresh()->meeting_camera_rule);
         $this->get($page)->assertDontSee('Tidak hadir: Tidak Full On Cam');
     }
 
@@ -332,7 +321,7 @@ class TrainingAttendancePolicyTest extends TestCase
 
     public function test_recap_export_shows_the_basis_of_meeting_attendance(): void
     {
-        $training = $this->training(['meeting_max_late_minutes' => 10]);
+        $training = $this->training();
         $ana = $this->participant($training, 'Ana Tepat');
         $budi = $this->participant($training, 'Budi Telat');
         $eka = $this->participant($training, 'Eka Absen');
@@ -405,7 +394,7 @@ class TrainingAttendancePolicyTest extends TestCase
 
     public function test_camera_recap_never_changes_meeting_or_portal_attendance(): void
     {
-        $training = $this->training(['meeting_camera_rule' => 'not_off_cam']);
+        $training = $this->training();
         $ana = $this->participant($training, 'Ana Tepat');
         $ana->update(['attendance_status' => 'hadir', 'attended_at' => now()]);
         $offCam = fn (TrainingParticipant ...$participants) => [
@@ -484,7 +473,7 @@ class TrainingAttendancePolicyTest extends TestCase
 
     public function test_participants_are_told_attendance_comes_from_the_meeting(): void
     {
-        $training = $this->training(['meeting_min_minutes' => 30]);
+        $training = $this->training();
         $ana = $this->participant($training, 'Ana Tepat');
         $cici = $this->participant($training, 'Cici Sebentar');
         $eka = $this->participant($training, 'Eka Absen');
@@ -537,7 +526,7 @@ class TrainingAttendancePolicyTest extends TestCase
     {
         // Pukul 15:00 sesi masih berjalan dan monitoring masih merekam.
         $this->travelTo(now()->setTime(15, 0));
-        $training = $this->training(['meeting_max_late_minutes' => 10, 'meeting_min_minutes' => 60, 'meeting_camera_rule' => 'not_off_cam']);
+        $training = $this->training();
         [$ana, $budi, $dedi, $eka] = array_map(
             fn (string $name) => $this->participant($training, $name),
             ['Ana Tepat', 'Budi Telat', 'Dedi Gelap', 'Eka Absen'],
