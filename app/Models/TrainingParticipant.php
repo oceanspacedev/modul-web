@@ -4,10 +4,13 @@ namespace App\Models;
 
 use App\Enums\CameraStatus;
 use App\Enums\TrainingStatus;
+use App\Support\Meetings\MeetingAttendanceReport;
+use App\Support\Meetings\MeetingCameraReport;
 use App\Support\StorageUrl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -19,6 +22,83 @@ class TrainingParticipant extends Model
 
     protected $guarded = ['id'];
 
+    /** Status untuk portal, daftar peserta dan laporan. Nilai tes dan kamera tidak dapat menetapkan kehadiran. */
+    public function attendanceLabel(Training $training): string
+    {
+        if ($this->attendance_status === 'hadir') {
+            return 'Hadir';
+        }
+        if ($training->attendanceFromMeeting()) {
+            return $this->attendance_status === 'tidak_hadir' ? 'Tidak Hadir' : 'Belum Direkap';
+        }
+        if ($this->attendance_status === 'pending' && ! $training->portalAttendanceEnded()) {
+            return 'Belum Absen';
+        }
+
+        return $this->attendanceConflict() === null ? 'Tidak Hadir' : 'Perlu dicek';
+    }
+
+    public function attendanceConflict(): ?string
+    {
+        if ($this->attendance_details['reviewed'] ?? false) {
+            return null;
+        }
+
+        return match (true) {
+            filled($this->attendance_proof), filled($this->attendance_answers) => 'Ada bukti presensi',
+            $this->pretestResult !== null, $this->quizResult !== null => 'Ada hasil tes',
+            $this->evaluation !== null => 'Evaluasi sudah diisi',
+            in_array($this->camera_status, [CameraStatus::OnCam, CameraStatus::Partial], true) => 'Kamera sempat menyala',
+            default => null,
+        };
+    }
+
+    /** Padanan attendanceLabel untuk filter dan hitungan langsung tanpa memuat jawaban peserta. */
+    public static function attendanceSql(Training $training, bool $final = false): string
+    {
+        if (! $training->has_attendance || $training->attendanceFromMeeting()) {
+            return 'training_participants.attendance_status';
+        }
+
+        $pending = ! $final && ! $training->portalAttendanceEnded() ? "WHEN attendance_status = 'pending' THEN 'pending'" : '';
+
+        // "= true", bukan "= 1": di MySQL nilai JSON true tidak sama dengan angka 1 (di SQLite sama), jadi "= 1" membuat
+        // peserta yang sudah dikonfirmasi pelatih tetap terhitung "Perlu dicek" di produksi sementara tesnya lolos.
+        return "CASE WHEN attendance_status = 'hadir' THEN 'hadir'
+            {$pending}
+            WHEN json_extract(attendance_details, '$.reviewed') = true THEN 'tidak_hadir'
+            WHEN nullif(attendance_proof, '') IS NOT NULL
+                OR cast(attendance_answers AS CHAR) NOT IN ('[]', '{}', 'null')
+                OR camera_status IN ('on_cam', 'partial')
+                OR EXISTS (SELECT 1 FROM training_quiz_results WHERE training_participant_id = training_participants.id)
+                OR EXISTS (SELECT 1 FROM training_evaluations WHERE training_participant_id = training_participants.id)
+            THEN 'review' ELSE 'tidak_hadir' END";
+    }
+
+    public function attendanceBarrier(Training $training): ?string
+    {
+        if (! $training->has_attendance || $training->attendanceFromMeeting() || $this->attendance_status === 'hadir') {
+            return null;
+        }
+
+        return $this->attendance_status === 'pending' && ! $training->portalAttendanceEnded()
+            ? 'Konfirmasi Hadir di langkah Presensi terlebih dahulu.'
+            : 'Langkah ini hanya untuk peserta yang hadir. Hubungi pemateri jika presensi Anda keliru.';
+    }
+
+    /** Awalan catatan presensi yang ditulis saat peserta Full Off Cam ditandai tidak hadir dari Rekap Kamera. */
+    public const CAMERA_NOTE_PREFIX = 'Rekap kamera: ';
+
+    /** Catatan presensi saat pelatih mengubah presensi yang dicatat sistem tanpa menulis alasannya sendiri. */
+    public const MANUAL_NOTE = 'Diubah manual oleh pelatih';
+
+    /** Kolom yang dikosongkan saat presensi dari catatan meeting dibatalkan (peserta kembali belum direkap). */
+    public const NO_MEETING_ATTENDANCE = [
+        'attendance_meeting_name' => null,
+        'attendance_meeting_code' => null,
+        'attendance_details' => null,
+    ];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -28,12 +108,109 @@ class TrainingParticipant extends Model
     {
         return [
             'attended_at' => 'datetime',
+            'attendance_details' => 'array',
             'wa_sent_at' => 'datetime',
+            'portal_first_opened_at' => 'datetime',
+            'portal_last_opened_at' => 'datetime',
+            'portal_open_count' => 'integer',
             'camera_recorded_at' => 'datetime',
             'camera_status' => CameraStatus::class,
             'camera_on_percent' => 'integer',
             'attendance_answers' => 'array',
         ];
+    }
+
+    /**
+     * Catatan presensinya kosong atau ditulis sistem (dari catatan meeting, rekap kamera, atau perubahan manual tanpa
+     * alasan), jadi boleh diganti catatan baru. Alasan yang ditulis peserta atau pelatih sendiri tidak pernah ditimpa.
+     */
+    public function attendanceNoteIsReplaceable(): bool
+    {
+        return blank($this->attendance_notes) || Str::startsWith((string) $this->attendance_notes, [
+            MeetingAttendanceReport::NOTE_PREFIX, self::CAMERA_NOTE_PREFIX, self::MANUAL_NOTE,
+        ]);
+    }
+
+    /**
+     * Ketepatan waktu masuk meeting saat presensi disimpan dari catatan meeting: "Tepat waktu" atau "Terlambat N
+     * menit"; null bila presensinya bukan dari catatan meeting atau jam masuknya tidak diketahui.
+     */
+    public function meetingPunctuality(): ?string
+    {
+        return match ($this->attendance_details['on_time'] ?? null) {
+            true => 'Tepat waktu',
+            false => 'Terlambat '.($this->attendance_details['late_minutes'] ?? 0).' menit',
+            default => null,
+        };
+    }
+
+    /** Lama tercatat di meeting saat presensi disimpan dari catatan meeting, dalam menit; null bila bukan dari sana. */
+    public function meetingMinutes(): ?int
+    {
+        $seconds = $this->attendance_details['seconds'] ?? null;
+
+        return $seconds === null ? null : intdiv((int) $seconds, 60);
+    }
+
+    /**
+     * Alasan peserta dihitung tidak hadir saat presensinya disimpan dari catatan meeting, untuk ditampilkan ke peserta
+     * di portal: tidak tercatat di meeting, atau keputusan pemateri. Null bila peserta hadir atau presensinya bukan
+     * dari catatan meeting.
+     */
+    public function meetingAbsenceReason(string $platformLabel): ?string
+    {
+        if ($this->attendance_status !== 'tidak_hadir' || $this->attendance_meeting_code === null) {
+            return null;
+        }
+
+        return $this->attendance_details === null
+            ? "tidak tercatat di {$platformLabel}"
+            : 'ditandai tidak hadir oleh pemateri';
+    }
+
+    public function reportCameraStatus(Training $training): ?CameraStatus
+    {
+        if (! $training->isOnline()) {
+            return null;
+        }
+
+        return $this->camera_status ?? ($training->attendanceFromMeeting()
+            ? CameraStatus::tryFrom((string) ($this->attendance_details['camera_status'] ?? ''))
+            : null);
+    }
+
+    private function monitoredCameraLabel(): ?string
+    {
+        $details = $this->attendance_details;
+        if (! isset($details['camera_off_seconds'], $details['camera_off_count'], $details['seconds'])) {
+            return null;
+        }
+
+        // Koreksi pelatih yang berbeda dari rekaman tidak memiliki durasi terukur.
+        if ($this->camera_status !== null && $this->camera_status->value !== ($details['camera_status'] ?? null)) {
+            return null;
+        }
+
+        return MeetingCameraReport::offCamLabel($details['camera_off_seconds'], $details['camera_off_count'], $details['seconds']);
+    }
+
+    public function reportCameraLabel(Training $training): ?string
+    {
+        $recorded = $training->attendanceFromMeeting() ? $this->monitoredCameraLabel() : null;
+
+        return $recorded ?? $this->reportCameraStatus($training)?->reportLabel();
+    }
+
+    /**
+     * Kamera peserta untuk rekap presensi dari catatan meeting: rekap kamera yang disimpan pelatih bila ada, kalau
+     * tidak kamera yang terekam saat presensinya disimpan. Null bila tidak ada data kamera.
+     */
+    public function meetingCameraSummary(): ?string
+    {
+        $status = CameraStatus::tryFrom((string) ($this->attendance_details['camera_status'] ?? ''));
+
+        return $this->monitoredCameraLabel() ?? $this->cameraSummary()
+            ?? ($status === null ? null : $status->label().' ('.($this->attendance_details['camera_percent'] ?? 0).'% on cam)');
     }
 
     /** Rekap kamera untuk tampilan dan export, mis. "Tidak Full On Cam (40% on cam)"; null bila belum direkap. */
@@ -70,11 +247,59 @@ class TrainingParticipant extends Model
             TrainingQuizResult::where('training_participant_id', $this->id)->delete();
             TrainingEvaluation::where('training_participant_id', $this->id)->delete();
             TrainingWaLog::where('training_participant_id', $this->id)->delete();
+            TrainingPortalOpen::where('training_participant_id', $this->id)->delete();
             $this->delete();
         });
 
         // Foto bukti presensi ikut dihapus setelah barisnya benar-benar terhapus.
         self::deleteFiles($files);
+    }
+
+    /** Riwayat buka link terbaru yang dimuat per peserta di halaman detail; jumlahnya tetap dari portal_open_count. */
+    public const PORTAL_OPENS_SHOWN = 30;
+
+    /**
+     * Riwayat link portal dibuka, terbaru dulu.
+     */
+    public function portalOpens()
+    {
+        return $this->hasMany(TrainingPortalOpen::class, 'training_participant_id')->latest('created_at')->latest('id');
+    }
+
+    /**
+     * Catat peserta membuka satu halaman portalnya. Tidak dicatat: pratinjau link otomatis, orang lain yang sedang
+     * login (pemateri/admin memeriksa link peserta), dan muat ulang halaman yang sama dari perangkat yang sama dalam
+     * TrainingPortalOpen::REPEAT_SECONDS. Mengembalikan true bila tercatat sebagai satu kali buka.
+     */
+    public function recordPortalOpen(Request $request, string $page): bool
+    {
+        $viewer = $request->user();
+
+        if (TrainingPortalOpen::isAutomated($request) || ($viewer !== null && (int) $viewer->getKey() !== (int) $this->user_id)) {
+            return false;
+        }
+
+        $now = now();
+        $ip = $request->ip();
+        $agent = Str::limit((string) $request->userAgent(), 250, '');
+        $last = $this->portalOpens()->first();
+
+        if ($last !== null && $last->page === $page && $last->ip_address === $ip && $last->user_agent === $agent
+            && $last->created_at->gt($now->copy()->subSeconds(TrainingPortalOpen::REPEAT_SECONDS))) {
+            return false;
+        }
+
+        $this->portalOpens()->create(['page' => $page, 'ip_address' => $ip, 'user_agent' => $agent, 'created_at' => $now]);
+
+        // Diperbarui langsung di database (tanpa menyentuh updated_at) supaya dua tab yang dibuka bersamaan tetap
+        // terhitung dua dan waktu pertama tidak tertimpa.
+        static::whereKey($this->getKey())->toBase()->update([
+            'portal_first_opened_at' => DB::raw('coalesce(portal_first_opened_at, '.DB::getPdo()->quote($now->toDateTimeString()).')'),
+            'portal_last_opened_at' => $now,
+            'portal_open_count' => DB::raw('portal_open_count + 1'),
+        ]);
+
+        return true;
     }
 
     /**
@@ -263,6 +488,9 @@ class TrainingParticipant extends Model
     private function pendingStepLabel(string $step): ?string
     {
         $training = $this->training;
+        if (in_array($step, [Training::STEP_EVALUATION, Training::STEP_POSTTEST], true) && $this->attendanceBarrier($training)) {
+            return null;
+        }
         $quizName = $training->has_pretest ? 'posttest' : 'kuis';
 
         return match ($step) {

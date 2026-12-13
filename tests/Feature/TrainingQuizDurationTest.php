@@ -39,7 +39,7 @@ class TrainingQuizDurationTest extends TestCase
         ]);
         TrainingParticipant::create([
             'training_id' => $this->training->id, 'user_id' => User::factory()->staff()->create()->id,
-            'token' => 'token_durasi', 'attendance_status' => 'pending',
+            'token' => 'token_durasi', 'attendance_status' => 'hadir',
         ]);
     }
 
@@ -130,11 +130,11 @@ class TrainingQuizDurationTest extends TestCase
         // "Tanpa batas waktu" mengalahkan durasi bawaan dari Aturan Kuis.
         $this->actingAs($this->admin)
             ->post(route('training.toggle-quiz', $this->training), ['open' => '1', 'close_mode' => 'none'])
-            ->assertSessionHas('success', 'Kuis pelatihan telah DIBUKA untuk seluruh peserta!');
+            ->assertSessionHas('success', 'Posttest telah DIBUKA untuk peserta yang sudah tercatat Hadir!');
         $training = $this->training->fresh();
         $this->assertTrue($training->isPhaseActive('posttest'));
         $this->assertNull($training->quiz_closes_at);
-        $this->actingAs($this->admin)->get(route('training.show', $training))->assertOk()->assertSee('Kuis aktif &middot; tanpa batas waktu', false);
+        $this->actingAs($this->admin)->get(route('training.show', $training))->assertOk()->assertSee('Posttest aktif &middot; tanpa batas waktu', false);
     }
 
     public function test_trainer_can_schedule_a_phase_to_open_and_close_by_itself(): void
@@ -176,7 +176,7 @@ class TrainingQuizDurationTest extends TestCase
     {
         // Tanpa pilihan jam tutup, batas waktu bawaan (10 menit) dihitung dari jam buka.
         $this->actingAs($this->admin)->post(route('training.toggle-quiz', $this->training), ['open' => '1', 'open_mode' => 'clock', 'open_time' => '09:40'])
-            ->assertSessionHas('success', 'Kuis pelatihan DIJADWALKAN buka pukul 09:40 dan tutup otomatis pukul 09:50.');
+            ->assertSessionHas('success', 'Posttest DIJADWALKAN buka pukul 09:40 dan tutup otomatis pukul 09:50.');
 
         $this->actingAs($this->admin)->post(route('training.toggle-quiz', $this->training), [
             'open' => '1', 'open_mode' => 'clock', 'open_time' => '09:40', 'close_mode' => 'minutes', 'close_minutes' => '25',

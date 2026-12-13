@@ -1303,8 +1303,16 @@ body.layout-top-nav .main-footer {
     border-top: 1px solid var(--ring) !important;
 }
 
-.card > .card-header:first-child {
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
+/* Di x-data-table, toolbar didahului elemen <style>/<script> milik komponennya, jadi bukan :first-child. Tanpa aturan
+   kedua, sudut atas toolbar yang berlatar abu-abu keluar dari sudut bulat kartunya. */
+/* Toolbar di bawah tab tidak berada di sudut kartu, jadi tidak dibulatkan. */
+.data-table > .card-header {
+    border-radius: 0 !important;
+}
+
+.card > .card-header:first-child,
+.data-table.card > script + .card-header {
+    border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0 !important;
 }
 
 .card-header,
@@ -4886,6 +4894,152 @@ body.sidebar-mini .modal:not(.modal-center) .modal-footer {
     flex-shrink: 0;
 }
 
+/* Isi panel memakai skala teks yang sama dengan halaman: 16px judul, 14px isi dan label, 13px keterangan. */
+body.sidebar-mini .modal:not(.modal-center) .modal-title {
+    font-size: 16px !important;
+    font-weight: 500 !important;
+    line-height: 24px;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-body,
+body.sidebar-mini .modal:not(.modal-center) .modal-body label,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .custom-control-label,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .form-control {
+    font-size: 14px;
+    line-height: 20px;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-header .close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin: -4px -8px -4px auto;
+    padding: 0;
+    border-radius: var(--radius-lg);
+    font-size: 20px;
+    line-height: 1;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-header .close:hover {
+    background: var(--gray-100);
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-footer {
+    padding: 12px 24px !important;
+    background: var(--surface-raised) !important;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-footer .btn {
+    min-height: 36px;
+    padding-inline: 16px;
+    font-size: 14px;
+}
+
+body.sidebar-mini .modal:not(.modal-center) .modal-body .select2-selection__rendered,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .form-control-sm,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .table {
+    font-size: 14px;
+}
+
+/* Keterangan di dalam panel: satu ukuran 13px, bukan campuran 11–12px. */
+body.sidebar-mini .modal:not(.modal-center) .modal-header p,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .small,
+body.sidebar-mini .modal:not(.modal-center) .modal-body small,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .text-xs,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .form-text,
+body.sidebar-mini .modal:not(.modal-center) .modal-body .table th {
+    font-size: 13px !important;
+    line-height: 20px;
+}
+
+/* Aturan kuis di dalam panel: tanpa kotak luar dan judul ganda, panelnya sendiri sudah menjadi bingkainya. */
+.modal .quiz-rules-fields {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+.modal .quiz-rules-fields > div:first-child > .section-title {
+    display: none;
+}
+
+/* Bantuan panjang yang dilipat di dalam panel. */
+.modal-help {
+    border: 1px solid var(--ring);
+    border-radius: var(--radius-lg);
+}
+
+.modal-help > summary {
+    padding: 8px 12px;
+    color: var(--gray-950);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.modal-help > :not(summary) {
+    margin: 0 12px 12px 12px !important;
+}
+
+/* Pilihan waktu langkah (Buka/Atur waktu): tiap pilihan satu baris berbingkai, isiannya di kanan. */
+.phase-choice-intro {
+    margin: 0 0 20px;
+    color: var(--gray-600);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.phase-choice-title {
+    margin: 20px 0 8px;
+    color: var(--gray-950);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#phaseOpenChoice > .phase-choice-title:first-child {
+    margin-top: 0;
+}
+
+.phase-choice.custom-control {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    min-height: 48px;
+    margin-bottom: 8px;
+    padding: 8px 12px 8px 44px;
+    border: 1px solid var(--ring);
+    border-radius: var(--radius-lg);
+}
+
+.phase-choice.custom-control:has(.custom-control-input:checked) {
+    border-color: var(--primary-500);
+    background: var(--gray-50);
+}
+
+.phase-choice .custom-control-label {
+    flex: 1 1 auto;
+    margin: 0;
+    cursor: pointer;
+}
+
+.phase-choice-input {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.phase-choice-input .form-control {
+    width: 7rem;
+}
+
+.phase-choice-input input[type="number"] {
+    width: 5rem;
+}
+
 @media (max-width: 575.98px) {
     body.sidebar-mini .modal:not(.modal-center) .modal-header,
     body.sidebar-mini .modal:not(.modal-center) .modal-body,
@@ -7300,6 +7454,12 @@ body.page-center {
     color: var(--success-700);
 }
 
+/* Petunjuk langkah berikutnya, bukan peringatan. */
+.training-notice-info {
+    background: var(--info-50);
+    color: var(--info-700);
+}
+
 /* Rekap kamera: tabel periksa satu baris per peserta, status dipilih satu klik */
 .camera-review-scroll {
     max-height: 50vh;
@@ -7360,18 +7520,20 @@ tr.camera-row[data-status=""] .camera-status-picker {
     .camera-status-picker .btn { flex: 1; justify-content: center; }
 }
 
-/* Rincian peserta (modal) */
+/* Rincian peserta (panel): identitas satu baris, lalu satu kotak per langkah dengan status atau nilainya di kanan. */
 .participant-detail-identity {
     margin: 2px 0 0;
     color: var(--gray-600);
     font-size: 13px;
     font-weight: 400;
+    line-height: 20px;
     white-space: normal;
 }
 
 .modal-body.participant-detail {
-    padding-top: 4px;
-    padding-bottom: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     white-space: normal;
 }
 
@@ -7380,11 +7542,9 @@ tr.camera-row[data-status=""] .camera-status-picker {
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
-    padding: 14px 0;
-}
-
-.participant-detail-row + .participant-detail-row {
-    border-top: 1px solid var(--gray-200);
+    padding: 12px 16px;
+    border: 1px solid var(--ring);
+    border-radius: var(--radius-lg);
 }
 
 .participant-detail-main {
@@ -7395,21 +7555,23 @@ tr.camera-row[data-status=""] .camera-status-picker {
     margin: 0;
     color: var(--gray-950);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 24px;
 }
 
 .participant-detail-meta {
-    margin: 2px 0 0;
+    margin: 0;
     color: var(--gray-600);
-    font-size: 13px;
+    font-size: 13px !important;
     font-weight: 400;
+    line-height: 20px;
 }
 
 .participant-detail-links,
 .participant-detail-flags {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 14px;
+    gap: 4px 12px;
     margin-top: 8px;
 }
 
@@ -7426,21 +7588,21 @@ tr.camera-row[data-status=""] .camera-status-picker {
 .participant-detail-value {
     flex-shrink: 0;
     color: var(--gray-950);
-    font-family: var(--font-heading);
-    font-size: 22px;
-    font-weight: 600;
+    font-size: 20px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    line-height: 1.2;
+    line-height: 24px;
     white-space: nowrap;
 }
 
+/* Status memakai bentuk badge aplikasi (sudut kecil), bukan pil. */
 .participant-detail-pill {
     flex-shrink: 0;
-    padding: 3px 10px;
-    border-radius: 999px;
+    padding: 2px 8px;
+    border-radius: var(--radius-md, 6px);
     font-size: 12px;
-    font-weight: 600;
-    line-height: 1.5;
+    font-weight: 500;
+    line-height: 20px;
     white-space: nowrap;
 }
 
@@ -7451,6 +7613,210 @@ tr.camera-row[data-status=""] .camera-status-picker {
 
 .training-panel summary {
     cursor: pointer;
+}
+
+/* ---------- Detail pelatihan: info sesi, ringkasan, kontrol sesi, materi ---------- */
+.training-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 4px;
+}
+
+.training-title-row .training-title {
+    margin: 0;
+}
+
+.training-session-meta {
+    gap: 0 8px;
+}
+
+/* Titik pemisah antar-keterangan, tanpa ikon. */
+.training-session-meta > * + *::before {
+    content: "·";
+    margin-right: 8px;
+    color: var(--gray-400);
+}
+
+.training-setup-notice {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 8px 12px;
+}
+
+.training-setup-notice a {
+    font-weight: 500;
+    text-decoration: underline;
+}
+
+.training-totals {
+    grid-template-columns: repeat(min(var(--stat-count, 4), 5), minmax(0, 1fr));
+}
+
+.training-total-value,
+.training-total-meta {
+    font-variant-numeric: tabular-nums;
+}
+
+.training-setup-notice strong,
+.training-material-empty strong,
+.training-material-item a,
+.training-material-heading {
+    font-weight: 500;
+}
+
+.training-status-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+.training-step {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 20px !important;
+}
+
+.training-step-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    height: 36px;
+    border-radius: var(--radius-lg);
+    background: var(--gray-100);
+    color: var(--gray-600);
+    font-size: 14px;
+}
+
+.training-step-body {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.training-step-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    color: var(--gray-950);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+}
+
+.training-step-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.training-step-group {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+}
+
+.training-step-more {
+    padding-inline: 8px !important;
+    color: var(--gray-600);
+}
+
+/* Baris tanpa keterangan: judul sejajar tengah dengan ikon dan tombolnya. */
+.training-step {
+    align-items: center;
+}
+
+.training-step [data-phase-status]:empty {
+    display: none;
+}
+
+.training-rules > summary {
+    padding: 12px 20px;
+    font-weight: 500;
+    color: var(--gray-700);
+}
+
+.training-rules > summary i {
+    margin: 0 8px 0 4px;
+    color: var(--gray-500);
+}
+
+.training-material-description {
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    border-left: 3px solid var(--primary-500);
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    background: var(--gray-50);
+    white-space: pre-line;
+}
+
+.training-material-heading {
+    margin: 0 0 8px;
+    color: var(--gray-950);
+    font-size: 14px;
+}
+
+.training-material-item,
+.training-material-empty {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+    margin-bottom: 8px;
+    border: 1px solid var(--ring);
+    border-radius: var(--radius-lg);
+}
+
+.training-material-empty {
+    border-style: dashed;
+    background: var(--gray-50);
+}
+
+.training-material-item + .training-material-heading,
+.training-material-empty + .training-material-heading,
+ul + .training-material-heading {
+    margin-top: 20px;
+}
+
+.training-material-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 40px;
+    height: 40px;
+    border-radius: var(--radius-lg);
+    background: var(--gray-100);
+    color: var(--gray-600);
+}
+
+.training-material-item > .min-w-0,
+.training-material-empty > .min-w-0 {
+    flex: 1 1 220px;
+}
+
+@media (max-width: 575.98px) {
+    .training-step {
+        padding-inline: 12px !important;
+    }
+
+    .training-step-actions {
+        justify-content: flex-start;
+        margin-left: 48px;
+    }
 }
 
 /* Tabel peserta (x-data-table di dalam panel): status undangan WhatsApp membuka riwayatnya. */
@@ -7503,7 +7869,7 @@ tr.camera-row[data-status=""] .camera-status-picker {
     }
 
     .training-totals > div {
-        padding: 10px 12px;
+        padding: 12px;
     }
 
     #kontrol-sesi .list-group-item {

@@ -133,6 +133,44 @@ class MeetingCameraFromMonitoringTest extends TestCase
         $this->assertNotNull($yayat->camera_recorded_at);
     }
 
+    public function test_camera_is_only_counted_from_the_training_start_time(): void
+    {
+        $siap = $this->participant('Sari Siap');
+        $lupa = $this->participant('Lukman Lupa');
+        $this->participant('Putri Pulang');
+
+        // Petugas siaga sejak 13:50, pelatihan mulai 14:00.
+        $monitor = $this->monitor('13:50:00', ended: '15:00:00');
+        $this->events($monitor, [
+            ['13:50:00', 'present', '1', 'Sari Siap', false],
+            ['13:58:00', 'camera', '1', 'Sari Siap', true],       // menyala sebelum mulai: tidak pernah dihitung mati
+            ['13:55:00', 'join', '2', 'Lukman Lupa', false],      // masih mati saat mulai: dihitung mati sejak 14:00
+            ['14:10:00', 'camera', '2', 'Lukman Lupa', true],
+            ['13:52:00', 'join', '3', 'Putri Pulang', false],
+            ['13:59:00', 'leave', '3', 'Putri Pulang', null],     // hanya ada sebelum mulai: tidak masuk rekap
+        ]);
+
+        $rows = collect($this->actingAs($this->admin)
+            ->getJson(route('training.meeting.camera', $this->training))
+            ->assertOk()
+            ->json('camera_participants'))->keyBy('participant_id');
+
+        $this->assertSame([$siap->id, $lupa->id], $rows->keys()->sort()->values()->all());
+        $this->assertSame([3600, 3600, 0], [$rows[$siap->id]['on_cam_seconds'], $rows[$siap->id]['total_seconds'], $rows[$siap->id]['off_cam_count']]);
+        $this->assertSame([3000, 3600, 1], [$rows[$lupa->id]['on_cam_seconds'], $rows[$lupa->id]['total_seconds'], $rows[$lupa->id]['off_cam_count']]);
+        $this->assertStringContainsString('mati 1x, pertama pukul 14:00 WIB', $rows[$lupa->id]['visual_evidence']);
+
+        // Rentang hitungan diatur pelatih: 13:55 sampai 14:30. Sari mati 13:55-13:58, Lukman mati 13:55-14:10, dan
+        // Putri (13:55-13:59, mati) ikut masuk rekap.
+        $this->training->update(['meeting_camera_from' => '13:55', 'meeting_camera_until' => '14:30']);
+        $rows = collect($this->getJson(route('training.meeting.camera', $this->training))->assertOk()->json('camera_participants'))
+            ->keyBy('zoom_name');
+        $this->assertSame(['Lukman Lupa', 'Putri Pulang', 'Sari Siap'], $rows->keys()->sort()->values()->all());
+        $this->assertSame([32 * 60, 35 * 60, 1], [$rows['Sari Siap']['on_cam_seconds'], $rows['Sari Siap']['total_seconds'], $rows['Sari Siap']['off_cam_count']]);
+        $this->assertSame([20 * 60, 35 * 60, 1], [$rows['Lukman Lupa']['on_cam_seconds'], $rows['Lukman Lupa']['total_seconds'], $rows['Lukman Lupa']['off_cam_count']]);
+        $this->assertSame([0, 4 * 60], [$rows['Putri Pulang']['on_cam_seconds'], $rows['Putri Pulang']['total_seconds']]);
+    }
+
     public function test_renames_and_people_sharing_a_name_keep_their_own_camera_state(): void
     {
         $budi = $this->participant('Budi Santoso');
@@ -164,7 +202,7 @@ class MeetingCameraFromMonitoringTest extends TestCase
         $this->assertSame(3 * 3600 - 10 * 60, $unnamed['on_cam']['on_cam_seconds']);
     }
 
-    public function test_saving_replaces_the_status_and_only_full_off_cam_can_be_marked_absent(): void
+    public function test_saving_camera_status_never_marks_a_participant_absent(): void
     {
         $budi = $this->participant('Budi Santoso');
         $siti = $this->participant('Siti Aminah');
@@ -177,12 +215,12 @@ class MeetingCameraFromMonitoringTest extends TestCase
                 ['participant_id' => $siti->id, 'camera_status' => 'off_cam', 'camera_on_percent' => 0],
             ],
             'mark_off_cam_as_tidak_hadir' => true,
-        ])->assertOk()->assertJsonPath('updated_count', 2)->assertJsonPath('replaced_hadir', 1);
+        ])->assertOk()->assertJsonPath('updated_count', 2)->assertJsonPath('replaced_hadir', 0);
 
         $this->assertSame(CameraStatus::Partial, $budi->refresh()->camera_status);
         $this->assertSame('hadir', $budi->attendance_status);
         $this->assertSame(CameraStatus::OffCam, $siti->refresh()->camera_status);
-        $this->assertSame('tidak_hadir', $siti->attendance_status);
+        $this->assertSame('hadir', $siti->attendance_status);
 
         $this->postJson(route('training.camera-status.save', $this->training), [
             'items' => [['participant_id' => $budi->id, 'camera_status' => 'off_cam_2x']],

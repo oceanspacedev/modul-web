@@ -13,6 +13,7 @@ use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -21,7 +22,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * Satu baris per peserta per modul/kuis video/kuis dokumen, untuk peserta yang terakhir mengerjakan pretest/posttest
  * di dalam rentang tanggal. Kolom nilai sama dengan LearningModuleRekapSheet.
  */
-class LearningModuleScoresSheet implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithEvents, WithHeadings, WithStyles, WithTitle
+class LearningModuleScoresSheet implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithEvents, WithHeadings, WithStrictNullComparison, WithStyles, WithTitle
 {
     use WritesTextAsText;
 

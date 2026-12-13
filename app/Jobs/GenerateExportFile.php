@@ -10,7 +10,6 @@ use App\Exports\OdWeeklyExport;
 use App\Exports\ScoreRecapExport;
 use App\Exports\TrainingEvaluationSheet;
 use App\Exports\TrainingQuestionsExport;
-use App\Exports\TrainingRekapExport;
 use App\Exports\TrainingRekapWorkbook;
 use App\Exports\UserExport;
 use App\Models\LearningModule;
@@ -93,7 +92,7 @@ class GenerateExportFile extends BackgroundTask
         try {
             Excel::store($export, $path, 'local');
         } finally {
-            // Sheet evaluasi memasang pengikat nilai sendiri; pastikan kembali ke bawaan walau export gagal di tengah.
+            // Sheet rekap memasang pengikat nilai sendiri; pastikan kembali ke bawaan walau export gagal di tengah.
             TrainingEvaluationSheet::restoreDefaultValueBinder();
         }
 
@@ -108,24 +107,15 @@ class GenerateExportFile extends BackgroundTask
     }
 
     /**
-     * @return array{0: TrainingRekapExport|TrainingRekapWorkbook, 1: string, 2: string}
+     * @return array{0: TrainingRekapWorkbook, 1: string, 2: string}
      */
     private function training(): array
     {
         $training = Training::findOrFail($this->modelId);
 
-        // Pelatihan dengan form evaluasi mendapat sheet kedua berisi jawaban evaluasi. Semua relasi dimuat sekali:
-        // load() bertingkat yang menyusul akan memuat ulang peserta dan membuang relasi yang sudah dimuat.
-        $withEvaluation = $training->has_evaluation || $training->evaluations()->exists();
-        $training->load([
-            'trainer', 'attendanceFields', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult',
-            ...($withEvaluation
-                ? ['evaluationQuestions', 'participants.evaluation', 'participants.user.position', 'participants.user.area', 'participants.user.roles']
-                : []),
-        ]);
-
         return [
-            $withEvaluation ? new TrainingRekapWorkbook($training) : new TrainingRekapExport($training),
+            // Workbook memuat sendiri semua relasi yang dibutuhkan sheet-sheetnya.
+            new TrainingRekapWorkbook($training),
             'rekap_pelatihan_'.Str::slug($training->title).'_'.date('Ymd_His').'.xlsx',
             'Export rekap pelatihan selesai',
         ];

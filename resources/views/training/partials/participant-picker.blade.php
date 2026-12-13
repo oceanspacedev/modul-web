@@ -107,7 +107,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     '<input type="checkbox" value="' + id + '" class="custom-control-input participant-checkbox" id="user_' + id + '"' + (selected.has(id) ? ' checked' : '') + '>' +
                     '<label class="custom-control-label" for="user_' + id + '">' +
                         '<strong class="d-block text-dark text-break">' + escapeHtml(user[1]) + '</strong>' +
-                        '<span class="text-muted small text-break">' + escapeHtml(DIVISI_NAMES[user[4]] || 'Divisi Umum') + '</span>' +
+                        // ID karyawan membedakan dua orang yang namanya sama.
+                        '<span class="text-muted small text-break">' + escapeHtml(DIVISI_NAMES[user[4]] || 'Divisi Umum') + (user[2] ? ' · ' + escapeHtml(user[2]) : '') + '</span>' +
                     '</label>' +
                 '</div>' +
                 (user[5] ? '' : '<span class="badge badge-secondary flex-shrink-0 ml-2" title="Nomor WhatsApp belum diisi">Tanpa WA</span>') +

@@ -43,7 +43,7 @@
                 'Posisi' => $user->position?->name,
                 'Divisi' => $user->divisi?->name,
                 'Area' => $user->area?->name,
-                'Tanggal Pelatihan' => $training->training_date->format('d F Y'),
+                'Tanggal Pelatihan' => $training->training_date->translatedFormat('j F Y'),
                 'Materi' => $training->title,
                 'Pemateri' => $training->trainer?->nama_lengkap,
             ]);

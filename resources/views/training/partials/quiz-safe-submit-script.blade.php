@@ -1,7 +1,7 @@
 {{--
     Halaman kuis formal tidak kehilangan jawaban peserta:
     - Jawaban disimpan di perangkat peserta setiap kali diisi, dan dikembalikan bila halaman dimuat ulang.
-    - Kiriman otomatis (waktu habis, batas pindah tab) memakai jeda acak supaya ratusan peserta tidak mengirim pada
+    - Kiriman otomatis saat waktu habis memakai jeda acak supaya ratusan peserta tidak mengirim pada
       detik yang sama, lalu dicoba lagi bila server sibuk atau koneksi putus. Server mengenali kiriman ulang dari nomor
       percobaannya, jadi mengulang tidak memakai jatah percobaan.
     Butuh form #formQuiz. $phase, $participant, $attemptNumber.

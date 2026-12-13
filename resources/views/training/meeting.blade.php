@@ -6,8 +6,27 @@
         <a class="training-back-link" href="{{ route('training.show', $training) }}">
             <i class="fas fa-arrow-left" aria-hidden="true"></i> Detail pelatihan
         </a>
-        <h1 class="training-title text-break">Aktivitas {{ $training->meetingPlatformLabel() ?? 'Meeting' }}</h1>
-        <p class="training-session-meta text-break"><span class="min-w-0 text-break">{{ $training->title }} · {{ $training->training_date->translatedFormat('j F Y') }}</span></p>
+        <div class="training-heading">
+            <div>
+                <h1 class="training-title text-break">Aktivitas {{ $training->meetingPlatformLabel() ?? 'Meeting' }}</h1>
+                <p class="training-session-meta text-break"><span class="min-w-0 text-break">{{ $training->title }} · {{ $training->training_date->translatedFormat('j F Y') }}</span></p>
+            </div>
+            {{-- Rapat yang dipilih berlaku untuk seluruh halaman: monitoring, riwayat aktivitas, dan chat. --}}
+            @if(count($meetingOptions) > 1)
+                <div class="dropdown">
+                    <button type="button" id="meeting-history" class="btn btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <i class="fas fa-video" aria-hidden="true"></i> Rapat {{ $meetingCode }}{{ $meetingCode === $currentMeeting ? ' (tautan aktif)' : '' }}
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="meeting-history">
+                        <h6 class="dropdown-header">Rapat pelatihan ini</h6>
+                        @foreach($meetingOptions as $option)
+                            <a href="{{ route('training.meeting.show', [$training, 'meeting' => $option]) }}" @class(['dropdown-item', 'active' => $option === $meetingCode])
+                                @if($option === $meetingCode) aria-current="page" @endif>{{ $option }}{{ $option === $currentMeeting ? ' (tautan aktif)' : '' }}</a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+        </div>
     </div>
 </section>
 
@@ -74,31 +93,192 @@
             </div>
         </section>
 
-        <section class="card" id="meeting-log" aria-labelledby="meeting-log-title">
+        @if($attendance)
+            {{-- Presensi dari catatan meeting: usulan pasangan peserta dan orang di rapat, diperiksa pelatih lalu disimpan. --}}
+            <section class="card" id="meeting-attendance" aria-labelledby="meeting-attendance-title">
+                <div class="card-header">
+                    <h2 class="card-title" id="meeting-attendance-title">Presensi dari meeting</h2>
+                </div>
+                {{-- Isinya dimuat ulang selama monitoring berjalan dan begitu monitoring selesai (skrip di bawah); pemutar
+                     mini ikut menggantinya saat halaman ini dibuka lagi (data-meeting-refresh, public/meeting-player.js). --}}
+                <div id="meeting-attendance-content" data-meeting-refresh="attendance"
+                    data-url="{{ route('training.meeting.attendance.index', [$training, 'meeting' => $meetingCode]) }}">
+                    @include('training.detail.meeting-attendance')
+                </div>
+            </section>
+            <script>
+                (() => {
+                    const content = document.getElementById('meeting-attendance-content');
+                    const monitor = document.querySelector('[data-meeting-monitor]');
+                    const REFRESH_MS = 15000;
+                    // Pasangan dan presensi yang diubah pelatih tetapi belum disimpan, per id peserta. Dipasang lagi
+                    // setiap tabel dimuat ulang, supaya pembetulan selama sesi tidak hilang.
+                    const changes = new Map();
+                    let timer = null;
+                    let loading = false;
+
+                    const isLive = () => content.querySelector('[data-attendance-state]')?.dataset.live === '1';
+                    const rows = () => content.querySelectorAll('[data-attendance-row]');
+
+                    function showPerson(row) {
+                        const option = row.querySelector('[data-attendance-person]').selectedOptions[0];
+                        const status = row.querySelector('[data-attendance-status]');
+                        for (const part of ['first', 'punctuality', 'stay', 'camera']) {
+                            row.querySelector(`[data-attendance-${part}]`).textContent = option.dataset[part] || '–';
+                        }
+                        status.value = option.value === '' ? 'tidak_hadir' : 'hadir';
+                        // Usulan pasangan hanya tampil selama barisnya belum punya pasangan.
+                        const hint = row.querySelector('[data-attendance-hint]');
+                        if (hint) hint.hidden = option.value !== '';
+                    }
+
+                    // Nama di rapat yang tidak dipilih di baris mana pun.
+                    function showUnpaired() {
+                        const box = content.querySelector('[data-attendance-unpaired]');
+                        const people = content.querySelector('[data-attendance-person]');
+                        if (!box || !people) return;
+                        const taken = new Set([...content.querySelectorAll('[data-attendance-person]')].map((select) => select.value));
+                        const names = [...people.options].filter((option) => option.value && !taken.has(option.value)).map((option) => option.textContent.trim());
+                        box.hidden = names.length === 0;
+                        box.querySelector('[data-attendance-unpaired-count]').textContent = names.length;
+                        box.querySelector('[data-attendance-unpaired-names]').textContent = names.slice(0, 8).join(', ')
+                            + (names.length > 8 ? `, dan ${names.length - 8} lainnya` : '');
+                    }
+
+                    function restore() {
+                        rows().forEach((row) => {
+                            const change = changes.get(row.dataset.participant);
+                            if (!change) return;
+                            const person = row.querySelector('[data-attendance-person]');
+                            if (change.person !== undefined) {
+                                if ([...person.options].some((option) => option.value === change.person)) {
+                                    person.value = change.person;
+                                    showPerson(row);
+                                } else {
+                                    delete change.person;
+                                }
+                            }
+                            if (change.status !== undefined) row.querySelector('[data-attendance-status]').value = change.status;
+                        });
+                        showUnpaired();
+                    }
+
+                    // Selama monitoring berjalan tabel dimuat ulang berkala, juga bila monitoringnya dari perangkat lain.
+                    function schedule(delay = REFRESH_MS) {
+                        clearTimeout(timer);
+                        if (isLive()) timer = setTimeout(reload, delay);
+                    }
+
+                    async function reload() {
+                        clearTimeout(timer);
+                        if (loading) return;
+                        // Daftar pilihan yang sedang dibuka tidak diganti di bawah kursor.
+                        if (content.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') {
+                            timer = setTimeout(reload, 3000);
+                            return;
+                        }
+                        loading = true;
+                        try {
+                            const response = await fetch(content.dataset.url, { headers: { Accept: 'text/html' } });
+                            if (response.ok && !response.redirected) content.innerHTML = await response.text();
+                        } catch {
+                            // Dicoba lagi di putaran berikutnya.
+                        } finally {
+                            loading = false;
+                            schedule();
+                        }
+                    }
+
+                    content.addEventListener('change', (event) => {
+                        const row = event.target.closest('[data-attendance-row]');
+                        if (!row) return;
+                        const change = changes.get(row.dataset.participant) ?? {};
+                        if (event.target.matches('[data-attendance-person]')) {
+                            change.person = event.target.value;
+                            delete change.status;
+                            showPerson(row);
+                        } else if (event.target.matches('[data-attendance-status]')) {
+                            change.status = event.target.value;
+                        }
+                        changes.set(row.dataset.participant, change);
+                        showUnpaired();
+                    });
+                    // Isi kartu juga diganti pemutar mini; di mana pun asalnya, perubahan pelatih dipasang lagi.
+                    new MutationObserver(() => {
+                        restore();
+                        schedule();
+                    }).observe(content, { childList: true });
+
+                    // Monitoring di halaman ini: tabel mengikuti begitu ada catatan, dan dimuat ulang saat selesai supaya
+                    // yang disimpan adalah catatan akhirnya, bukan keadaan saat halaman dibuka.
+                    const soon = (delay) => {
+                        clearTimeout(timer);
+                        timer = setTimeout(reload, delay);
+                    };
+                    monitor?.addEventListener('meeting-monitor:started', () => soon(1500));
+                    monitor?.addEventListener('meeting-monitor:synced', () => { if (!isLive()) soon(1500); });
+                    monitor?.addEventListener('meeting-monitor:stopped', () => soon(800));
+                    schedule();
+                })();
+            </script>
+        @endif
+
+        @php
+            $startLabel = substr((string) $training->start_time, 0, 5);
+            $ruleFields = [
+                'meeting_on_time_until' => ['label' => 'Tepat waktu sampai', 'hint' => "Kosong: jam mulai pelatihan ({$startLabel})"],
+                'meeting_camera_from' => ['label' => 'Kamera dihitung mulai', 'hint' => "Kosong: jam mulai pelatihan ({$startLabel})"],
+                'meeting_camera_until' => ['label' => 'Kamera dihitung sampai', 'hint' => 'Kosong: sampai monitoring selesai'],
+            ];
+        @endphp
+        <section class="card" id="meeting-rules" aria-labelledby="meeting-rules-title">
+            <div class="card-header">
+                <h2 class="card-title" id="meeting-rules-title">Presensi dan waktu pencatatan</h2>
+            </div>
+            <div class="card-body">
+                <form action="{{ route('training.meeting.rules', $training) }}#meeting-rules" method="POST">
+                    @csrf
+                    @method('PATCH')
+                    @if($training->has_attendance || $training->isOnline())
+                        @include('training.partials.attendance-rules', [
+                            'training' => $training,
+                            'meetingAvailable' => $training->attendanceFromMeeting() || $training->meetingAttendanceAvailable(),
+                        ])
+                        @unless($training->has_attendance)
+                            <p class="text-muted small mt-2 mb-0">Presensi sedang tidak dipakai di pelatihan ini. Memilih "Dari kehadiran di {{ $training->meetingPlatformLabel() ?? 'meeting' }}" menyalakannya lagi.</p>
+                        @endunless
+                        <hr>
+                    @endif
+                    <p class="text-sm font-weight-bold mb-1">Waktu pencatatan</p>
+                    <p class="text-muted small mb-2">
+                        Peserta yang masuk meeting sampai <strong>{{ $training->meetingOnTimeUntil()?->format('H:i') }}</strong> tercatat tepat waktu, setelahnya terlambat.
+                        On/off cam dihitung mulai <strong>{{ $training->meetingCameraFrom()?->format('H:i') }}</strong>
+                        sampai <strong>{{ $training->meetingCameraUntil()?->format('H:i') ?? 'monitoring selesai' }}</strong>. Waktu ini tidak mengubah kehadiran.
+                    </p>
+                    <div class="form-row align-items-start">
+                        @foreach($ruleFields as $name => $field)
+                            <div class="form-group col-sm-6 col-lg-4">
+                                <label for="{{ $name }}" class="font-weight-normal mb-1">{{ $field['label'] }}</label>
+                                <input type="time" id="{{ $name }}" name="{{ $name }}" class="form-control @error($name) is-invalid @enderror"
+                                    value="{{ old($name, substr((string) $training->{$name}, 0, 5)) }}" aria-describedby="{{ $name }}-hint">
+                                <small id="{{ $name }}-hint" class="form-text text-muted">{{ $field['hint'] }}</small>
+                                @error($name)<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            </div>
+                        @endforeach
+                    </div>
+                    <button type="submit" class="btn btn-default">Simpan Pengaturan</button>
+                </form>
+            </div>
+        </section>
+
+        <x-data-table :name="$table::KEY" :columns="$table->columns()" class="card" id="meeting-log" role="region" aria-labelledby="meeting-log-title">
             <div class="card-header">
                 <h2 class="card-title" id="meeting-log-title">Riwayat aktivitas</h2>
             </div>
-            <div class="card-body">
-                <form action="{{ route('training.meeting.show', $training) }}#meeting-log" method="GET" class="form-inline flex-wrap gap-2 mb-3">
-                    @if(count($meetingOptions) > 1)
-                        <label class="mb-0" for="meeting-history">Rapat</label>
-                        <select id="meeting-history" data-native-select class="form-control" name="meeting">
-                            @foreach($meetingOptions as $option)
-                                <option value="{{ $option }}" @selected($option === $meetingCode)>{{ $option }}{{ $option === $currentMeeting ? ' (tautan aktif)' : '' }}</option>
-                            @endforeach
-                        </select>
-                    @else
-                        <input type="hidden" name="meeting" value="{{ $meetingCode }}">
-                    @endif
-                    <label class="sr-only" for="meeting-participant-name">Nama di meeting</label>
-                    <input id="meeting-participant-name" class="form-control" name="nama" value="{{ $participantName }}" maxlength="120" placeholder="Cari nama di meeting">
-                    <button type="submit" class="btn btn-default">Cari</button>
-                </form>
-                <div id="meeting-activity-content" data-meeting-refresh="activity" data-url="{{ route('training.meeting.activity', [$training, 'meeting' => $meetingCode, ...request()->only(['nama', 'aktivitas', 'chat'])]) }}">
-                    @include('training.detail.meeting-activity')
-                </div>
+            <div id="meeting-activity-content" data-meeting-refresh="activity" data-url="{{ $table->refreshUrl() }}">
+                @include('training.detail.meeting-activity')
             </div>
-        </section>
+        </x-data-table>
 
         <section class="card" id="meeting-chat" aria-labelledby="meeting-chat-title">
             <div class="card-header">
@@ -153,9 +333,17 @@
                     try {
                         const response = await fetch(content.dataset.url);
                         if (response.ok && !response.redirected) {
+                            // Hanya bagian bertanda data-meeting-live yang diganti; kotak cari dan panel tabel tetap.
+                            const fresh = document.createElement('template');
+                            fresh.innerHTML = await response.text();
                             const timing = content.querySelector('details')?.open;
-                            content.innerHTML = await response.text();
+                            content.querySelectorAll('[data-meeting-live]').forEach((part) => {
+                                const next = fresh.content.querySelector(`[data-meeting-live="${part.dataset.meetingLive}"]`);
+                                next ? part.replaceWith(next) : part.remove();
+                            });
+                            content.append(...fresh.content.querySelectorAll('[data-meeting-live]'));
                             if (timing) content.querySelector('details')?.setAttribute('open', '');
+                            window.ModulDataTable?.arrange(content.closest('[data-table]'));
                         }
                     } catch {
                         // Data akan muncul saat riwayat dimuat lagi.

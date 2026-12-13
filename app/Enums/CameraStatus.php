@@ -26,6 +26,15 @@ enum CameraStatus: string
         };
     }
 
+    public function reportLabel(): string
+    {
+        return match ($this) {
+            self::OnCam => 'ONCAM',
+            self::Partial => 'TIDAK FULL ONCAM',
+            self::OffCam => 'OFFCAM',
+        };
+    }
+
     /** Status dari berapa pengecekan kamera terlihat menyala; null bila belum ada pengecekan sama sekali. */
     public static function fromChecks(int $onCam, int $total): ?self
     {

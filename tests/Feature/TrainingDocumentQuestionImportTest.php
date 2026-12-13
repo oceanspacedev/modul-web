@@ -57,7 +57,7 @@ class TrainingDocumentQuestionImportTest extends TestCase
         $participant = TrainingParticipant::create([
             'training_id' => $training->id,
             'user_id' => User::factory()->staff()->create()->id,
-            'token' => 'document-questions-import-participant',
+            'token' => 'document-questions-import-participant', 'attendance_status' => 'hadir',
         ]);
         $this->actingAs($participant->user);
         $this->get(route('training.portal.pretest', $participant->token))->assertOk()

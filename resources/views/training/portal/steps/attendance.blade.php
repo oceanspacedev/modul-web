@@ -4,16 +4,17 @@
 --}}
 <!-- KONFIRMASI KEHADIRAN (tidak tampil bila pelatihan tanpa presensi) -->
 @if($training->has_attendance)
+@php $attendanceLabel = $participant->attendanceLabel($training); @endphp
 <div class="content-card" id="attendanceCard">
     <div class="content-card-header flex-wrap">
         <span><span class="badge badge-primary mr-1">Langkah {{ $stepNumber['attendance'] }}</span> Presensi Kehadiran</span>
         <div class="d-flex align-items-center gap-2">
             @if($participant->attendance_status === 'hadir')
                 <span class="badge badge-success" id="attendanceBadge">Hadir</span>
-            @elseif($participant->attendance_status === 'tidak_hadir')
+            @elseif($attendanceLabel === 'Tidak Hadir')
                 <span class="badge badge-danger" id="attendanceBadge">Tidak Hadir</span>
             @else
-                <span class="badge badge-warning" id="attendanceBadge">Belum Konfirmasi</span>
+                <span class="badge badge-warning" id="attendanceBadge">{{ $attendanceLabel }}</span>
             @endif
             <span id="liveIndicator" class="d-flex align-items-center gap-1" title="Halaman ini memperbarui status secara otomatis">
                 <span class="live-dot"></span>
@@ -29,7 +30,7 @@
                 <strong>Kehadiran Anda Telah Terverifikasi</strong>
             </div>
             <p class="small mb-0">
-                Dicatat pada {{ \Carbon\Carbon::parse($participant->attended_at)->format('d F Y, H:i') }} WIB.
+                Dicatat pada {{ \Carbon\Carbon::parse($participant->attended_at)->translatedFormat('j F Y, H:i') }} WIB.
             </p>
 
             @if($participant->attendance_proof)
@@ -50,6 +51,12 @@
 
             @include('training.partials.attendance-answers', ['participant' => $participant, 'fields' => $training->attendanceFields, 'portal' => true])
         </div>
+    @elseif($closedMessage && $attendanceLabel === 'Belum Absen')
+        <p class="text-muted small mb-0">Presensi ditutup.</p>
+    @elseif($attendanceLabel === 'Perlu dicek')
+        <div class="alert alert-warning mb-0" id="attendanceBody">Presensi perlu diperiksa oleh pemateri. Hubungi pemateri untuk memastikan kehadiran Anda.</div>
+    @elseif($attendanceLabel === 'Tidak Hadir' && $participant->attendance_status === 'pending')
+        <div class="alert alert-secondary mb-0" id="attendanceBody">Presensi sudah ditutup. Tidak ada konfirmasi kehadiran.</div>
     @elseif($participant->attendance_status === 'tidak_hadir')
         <div class="alert alert-danger mb-0" id="attendanceBody">
             <div class="d-flex align-items-center mb-1">

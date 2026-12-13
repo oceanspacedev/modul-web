@@ -40,6 +40,10 @@
             <input type="checkbox" class="custom-control-input" id="meeting_monitoring_enabled"
                 name="meeting_monitoring_enabled" value="1" @checked($monitoringEnabled)>
             <label class="custom-control-label" for="meeting_monitoring_enabled">Aktifkan monitoring <span data-platform-label>{{ $monitorable ? $providers[$platform]->label() : '' }}</span></label>
+            <small class="form-text text-muted mt-0">
+                Mencatat kehadiran peserta di <span data-platform-label>{{ $monitorable ? $providers[$platform]->label() : '' }}</span>: jam masuk dan keluar, juga kamera dan chat bila platformnya mendukung.
+                Diperlukan bila presensi diambil dari kehadiran di meeting.
+            </small>
         </div>
 
         <div class="form-group">
@@ -116,13 +120,26 @@
                 account.replaceChildren(account.options[0], ...otherAccounts, ...ownAccounts);
                 account.value = [...account.options].some(option => option.value === selected) ? selected : '';
                 updateFields();
+                // Akun pertama baru saja dibuat di tab lain: langsung terpilih.
+                pickOnlyAccount();
             } catch {
                 refreshAccounts = true;
             }
         }
 
-        platform.addEventListener('change', updateFields);
-        enabled.addEventListener('change', updateFields);
+        // Monitoring baru dinyalakan dan akunnya hanya satu: langsung terpilih, tidak perlu dicari.
+        function pickOnlyAccount() {
+            if (!enabled.checked || account.value !== '') return;
+            const usable = [...account.options].filter(option => option.value !== '' && !option.disabled);
+            if (usable.length !== 1) return;
+            account.value = usable[0].value;
+            if (typeof $ !== 'undefined' && $(account).hasClass('select2-hidden-accessible')) {
+                $(account).trigger('change.select2');
+            }
+        }
+
+        platform.addEventListener('change', () => { updateFields(); pickOnlyAccount(); });
+        enabled.addEventListener('change', () => { updateFields(); pickOnlyAccount(); });
         manage.addEventListener('click', () => { refreshAccounts = true; });
         window.addEventListener('focus', updateAccounts);
         document.addEventListener('visibilitychange', updateAccounts);

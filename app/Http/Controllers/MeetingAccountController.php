@@ -7,7 +7,6 @@ use App\Models\Training;
 use App\Support\Meetings\MeetingProvider;
 use App\Support\Meetings\MeetingProviders;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\ForeignKeyConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,10 +26,10 @@ class MeetingAccountController extends Controller
 {
     public function index(Request $request): View|JsonResponse
     {
-        $accounts = $this->ownedAccounts($request)->select(['id', 'name', 'provider'])->orderBy('name')->orderBy('id');
+        $accounts = $this->ownedAccounts($request)->orderBy('name')->orderBy('id');
 
         if ($request->expectsJson()) {
-            return response()->json(['accounts' => $accounts->get()])
+            return response()->json(['accounts' => $accounts->get(['id', 'name', 'provider'])])
                 ->header('Cache-Control', 'no-store, private');
         }
 
@@ -38,7 +37,14 @@ class MeetingAccountController extends Controller
             'active' => 'training',
             'title' => 'Akun Meeting',
             'providers' => MeetingProviders::withAccounts(),
-            'accounts' => $accounts->withExists(['trainings' => fn ($trainings) => $trainings->withTrashed()])
+            // Tiap akun membawa pelatihan yang masih memakainya (yang menahan penghapusan) dan jumlah semua
+            // pelatihan yang memilihnya; pelatihan yang sudah dihapus tidak dihitung.
+            'accounts' => $accounts->select(['id', 'name', 'provider', 'created_at'])
+                ->with(['activeTrainings' => fn ($trainings) => $trainings
+                    ->select(['id', 'title', 'training_date', 'status', 'meeting_account_id'])
+                    ->orderBy('training_date')
+                    ->orderBy('id')])
+                ->withCount('trainings')
                 ->paginate(15),
         ]);
     }
@@ -68,26 +74,34 @@ class MeetingAccountController extends Controller
         return to_route('training.meeting-accounts.index')->with('success', "Akun {$provider->label()} diperbarui.");
     }
 
+    /**
+     * Akun bisa dihapus selama tidak ada pelatihan yang belum selesai memakainya. Pelatihan yang sudah selesai,
+     * dibatalkan atau dihapus dilepas dari akun ini dan monitoringnya dimatikan; catatan meeting yang sudah terekam
+     * tetap tersimpan. Tanpa itu pelatihan yang sudah dihapus (tidak bisa dipulihkan) menahan akunnya selamanya.
+     */
     public function destroy(Request $request, string $meetingAccount): RedirectResponse
     {
-        try {
-            $deleted = DB::transaction(function () use ($request, $meetingAccount): bool {
-                $account = $this->ownedAccounts($request)->lockForUpdate()->findOrFail($meetingAccount);
-                if ($account->trainings()->withTrashed()->exists()) {
-                    return false;
-                }
+        [$name, $active] = DB::transaction(function () use ($request, $meetingAccount): array {
+            // Baris akun dikunci: form pelatihan yang sedang memilih akun ini menunggu sampai penghapusan selesai
+            // (StoreTrainingRequest::ensureAccountIsAvailable() mengunci baris yang sama).
+            $account = $this->ownedAccounts($request)->lockForUpdate()->findOrFail($meetingAccount);
+            $active = $account->activeTrainings()->count();
+            if ($active === 0) {
+                // toBase(): pelatihan lama tidak ikut tercatat "diubah" hanya karena akunnya dihapus.
+                $account->trainings()->withTrashed()->toBase()
+                    ->update(['meeting_account_id' => null, 'meeting_monitoring_enabled' => false]);
+                $account->delete();
+            }
 
-                return (bool) $account->delete();
-            });
-        } catch (ForeignKeyConstraintViolationException) {
-            $deleted = false;
+            return [$account->name, $active];
+        });
+
+        if ($active > 0) {
+            return to_route('training.meeting-accounts.index')
+                ->with('error', "Akun {$name} masih dipakai {$active} pelatihan yang belum selesai. Ganti akun meeting di pelatihan itu dulu.");
         }
 
-        if (! $deleted) {
-            return to_route('training.meeting-accounts.index')->with('error', 'Akun masih dipakai pada pelatihan.');
-        }
-
-        return to_route('training.meeting-accounts.index')->with('success', 'Akun dihapus.');
+        return to_route('training.meeting-accounts.index')->with('success', "Akun {$name} dihapus.");
     }
 
     private function ownedAccounts(Request $request): Builder

@@ -7,7 +7,8 @@
     // sekaligus. Setelah validasi gagal, form dibuka di langkah yang memuat kesalahan pertama.
     $steps = [1 => 'Info pelatihan', 2 => 'Langkah peserta', 3 => 'Peserta & materi'];
     $stepOfField = fn (string $field) => match (true) {
-        str_starts_with($field, 'quiz') || str_starts_with($field, 'has_') || $field === 'require_attendance_proof' => 2,
+        str_starts_with($field, 'quiz') || str_starts_with($field, 'has_')
+            || in_array($field, ['require_attendance_proof', 'attendance_source'], true) => 2,
         str_starts_with($field, 'participant') || str_starts_with($field, 'documents') || $field === 'send_wa_now' => 3,
         default => 1,
     };
@@ -129,13 +130,21 @@
                             <input type="checkbox" class="custom-control-input" id="has_attendance" name="has_attendance" value="1" @checked($attendanceOn)>
                             <label class="custom-control-label" for="has_attendance">Presensi</label>
                         </div>
-                        <span class="training-create-hint">Peserta menekan Hadir di portal</span>
+                        <span class="training-create-hint">Jika dimatikan, peserta dapat mengikuti tes dan evaluasi tanpa absen. Rekap tidak memuat status kehadiran.</span>
                         <div class="training-create-sub" data-show-when="has_attendance" @unless($attendanceOn) hidden @endunless>
-                            <input type="hidden" name="require_attendance_proof" value="0">
-                            <div class="custom-control custom-checkbox">
-                                <input type="checkbox" class="custom-control-input" id="require_attendance_proof" name="require_attendance_proof" value="1" @checked($proofOn)>
-                                <label class="custom-control-label" for="require_attendance_proof">Wajib upload foto bukti hadir</label>
-                            </div>
+                            {{-- Foto bukti hanya untuk presensi di portal: tampil tepat di bawah pilihan itu. --}}
+                            @push('attendance-manual-options')
+                                <div class="mt-1" data-attendance-manual-only>
+                                    <input type="hidden" name="require_attendance_proof" value="0">
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input" id="require_attendance_proof" name="require_attendance_proof" value="1" @checked($proofOn)>
+                                        <label class="custom-control-label font-weight-normal" for="require_attendance_proof">Wajib upload foto bukti hadir</label>
+                                    </div>
+                                </div>
+                            @endpush
+                            {{-- Pilihan "dari meeting" mengikuti platform dan monitoring di langkah Info pelatihan, dan menjadi
+                                 bawaan begitu monitoring dinyalakan (kecuali form dibuka lagi setelah validasi gagal). --}}
+                            @include('training.partials.attendance-rules', ['training' => null, 'meetingAvailable' => true, 'preferMeeting' => ! $resubmitted])
                         </div>
                     </li>
                     <li>
@@ -422,7 +431,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const used = [
             ['quiz_pretest', 'Pretest'],
-            ['has_attendance', document.getElementById('require_attendance_proof').checked ? 'Presensi (wajib foto)' : 'Presensi'],
+            ['has_attendance', document.getElementById('attendance_source_meeting').checked
+                ? 'Presensi oleh pemateri dari ' + (platform && platform.value ? platform.options[platform.selectedIndex].text : 'meeting')
+                : (document.getElementById('require_attendance_proof').checked ? 'Presensi portal (wajib foto)' : 'Presensi portal')],
             ['has_evaluation', 'Form evaluasi'], ['quiz_posttest', 'Posttest'],
         ].filter(([id]) => document.getElementById(id).checked).map(([, label]) => label);
         summaryField('steps').textContent = used.length ? used.join(' › ') : 'Tidak ada';
@@ -435,6 +446,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     form.addEventListener('input', refreshSummary);
     form.addEventListener('change', refreshSummary);
+    // Cara presensi bisa berubah sendiri saat monitoring dimatikan (lihat partial attendance-rules).
+    form.addEventListener('attendance-source:change', refreshSummary);
     if (typeof $ !== 'undefined') $('#documents, #meeting_platform, #trainer_id').on('change', refreshSummary);
     new MutationObserver(refreshSummary).observe(document.getElementById('selectedCountBadge'), { childList: true, characterData: true, subtree: true });
 
@@ -450,6 +463,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     quizToggles.forEach(toggle => toggle.addEventListener('change', refreshQuiz));
     refreshQuiz();
+
+    // Petunjuk di pilihan cara presensi menunjuk isian di langkah lain (platform, monitoring): buka langkahnya dulu.
+    form.addEventListener('attendance-source:reveal', (event) => {
+        const step = event.detail.field.closest('[data-step]');
+        if (step) show(Number(step.dataset.step));
+    });
 
     // Pilihan tambahan presensi hanya tampil saat presensi dipakai.
     const attendance = document.getElementById('has_attendance');

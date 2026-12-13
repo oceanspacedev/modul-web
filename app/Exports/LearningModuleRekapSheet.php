@@ -9,12 +9,13 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 
-class LearningModuleRekapSheet implements FromArray, WithCustomValueBinder, WithEvents, WithTitle
+class LearningModuleRekapSheet implements FromArray, WithCustomValueBinder, WithEvents, WithStrictNullComparison, WithTitle
 {
     use WritesTextAsText;
 

@@ -123,7 +123,9 @@ class TrainingDetailPageTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('training.show', $this->training))->assertOk()
             ->assertSee('Daftar Peserta')->assertDontSee('Daftar Peserta &amp; Nilai', false)
-            ->assertDontSee('class="training-totals"', false)
+            // Ringkasan hanya memuat kotak Undangan WA; kotak kehadiran, kuis, dan evaluasi tidak ada.
+            ->assertSee('<dt>Undangan WA</dt>', false)->assertSee('--stat-count: 1', false)
+            ->assertDontSee('<dt>Kehadiran</dt>', false)->assertDontSee('<dt>Kuis</dt>', false)
             ->assertDontSee('<th data-col="presensi"', false)->assertDontSee('<th data-col="kamera"', false)
             ->assertDontSee('training-participant-score">', false)
             ->assertDontSee('data-training-average="', false)
@@ -280,7 +282,7 @@ class TrainingDetailPageTest extends TestCase
 
         // Tab tetap menghitung semua status saat salah satunya dipilih, tetapi mengikuti pencarian.
         $page(['wa' => 'gagal'])->assertViewHas('waCounts', fn (array $counts) => $counts['total'] === 4 && $counts['terkirim'] === 1);
-        $page(['search' => 'BUDI'])->assertViewHas('waCounts', ['total' => 1, 'gagal' => 1, 'antrean' => 0, 'terkirim' => 0, 'belum' => 0]);
+        $page(['search' => 'BUDI GAGAL'])->assertViewHas('waCounts', ['total' => 1, 'gagal' => 1, 'antrean' => 0, 'terkirim' => 0, 'belum' => 0]);
 
         // Urutan menurut waktu terkirim: terbaru dulu, yang belum pernah terkirim di bawah.
         $this->assertSame([$sent->id, $failed->id, $queued->id, $none->id], $ids(['sort' => 'wa_terkirim', 'arah' => 'desc']));

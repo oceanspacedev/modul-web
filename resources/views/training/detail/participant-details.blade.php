@@ -5,10 +5,9 @@
             <div class="modal-header">
                 <div class="min-w-0 pr-2">
                     <h5 class="modal-title" id="participantDetailsTitle_{{ $part->id }}">{{ $userName }}</h5>
-                    <p class="participant-detail-identity">{{ $userIdKaryawan }} &middot; {{ $userDivisi }}</p>
-                    @if(filled($userEmail) && $userEmail !== '-')
-                        <p class="participant-detail-identity text-break">{{ $userEmail }}</p>
-                    @endif
+                    <p class="participant-detail-identity text-break">
+                        {{ $userIdKaryawan }} &middot; {{ $userDivisi }}@if(filled($userEmail) && $userEmail !== '-') &middot; {{ $userEmail }}@endif
+                    </p>
                 </div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">
                     <span aria-hidden="true">&times;</span>
@@ -17,20 +16,34 @@
             <div class="modal-body participant-detail">
                 @if($training->has_attendance)
                     @php
-                        [$attendanceLabel, $attendanceTone] = match ($part->attendance_status) {
-                            'hadir' => ['Hadir', 'success'],
-                            'tidak_hadir' => ['Tidak hadir', 'danger'],
-                            default => ['Belum absen', 'muted'],
+                        $attendanceLabel = $part->attendanceLabel($training);
+                        $attendanceTone = match ($attendanceLabel) {
+                            'Hadir' => 'success',
+                            'Tidak Hadir' => 'danger',
+                            default => 'muted',
                         };
                     @endphp
                     <section class="participant-detail-row">
                         <div class="participant-detail-main">
                             <h6 class="participant-detail-label">Presensi</h6>
-                            @if($part->attended_at)
+                            @if($attendanceLabel === 'Perlu dicek')
+                                <p class="participant-detail-meta">{{ $part->attendanceConflict() }}</p>
+                            @endif
+                            @if($attendanceLabel === 'Hadir' && $part->attended_at)
                                 <p class="participant-detail-meta">{{ $part->attended_at->translatedFormat('d M Y, H:i') }} WIB</p>
                             @endif
                             @if($part->attendance_notes)
                                 <p class="participant-detail-meta text-break">{{ $part->attendance_notes }}</p>
+                            @endif
+                            @if($training->attendanceFromMeeting() && $part->attendance_details)
+                                {{-- Dasar presensi dari catatan meeting, seperti saat disimpan pelatih. --}}
+                                <p class="participant-detail-meta text-break">
+                                    {{ implode(' · ', array_filter([
+                                        $part->attendance_meeting_name ? 'Nama di meeting: '.$part->attendance_meeting_name : null,
+                                        $part->meetingMinutes() !== null ? $part->meetingMinutes().' menit di meeting' : null,
+                                        $part->meetingCameraSummary() ? 'Kamera: '.$part->meetingCameraSummary() : null,
+                                    ])) }}
+                                </p>
                             @endif
                             @if($part->attendance_proof)
                                 <div class="participant-detail-links">
@@ -61,26 +74,23 @@
                                 @if($result->submitted_at)
                                     <p class="participant-detail-meta">{{ $result->submitted_at->translatedFormat('d M Y, H:i') }} WIB</p>
                                 @endif
-                                @if($result->essay_status === 'pending')
-                                    <p class="participant-detail-meta">Nilai saat ini baru dari pilihan ganda.</p>
-                                @endif
-                                @if($result->is_force_submitted || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
+                                @if($result->wasAutoSubmitted() || $result->essay_status === 'pending' || ($result->tab_switch_count ?? 0) > 0)
                                     <div class="participant-detail-flags">
                                         @if($result->essay_status === 'pending')
-                                            <span class="participant-detail-pill is-warning">Esai perlu dinilai</span>
+                                            <span class="participant-detail-pill is-warning" title="Nilai saat ini baru dari pilihan ganda">Esai perlu dinilai</span>
                                         @endif
-                                        @if($result->is_force_submitted)
-                                            <span class="participant-detail-pill is-danger">Curang (Auto-Submit)</span>
+                                        @if($result->wasAutoSubmitted())
+                                            <span class="participant-detail-pill is-muted">{{ $result->submissionLabel() }}</span>
                                         @endif
                                         @if(($result->tab_switch_count ?? 0) > 0)
-                                            <span class="participant-detail-pill is-warning">Pindah tab {{ $result->tab_switch_count }}x</span>
+                                            <span class="participant-detail-pill is-warning">{{ $result->activityDescription() }}{{ $result->needsActivityReview() ? ' · Perlu ditinjau' : '' }}</span>
                                         @endif
                                     </div>
                                 @endif
                             @endif
                         </div>
                         @if($result)
-                            <span class="participant-detail-value">{{ $result->score }}</span>
+                            <span class="participant-detail-value">{{ rtrim(rtrim(number_format((float) $result->score, 2, ',', '.'), '0'), ',') }}</span>
                         @else
                             <span class="participant-detail-pill is-muted">Belum mengerjakan</span>
                         @endif

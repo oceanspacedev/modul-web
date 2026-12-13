@@ -98,9 +98,17 @@
                         </div>
                         <div class="notification-menu-list">
                             @forelse ($latestNotifications as $notification)
-                                <a href="{{ route('notifications.index') }}" class="dropdown-item notification-menu-item {{ $notification->read_at ? '' : 'is-unread' }}">
+                                @php($hasFile = ! empty($notification->data['download_path']))
+                                <a href="{{ $hasFile ? route('notifications.download', $notification->id) : route('notifications.index') }}"
+                                   @if ($hasFile) download="{{ $notification->data['download_name'] ?? basename($notification->data['download_path']) }}" data-export-download @endif
+                                   class="dropdown-item notification-menu-item {{ $notification->read_at ? '' : 'is-unread' }}">
                                     <span class="notification-menu-title text-truncate">{{ $notification->data['title'] ?? 'Notifikasi' }}</span>
-                                    <span class="notification-menu-meta">{{ $notification->created_at->diffForHumans() }}</span>
+                                    <span class="notification-menu-meta">
+                                        @if ($hasFile)
+                                            <span class="text-primary"><i class="fas fa-download" aria-hidden="true"></i> Unduh</span> ·
+                                        @endif
+                                        {{ $notification->created_at->diffForHumans() }}
+                                    </span>
                                 </a>
                             @empty
                                 <div class="notification-menu-empty">Belum ada notifikasi.</div>

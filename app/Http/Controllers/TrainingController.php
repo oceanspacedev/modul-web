@@ -236,9 +236,11 @@ class TrainingController extends Controller
             'table' => $table,
             'participants' => $table->rows(),
             'waCounts' => $table->waCounts(),
+            'waTotals' => TrainingParticipantTable::waTotals($training),
             'hasCameraStatus' => $hasCameraStatus,
             'zoomParticipants' => $this->zoomParticipants($training),
             'showMeetingActivity' => $showMeetingActivity,
+            'hasMeetingRecords' => $hasMeetingMonitors,
             'hasMeetingCameraData' => $hasMeetingCameraData,
             'canMonitorCamera' => $training->hasLiveMeetingMonitoring(),
             'canScanCameraWithAi' => AiSettings::isConfigured(),
@@ -331,7 +333,7 @@ class TrainingController extends Controller
     public function liveStats(Request $request, Training $training): JsonResponse
     {
         return response()->json([
-            ...$this->stats($training),
+            ...$this->stats($training, $request->boolean('preview')),
             'waRows' => $this->waRows($training, (string) $request->query('wa')),
         ]);
     }
@@ -508,13 +510,14 @@ class TrainingController extends Controller
     private function togglePhase(Request $request, Training $training, string $phase): RedirectResponse
     {
         $isPretest = $phase === Training::PHASE_PRETEST;
-        $label = $isPretest ? 'Pretest' : 'Kuis pelatihan';
+        // Sama dengan sebutan di Kontrol Sesi: kuis utama disebut Posttest bila pelatihannya juga punya pretest.
+        $label = $isPretest ? 'Pretest' : ($training->has_pretest ? 'Posttest' : 'Kuis pelatihan');
         $open = $request->has('open') ? $request->boolean('open') : ! $training->isPhaseActive($phase);
 
         if (! $open) {
             $training->closePhase($phase);
 
-            return back()->with('success', $isPretest ? 'Pretest telah DITUTUP.' : 'Kuis pelatihan telah DITUTUP sementara.');
+            return back()->with('success', $isPretest ? 'Pretest telah DITUTUP.' : "{$label} telah DITUTUP sementara.");
         }
 
         if (! $training->hasPhase($phase)) {
@@ -542,6 +545,9 @@ class TrainingController extends Controller
      */
     private function openFromDialog(Request $request, Training $training, string $phase, string $label): RedirectResponse
     {
+        if ($training->isClosed()) {
+            return back()->with('error', 'Ubah status pelatihan menjadi Berlangsung sebelum membuka langkah ini.');
+        }
         $opensAt = $this->openingTime($request, $training);
         $closesAt = $this->closingTime($request, $training, $phase, $opensAt);
         $training->openPhase($phase, $closesAt, $opensAt);
@@ -552,7 +558,12 @@ class TrainingController extends Controller
                 : ', tanpa batas waktu.'));
         }
 
-        return back()->with('success', "{$label} telah DIBUKA untuk seluruh peserta".($closesAt
+        $audience = $training->has_attendance && ! $training->attendanceFromMeeting()
+            && in_array($phase, [Training::STEP_EVALUATION, Training::STEP_POSTTEST], true)
+            ? 'peserta yang sudah tercatat Hadir'
+            : 'seluruh peserta';
+
+        return back()->with('success', "{$label} telah DIBUKA untuk {$audience}".($closesAt
             ? ", tutup otomatis pukul {$closesAt->format('H:i')}."
             : '!'));
     }
@@ -703,6 +714,10 @@ class TrainingController extends Controller
             return back()->with('error', 'Presensi tidak dipakai di pelatihan ini. Nyalakan dulu lewat Pakai Presensi.');
         }
 
+        if ($training->attendanceFromMeeting()) {
+            return back()->with('error', 'Presensi pelatihan ini diambil dari catatan meeting. Simpan presensinya di halaman meeting.');
+        }
+
         $open = $request->has('open') ? $request->boolean('open') : ! $training->isAttendanceOpen();
 
         if (! $open) {
@@ -724,9 +739,11 @@ class TrainingController extends Controller
         // Mematikan presensi ikut menutupnya dan menghapus jadwalnya (lihat Training::booted()).
         $training->update(['has_attendance' => $uses]);
 
-        return back()->with('success', $uses
-            ? 'Presensi DIPAKAI lagi. Buka presensi saat sesi dimulai.'
-            : 'Presensi TIDAK DIPAKAI di pelatihan ini. Data presensi yang sudah masuk tetap tersimpan.');
+        return back()->with('success', match (true) {
+            ! $uses => 'Presensi TIDAK DIPAKAI di pelatihan ini. Data presensi yang sudah masuk tetap tersimpan.',
+            $training->attendanceFromMeeting() => 'Presensi DIPAKAI lagi. Presensinya diambil dari catatan meeting; simpan di halaman meeting.',
+            default => 'Presensi DIPAKAI lagi. Buka presensi saat sesi dimulai.',
+        });
     }
 
     /**
@@ -925,15 +942,16 @@ class TrainingController extends Controller
     public function resetParticipantAttendance(Training $training, TrainingParticipant $participant): RedirectResponse
     {
 
-        // Foto bukti dan isian form presensi ikut dihapus.
+        // Foto bukti, isian form presensi, dan pasangan dari catatan meeting ikut dihapus.
         $participant->update([
             'attendance_status' => 'pending',
             'attended_at' => null,
             'attendance_notes' => null,
+            ...TrainingParticipant::NO_MEETING_ATTENDANCE,
             ...$participant->clearAttendanceFiles(),
         ]);
 
-        return back()->with('success', "Status presensi untuk {$participant->user->nama_lengkap} berhasil diubah menjadi BELUM ABSEN.");
+        return back()->with('success', "Status presensi untuk {$participant->user->nama_lengkap} berhasil diubah menjadi ".mb_strtoupper($training->attendancePendingLabel()).'.');
     }
 
     /**
@@ -947,18 +965,29 @@ class TrainingController extends Controller
             'attendance_notes' => 'nullable|string|max:255',
         ]);
 
+        // Catatan yang ditulis sistem (dari catatan meeting atau rekap kamera) menjelaskan presensi yang lama. Bila
+        // pelatih mengubah presensinya tanpa menulis alasan sendiri, catatan itu diganti supaya tidak bertentangan.
+        $notes = $validated['attendance_notes'] ?? null;
+        if ($validated['attendance_status'] !== $participant->attendance_status && filled($notes)
+            && $notes === $participant->attendance_notes && $participant->attendanceNoteIsReplaceable()) {
+            $notes = $validated['attendance_status'] === 'pending' ? null : TrainingParticipant::MANUAL_NOTE;
+        }
+
         $data = [
             'attendance_status' => $validated['attendance_status'],
-            'attendance_notes' => $validated['attendance_notes'] ?? null,
+            'attendance_notes' => $notes,
         ];
 
         if ($validated['attendance_status'] === 'pending') {
-            $data = [...$data, ...$participant->clearAttendanceFiles()];
+            $data = [...$data, ...$participant->clearAttendanceFiles(), ...TrainingParticipant::NO_MEETING_ATTENDANCE];
             $data['attended_at'] = null;
         } elseif ($validated['attendance_status'] === 'hadir' && ! $participant->attended_at) {
             $data['attended_at'] = now();
         } elseif ($validated['attendance_status'] === 'tidak_hadir') {
-            $data['attended_at'] = now();
+            $data['attended_at'] = null;
+            if (! $training->attendanceFromMeeting()) {
+                $data['attendance_details'] = [...($participant->attendance_details ?? []), 'reviewed' => true];
+            }
         }
 
         $participant->update($data);
@@ -1098,6 +1127,8 @@ class TrainingController extends Controller
     /**
      * Simpan rekap kamera yang sudah diverifikasi pelatih (dari monitoring, pindaian AI, atau catatan manual). Status
      * yang disimpan menggantikan rekap sebelumnya.
+     *
+     * Rekap kamera tidak mengubah presensi peserta.
      */
     public function saveCameraStatus(Request $request, Training $training): JsonResponse
     {
@@ -1108,16 +1139,13 @@ class TrainingController extends Controller
             'items.*.camera_status' => ['required', Rule::enum(CameraStatus::class)],
             'items.*.camera_on_percent' => 'nullable|integer|min:0|max:100',
             'items.*.zoom_name' => 'nullable|string|max:255',
-            'mark_off_cam_as_tidak_hadir' => 'nullable|boolean',
         ]);
 
-        $markAsTidakHadir = $request->boolean('mark_off_cam_as_tidak_hadir');
         $participants = $training->participants()
             ->whereIn('id', array_column($request->input('items'), 'participant_id'))
             ->get()
             ->keyBy('id');
         $updatedCount = 0;
-        $replacedHadir = 0;
 
         foreach ($request->input('items') as $item) {
             $participant = $participants->get($item['participant_id']);
@@ -1132,11 +1160,6 @@ class TrainingController extends Controller
                 'camera_recorded_at' => now(),
                 'meeting_display_name' => filled($item['zoom_name'] ?? null) ? $item['zoom_name'] : $participant->meeting_display_name,
             ];
-            if ($markAsTidakHadir && $status === CameraStatus::OffCam) {
-                $replacedHadir += $participant->attendance_status === 'hadir' ? 1 : 0;
-                $data['attendance_status'] = 'tidak_hadir';
-            }
-
             $participant->update($data);
             $updatedCount++;
         }
@@ -1145,7 +1168,7 @@ class TrainingController extends Controller
             'success' => true,
             'message' => "Status kamera {$updatedCount} peserta berhasil disimpan.",
             'updated_count' => $updatedCount,
-            'replaced_hadir' => $replacedHadir,
+            'replaced_hadir' => 0,
         ]);
     }
 
@@ -1179,28 +1202,23 @@ class TrainingController extends Controller
     /**
      * Counted by the database: this is polled every few seconds, so it must not load participants and quiz answers.
      *
-     * @return array{total: int, attended: int, absent: int, pending: int, quizSubmitted: int, avgScore: float|int, pretestSubmitted: int, pretestAvg: float|int}
+     * @return array{total: int, attended: int, absent: int, pending: int, review: int, quizSubmitted: int, avgScore: float|int, pretestSubmitted: int, pretestAvg: float|int}
      */
-    private function stats(Training $training): array
+    private function stats(Training $training, bool $final = false): array
     {
-        $attendance = $training->participants()->toBase()
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw("SUM(CASE WHEN attendance_status = 'hadir' THEN 1 ELSE 0 END) as attended")
-            ->selectRaw("SUM(CASE WHEN attendance_status = 'tidak_hadir' THEN 1 ELSE 0 END) as absent")
-            ->first();
+        $counts = $training->participants()->toBase()
+            ->selectRaw(TrainingParticipant::attendanceSql($training, $final).' AS state, COUNT(*) AS amount')
+            ->groupBy('state')->pluck('amount', 'state');
         // The counted quiz is the training's main phase: the posttest, or the pretest when that is all it has.
         $quiz = $this->phaseStats($training, $training->mainPhase());
         $pretest = $this->phaseStats($training, $training->has_pretest && $training->has_posttest ? Training::PHASE_PRETEST : null);
 
-        $total = (int) $attendance->total;
-        $attended = (int) $attendance->attended;
-        $absent = (int) $attendance->absent;
-
         return [
-            'total' => $total,
-            'attended' => $attended,
-            'absent' => $absent,
-            'pending' => $total - ($attended + $absent),
+            'total' => $counts->sum(),
+            'attended' => (int) $counts->get('hadir', 0),
+            'absent' => (int) $counts->get('tidak_hadir', 0),
+            'pending' => (int) $counts->get('pending', 0),
+            'review' => (int) $counts->get('review', 0),
             'quizSubmitted' => $quiz['submitted'],
             'avgScore' => $quiz['average'],
             'pretestSubmitted' => $pretest['submitted'],

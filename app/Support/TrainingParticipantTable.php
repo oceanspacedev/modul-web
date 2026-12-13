@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Tabel peserta di halaman detail pelatihan: satu kolom satu data, kolom yang tampil dipilih pengguna (lihat
- * DataTable). Status undangan WhatsApp tiap peserta punya kolom sendiri dan bisa dipilah lewat tab di atas tabel.
- * Kolom presensi, kamera, kuis, dan evaluasi hanya ada bila pelatihannya memakainya.
+ * DataTable). Status undangan WhatsApp tiap peserta punya kolom sendiri dan bisa dipilah lewat tab di atas tabel;
+ * kolom Link portal menunjukkan apakah dan kapan peserta membuka link undangannya.
+ * Kolom presensi, kamera, kuis, dan evaluasi hanya ada bila pelatihannya memakainya. Keterangan presensi punya kolom
+ * sendiri supaya alasan sebuah status (catatan meeting, rekap kamera, alasan peserta) terbaca tanpa membuka rincian.
  */
 final class TrainingParticipantTable extends DataTable
 {
@@ -51,7 +53,12 @@ final class TrainingParticipantTable extends DataTable
         'wa_terkirim' => ['label' => 'Terakhir terkirim', 'icon' => 'fas fa-paper-plane', 'visible' => true, 'sort' => 'date'],
         'wa_keterangan' => ['label' => 'Keterangan WA', 'icon' => 'fas fa-comment-dots', 'sortable' => false],
         'wa_percobaan' => ['label' => 'Percobaan kirim', 'icon' => 'fas fa-redo', 'sort' => 'number'],
+        'link' => ['label' => 'Link portal', 'icon' => 'fas fa-link', 'visible' => true, 'sortable' => false],
+        'link_pertama' => ['label' => 'Pertama dibuka', 'icon' => 'fas fa-door-open', 'visible' => true, 'sort' => 'date'],
+        'link_terakhir' => ['label' => 'Terakhir dibuka', 'icon' => 'fas fa-history', 'sort' => 'date'],
+        'link_jumlah' => ['label' => 'Jumlah buka', 'icon' => 'fas fa-mouse-pointer', 'sort' => 'number'],
         'presensi' => ['label' => 'Presensi', 'icon' => 'fas fa-user-check', 'visible' => true],
+        'presensi_keterangan' => ['label' => 'Keterangan presensi', 'icon' => 'fas fa-comment-alt', 'visible' => true, 'sortable' => false],
         'kamera' => ['label' => 'Kamera', 'icon' => 'fas fa-video', 'visible' => true, 'sortable' => false],
         'pretest' => ['label' => 'Pretest', 'icon' => 'fas fa-pen', 'visible' => true, 'sort' => 'number'],
         'posttest' => ['label' => 'Posttest', 'icon' => 'fas fa-pen-square', 'visible' => true, 'sort' => 'number'],
@@ -60,6 +67,7 @@ final class TrainingParticipantTable extends DataTable
 
     protected const FILTERS = [
         'wa' => ['label' => 'Undangan WA', 'column' => 'wa'],
+        'link' => ['label' => 'Link portal', 'column' => 'link'],
         'presensi' => ['label' => 'Presensi', 'column' => 'presensi'],
         'divisi' => ['label' => 'Divisi', 'column' => 'divisi'],
         'kuis' => ['label' => 'Kuis', 'column' => 'posttest'],
@@ -80,6 +88,7 @@ final class TrainingParticipantTable extends DataTable
         $mainPhase = $training->mainPhase();
         $this->unused = array_keys(array_filter([
             'presensi' => ! $training->has_attendance,
+            'presensi_keterangan' => ! $training->has_attendance,
             'kamera' => ! $showsCamera,
             'pretest' => ! $training->has_pretest,
             'posttest' => ! $training->has_posttest,
@@ -89,7 +98,8 @@ final class TrainingParticipantTable extends DataTable
 
         parent::__construct($request, array_diff_key([
             'wa' => array_map(fn (array $state) => $state['label'], self::WA_STATES),
-            'presensi' => self::PRESENSI,
+            'link' => ['sudah' => 'Sudah dibuka', 'belum' => 'Belum dibuka'],
+            'presensi' => [...self::PRESENSI, 'pending' => $training->attendancePendingLabel(), ...($training->attendanceFromMeeting() ? [] : ['review' => 'Perlu dicek'])],
             'divisi' => DB::table('divisis')
                 ->whereIn('id', DB::table('users')->select('divisi_id')
                     ->whereIn('id', $training->participants()->toBase()->select('user_id')))
@@ -108,6 +118,7 @@ final class TrainingParticipantTable extends DataTable
                 // Pengingat tiap 15 menit bisa menumpuk riwayat gagal, jadi hanya yang terbaru yang dimuat.
                 'waLogs' => fn ($logs) => $logs->limit(TrainingParticipant::WA_LOGS_SHOWN),
                 'waLogs.sender:id,nama_lengkap',
+                'portalOpens' => fn ($opens) => $opens->limit(TrainingParticipant::PORTAL_OPENS_SHOWN),
             ])
             ->withWaSummary();
         $this->orderRows($query);
@@ -145,7 +156,27 @@ final class TrainingParticipantTable extends DataTable
      */
     public function waCounts(): array
     {
-        $row = $this->filtered(withWa: false)->toBase()
+        return self::countWa($this->filtered(withWa: false));
+    }
+
+    /**
+     * Jumlah seluruh peserta pelatihan per status undangan WhatsApp, tanpa pencarian dan filter, untuk ringkasan di
+     * atas halaman detail.
+     *
+     * @return array<string, int>
+     */
+    public static function waTotals(Training $training): array
+    {
+        return self::countWa(TrainingParticipant::query()->where('training_participants.training_id', $training->getKey()));
+    }
+
+    /**
+     * @param  Builder<TrainingParticipant>  $query
+     * @return array<string, int>
+     */
+    private static function countWa(Builder $query): array
+    {
+        $row = $query->toBase()
             ->selectRaw('count(*) as total')
             ->selectRaw('sum(case when '.self::waSql(self::WA_FAILED).' then 1 else 0 end) as gagal')
             ->selectRaw('sum(case when '.self::waSql(self::WA_QUEUED).' then 1 else 0 end) as antrean')
@@ -211,7 +242,8 @@ final class TrainingParticipantTable extends DataTable
                 ->orWhere('email', 'like', $search)
                 ->orWhereHas('divisi', fn (Builder $divisi) => $divisi->where('name', 'like', $search))))
             ->when($withWa ? ($active['wa'] ?? null) : null, fn (Builder $query, string $state) => $query->whereRaw(self::waSql($state)))
-            ->when($active['presensi'] ?? null, fn (Builder $query, string $status) => $query->where('attendance_status', $status))
+            ->when($active['link'] ?? null, fn (Builder $query, string $opened) => $query->{$opened === 'sudah' ? 'whereNotNull' : 'whereNull'}('training_participants.portal_first_opened_at'))
+            ->when($active['presensi'] ?? null, fn (Builder $query, string $status) => $query->whereRaw(TrainingParticipant::attendanceSql($this->training).' = ?', [$status]))
             ->when($active['divisi'] ?? null, fn (Builder $query, string $id) => $query->whereHas('user', fn (Builder $user) => $user->where('divisi_id', (int) $id)))
             ->when($active['kuis'] ?? null, fn (Builder $query, string $done) => $query->{$done === 'sudah' ? 'whereExists' : 'whereNotExists'}($this->results($phase)))
             ->when($active['evaluasi'] ?? null, fn (Builder $query, string $done) => $query->{$done === 'sudah' ? 'whereHas' : 'whereDoesntHave'}('evaluation'));
@@ -238,13 +270,18 @@ final class TrainingParticipantTable extends DataTable
             'wa_percobaan' => DB::table('training_wa_logs')->selectRaw('count(*)')
                 ->whereColumn('training_wa_logs.training_participant_id', 'training_participants.id')
                 ->where('channel', TrainingWaLog::CHANNEL_AUTO),
-            'presensi' => 'training_participants.attendance_status',
+            'link_pertama' => 'training_participants.portal_first_opened_at',
+            'link_terakhir' => 'training_participants.portal_last_opened_at',
+            'link_jumlah' => 'training_participants.portal_open_count',
+
             'pretest' => $this->results(Training::PHASE_PRETEST)->selectRaw('max(score)'),
             'posttest' => $this->results(Training::PHASE_POSTTEST)->selectRaw('max(score)'),
             default => null,
         };
 
-        if ($expression !== null) {
+        if ($this->sort === 'presensi') {
+            $query->orderByRaw(TrainingParticipant::attendanceSql($this->training).' '.$this->direction);
+        } elseif ($expression !== null) {
             $this->orderBlanksLast($query, $expression);
         }
         $query->orderBy('training_participants.id');

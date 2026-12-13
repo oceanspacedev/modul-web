@@ -58,7 +58,7 @@
                                 {{ $t->trainer->nama_lengkap ?? '-' }}
                             </td>
                             <td>
-                                <span class="d-block">{{ \Carbon\Carbon::parse($t->training_date)->format('d M Y') }}</span>
+                                <span class="d-block">{{ \Carbon\Carbon::parse($t->training_date)->translatedFormat('j M Y') }}</span>
                                 <span class="text-muted small">{{ substr($t->start_time, 0, 5) }} - {{ substr($t->end_time, 0, 5) }} WIB</span>
                             </td>
                             <td class="text-center">
@@ -66,10 +66,9 @@
                                     <span class="text-muted small">-</span>
                                 @elseif($part->attendance_status === 'hadir')
                                     <span class="badge badge-success">Hadir</span>
-                                @elseif($part->attendance_status === 'tidak_hadir')
-                                    <span class="badge badge-danger">Tidak Hadir</span>
                                 @else
-                                    <span class="badge badge-warning">Belum Konfirmasi</span>
+                                    @php $label = $part->attendanceLabel($t); @endphp
+                                    <span class="badge {{ $label === 'Tidak Hadir' ? 'badge-danger' : 'badge-warning' }}">{{ $label }}</span>
                                 @endif
                             </td>
                             <td class="text-center">

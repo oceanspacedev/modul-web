@@ -291,7 +291,8 @@ Route::middleware('auth')->group(function () {
     Route::controller(MeetingAccountController::class)->prefix('training/meeting-accounts')->name('training.meeting-accounts.')->group(function () {
         Route::get('/', 'index')->name('index')->middleware('cache.headers:no_store;private');
         Route::post('/', 'store')->name('store');
-        Route::patch('{meetingAccount}', 'update')->whereNumber('meetingAccount')->name('update');
+        // PUT dipakai panel tambah/edit di halaman daftar (x-record-panel); PATCH tetap diterima.
+        Route::match(['put', 'patch'], '{meetingAccount}', 'update')->whereNumber('meetingAccount')->name('update');
         Route::delete('{meetingAccount}', 'destroy')->whereNumber('meetingAccount')->name('destroy');
     });
 
@@ -351,6 +352,10 @@ Route::middleware('auth')->group(function () {
                     ->middleware('cache.headers:no_store;private');
                 Route::post('join', [TrainingMeetingController::class, 'join'])->name('join')
                     ->middleware('throttle:12,1');
+                Route::patch('rules', [TrainingMeetingController::class, 'updateRules'])->name('rules');
+                Route::get('attendance', [TrainingMeetingController::class, 'attendance'])->name('attendance.index')
+                    ->middleware('cache.headers:no_store;private');
+                Route::post('attendance', [TrainingMeetingController::class, 'saveAttendance'])->name('attendance');
                 Route::post('attendance-sync', [TrainingMeetingController::class, 'syncAttendance'])->name('attendance-sync')
                     ->middleware('throttle:6,1');
                 Route::get('chat', [TrainingMeetingController::class, 'chat'])->name('chat.index')
