@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TrainingQuizActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -27,6 +28,39 @@ class TrainingQuizResult extends Model
             'submitted_at' => 'datetime',
             'score' => 'float',
         ];
+    }
+
+    public function selectedActivity(): ?array
+    {
+        $history = $this->violation_logs;
+
+        return $history['attempts'][$history['selected'] ?? 0] ?? null;
+    }
+
+    public function submissionLabel(): string
+    {
+        // Untuk data lama, kiriman manual dan waktu habis tidak bisa dibedakan.
+        return $this->selectedActivity()['reason'] ?? ($this->is_force_submitted ? 'Otomatis (aturan lama)' : 'Terkirim');
+    }
+
+    public function activityDescription(): string
+    {
+        $activity = $this->selectedActivity();
+        if ($activity) {
+            return TrainingQuizActivity::description($activity);
+        }
+
+        return $this->tab_switch_count ? "Perubahan fokus {$this->tab_switch_count} kali (data lama)" : '-';
+    }
+
+    public function wasAutoSubmitted(): bool
+    {
+        return $this->is_force_submitted || $this->submissionLabel() === 'Waktu habis';
+    }
+
+    public function needsActivityReview(): bool
+    {
+        return ($this->selectedActivity()['seconds'] ?? 0) > 120;
     }
 
     public function scopePosttest($query): void

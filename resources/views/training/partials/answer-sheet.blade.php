@@ -61,33 +61,48 @@
         </div>
     </div>
 
-    <!-- CATATAN ANTI-CURANG AUDIT -->
-    @if(($quiz->tab_switch_count ?? 0) > 0 || $quiz->is_force_submitted)
-    <div class="alert alert-{{ $quiz->is_force_submitted ? 'danger' : 'warning' }} mb-4 text-left">
-        <div>
-            <strong class="d-block mb-1">
-                Catatan Integritas: {{ $quiz->is_force_submitted ? 'Kuis Dikunci Otomatis (Melebihi Toleransi Pindah Tab)' : 'Terdeteksi Keluar dari Halaman Kuis' }}
-            </strong>
-            <div class="text-sm">
-                Peserta terdeteksi keluar dari halaman kuis / membuka aplikasi lain sebanyak <strong>{{ $quiz->tab_switch_count }} kali</strong>.
-                @if(!empty($quiz->violation_logs) && is_array($quiz->violation_logs))
-                    <div class="mt-2 pt-2 border-top">
-                        <span class="font-weight-bold d-block mb-1 text-xs">Riwayat Deteksi Pelanggaran:</span>
-                        <ul class="mb-0 pl-3 text-xs">
-                            @foreach($quiz->violation_logs as $log)
-                                <li>
-                                    <strong>{{ $log['type'] ?? 'Pindah Tab Browser' }}</strong>
-                                    (Pelanggaran ke-{{ $log['count'] ?? '1' }}) pada
-                                    {{ isset($log['time']) ? \Carbon\Carbon::parse($log['time'])->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') . ' WIB' : '-' }}
-                                </li>
+    @php
+        $history = $quiz->violation_logs ?? [];
+        $legacy = $history['legacy'] ?? $history;
+    @endphp
+    <div class="card p-3 mb-4 text-left">
+        <h4 class="h6">Riwayat pengerjaan</h4>
+        @if(!isset($history['selected']))
+            <p class="mb-1">{{ $quiz->submissionLabel() }} · {{ $quiz->activityDescription() }}</p>
+        @endif
+        @if($legacy)
+            <details>
+                <summary>Catatan lama · Durasi tidak tersedia</summary>
+                @foreach($legacy as $log)
+                    <div>{{ $log['type'] ?? 'Perubahan fokus' }} · {{ $log['time'] ?? '-' }}</div>
+                @endforeach
+            </details>
+        @endif
+        @foreach(array_reverse($history['attempts'] ?? [], true) as $number => $attempt)
+            <details class="mt-2" @if(($history['selected'] ?? null) == $number) open @endif>
+                <summary>Percobaan ke-{{ $number }} · {{ $attempt['reason'] }}
+                    @if(($history['selected'] ?? null) == $number) · Nilai yang dipakai @endif
+                    @if($attempt['seconds'] > 120) <span class="badge badge-warning">Perlu ditinjau</span> @endif
+                </summary>
+                <div class="mt-2 text-sm">
+                    @if($attempt['started'])
+                        Petunjuk disetujui {{ $attempt['accepted'] }} WIB · Mulai {{ $attempt['started'] }} WIB<br>
+                    @endif
+                    Dikirim {{ $attempt['submitted'] }} WIB · {{ $attempt['answered'] }} dari {{ $attempt['total'] }} soal dijawab
+                    @if($attempt['periods'])
+                        <p class="my-1">{{ \App\Support\TrainingQuizActivity::description($attempt) }}</p>
+                        <ul class="pl-3 mb-1">
+                            @foreach($attempt['periods'] as $period)
+                                <li>{{ $period['from'] }} – {{ $period['until'] }} WIB · {{ $period['seconds'] }} detik
+                                    {{ $period['returned'] ? '' : '(hingga ujian selesai)' }}</li>
                             @endforeach
                         </ul>
-                    </div>
-                @endif
-            </div>
-        </div>
+                        <small>Browser hanya mencatat saat halaman tidak terlihat. Aplikasi yang dibuka tidak diketahui.</small>
+                    @endif
+                </div>
+            </details>
+        @endforeach
     </div>
-    @endif
 
     <!-- FORM PENILAIAN ESSAY OLEH PEMATERI -->
     @if($hasEssay)
@@ -148,7 +163,9 @@
                     @endif
                 </div>
                 <div class="flex-shrink-0">
-                    @if($isEssay)
+                    @if(blank($userAns))
+                        <span class="badge badge-secondary">Belum dijawab</span>
+                    @elseif($isEssay)
                         <span class="badge badge-primary">Tersimpan</span>
                     @else
                         <span class="badge {{ $isCorrect ? 'badge-success' : 'badge-danger' }}">
@@ -162,18 +179,20 @@
                 @if($isEssay)
                     <div class="mb-2">
                         <span class="text-muted d-block">Jawaban Essay Peserta:</span>
-                        <div class="p-2 bg-light rounded border mt-1 text-break" style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ $userAns ?: '(Tidak ada jawaban)' }}</div>
+                        <div class="p-2 bg-light rounded border mt-1 text-break" style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ filled($userAns) ? $userAns : '(Tidak ada jawaban)' }}</div>
                     </div>
                     @if($question->correct_answer)
                         <div class="text-muted text-break"><strong>Pedoman Acuan Jawaban:</strong> {{ $question->correct_answer }}</div>
                     @endif
                 @else
-                    <div class="mb-1 text-break">
-                        Jawaban Peserta: <strong>{{ strtoupper($userAns ?? '-') }}</strong> ({{ $question->{'option_' . $userAns} ?? '-' }})
-                        @if($userAns && $question->optionImageUrl($userAns))
-                            <img src="{{ $question->optionImageUrl($userAns) }}" alt="Gambar jawaban peserta" class="quiz-img quiz-img-thumb mt-1">
-                        @endif
-                    </div>
+                    @if(filled($userAns))
+                        <div class="mb-1 text-break">
+                            Jawaban Peserta: <strong>{{ strtoupper($userAns ?? '-') }}</strong> ({{ $question->{'option_' . $userAns} ?? '-' }})
+                            @if($userAns && $question->optionImageUrl($userAns))
+                                <img src="{{ $question->optionImageUrl($userAns) }}" alt="Gambar jawaban peserta" class="quiz-img quiz-img-thumb mt-1">
+                            @endif
+                        </div>
+                    @endif
                     @if($question->correct_answer)
                         <div class="text-success text-break">
                             Kunci Jawaban: <strong>{{ strtoupper($question->correct_answer) }}</strong> ({{ $question->{'option_' . $question->correct_answer} ?? '-' }})

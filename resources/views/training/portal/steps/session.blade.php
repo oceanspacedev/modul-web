@@ -19,7 +19,7 @@
         </div>
         <div class="col-sm-6 mb-2">
             <span class="text-muted small d-block">Jadwal</span>
-            <strong>{{ \Carbon\Carbon::parse($training->training_date)->format('d F Y') }}</strong>
+            <strong>{{ \Carbon\Carbon::parse($training->training_date)->translatedFormat('j F Y') }}</strong>
             <span class="small d-block text-muted">{{ substr($training->start_time, 0, 5) }} - {{ substr($training->end_time, 0, 5) }} WIB</span>
         </div>
     </div>
@@ -35,12 +35,32 @@
         <div class="alert alert-danger mb-0">
             <i class="fas fa-ban mr-1" aria-hidden="true"></i> Pelatihan ini dibatalkan.{{ $training->meeting_link ? ' Tautan pertemuan tidak lagi tersedia.' : '' }}
         </div>
+    @elseif($closedMessage && ! $training->attendanceFromMeeting())
+        <p class="small mb-0">{{ $closedMessage }}</p>
     @elseif($training->meeting_link)
+        @unless($closedMessage)
         <div>
             <a href="{{ $training->meeting_link }}" target="_blank" rel="noopener" class="btn btn-primary btn-block">
                 <i class="fas fa-video mr-1" aria-hidden="true"></i> Buka Tautan {{ $training->meetingPlatformLabel() }}
             </a>
         </div>
+        @endunless
+        @if($training->attendanceFromMeeting())
+            {{-- Presensi dari catatan meeting: peserta tidak mengisi apa pun, cukup dikenali di meeting. --}}
+            <div class="alert alert-info small mt-3 mb-0" data-meeting-attendance-info>
+                <strong class="d-block mb-1"><i class="fas fa-user-check mr-1" aria-hidden="true"></i> Presensi dicatat dari kehadiran Anda di {{ $training->meetingPlatformLabel() }}</strong>
+                @unless($closedMessage)
+                Tidak ada presensi yang perlu diisi di sini. Pakai nama lengkap Anda, <strong>{{ $user->nama_lengkap ?? 'sesuai data karyawan' }}</strong>, sebagai nama di {{ $training->meetingPlatformLabel() }} supaya kehadiran Anda dikenali.
+                @endunless
+                @if($participant->attendance_status === 'pending')
+                    <span class="d-block mt-1">Belum Direkap oleh pemateri.</span>
+                @else
+                    {{-- Alasannya ikut disebut, supaya peserta tidak perlu bertanya kenapa dihitung tidak hadir. --}}
+                    @php $absenceReason = $participant->meetingAbsenceReason($training->meetingPlatformLabel() ?? 'meeting'); @endphp
+                    <span class="d-block mt-1">Presensi Anda: <strong>{{ $participant->attendance_status === 'hadir' ? 'Hadir' : 'Tidak hadir' }}</strong>@if($absenceReason) ({{ $absenceReason }})@endif</span>
+                @endif
+            </div>
+        @endif
     @else
         {{-- Pelatihan tatap muka: tidak ada tautan meeting. --}}
         <div class="alert alert-light border mb-0 small">

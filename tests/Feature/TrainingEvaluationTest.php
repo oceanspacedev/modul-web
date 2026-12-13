@@ -167,7 +167,7 @@ class TrainingEvaluationTest extends TestCase
         $this->get(self::PORTAL.'/quiz')->assertOk();
 
         // Dibuka pemateri: peserta bisa mengisi, dan kuis kini menunggu evaluasinya.
-        $this->openEvaluation()->assertSessionHas('success', 'Form evaluasi telah DIBUKA untuk seluruh peserta!');
+        $this->openEvaluation()->assertSessionHas('success', 'Form evaluasi telah DIBUKA untuk peserta yang sudah tercatat Hadir!');
         $this->get(self::PORTAL.'/status')->assertJson(['is_evaluation_open' => true, 'evaluation_seconds_left' => null]);
         $this->get(self::PORTAL)->assertSee('Isi Form Evaluasi')->assertSee('Isi Evaluasi, lalu Kerjakan Kuis')
             ->assertDontSee('href="'.self::PORTAL.'/quiz"', false);
@@ -623,7 +623,7 @@ class TrainingEvaluationTest extends TestCase
         $this->post(self::PORTAL.'/evaluation', $this->answers(4, 'Durasinya kurang lama.'));
 
         $second = TrainingParticipant::create([
-            'training_id' => $this->training->id, 'user_id' => User::factory()->staff()->create()->id,
+            'training_id' => $this->training->id, 'user_id' => User::factory()->staff()->create(['nama_lengkap' => 'Tono Peserta'])->id,
             'token' => 'token_evaluasi_2', 'attendance_status' => 'hadir',
         ]);
         $this->post('/training/portal/token_evaluasi_2/evaluation', $this->answers(5, ''));
@@ -649,8 +649,9 @@ class TrainingEvaluationTest extends TestCase
         $this->assertSame('-', $rows[1][array_key_last($rows[1]) - 1]);
         $this->assertSame(5.0, $rows[1][array_key_last($rows[1])]);
 
-        // Rekap pelatihan mendapat sheet Evaluasi; jawaban tetap ikut walau form lalu dimatikan. Export tidak boleh
-        // memuat relasi satu per satu per peserta: pelanggaran lazy loading menggagalkan export di test ini.
+        // Rekap pelatihan mendapat sheet Evaluasi di antara sheet rincian, sesuai urutan langkahnya; jawaban tetap ikut
+        // walau form lalu dimatikan. Export tidak boleh memuat relasi satu per satu per peserta: pelanggaran lazy
+        // loading menggagalkan export di test ini.
         Model::handleLazyLoadingViolationUsing(fn ($model, string $relation) => throw new LogicException("Lazy loaded [{$relation}]"));
         $this->training->update(['has_evaluation' => false]);
         Storage::fake('local');
@@ -659,15 +660,15 @@ class TrainingEvaluationTest extends TestCase
         $file = collect(Storage::disk('local')->allFiles(GenerateExportFile::DIRECTORY))->sole();
         $this->assertStringContainsString('rekap_pelatihan_ketentuan-sanksi-administrasi_', $file);
         $workbook = IOFactory::load(Storage::disk('local')->path($file));
-        $this->assertSame(['Rekap Pelatihan', 'Evaluasi'], $workbook->getSheetNames());
-        $this->assertSame('Sari Peserta', $workbook->getSheetByName('Evaluasi')->getCell('C2')->getValue());
+        $this->assertSame(['Hasil Keseluruhan', 'Presensi', 'Evaluasi', 'Hasil Posttest'], $workbook->getSheetNames());
+        $this->assertSame(['Sari Peserta', 'Tono Peserta'], [$workbook->getSheetByName('Evaluasi')->getCell('C2')->getValue(), $workbook->getSheetByName('Evaluasi')->getCell('C3')->getValue()]);
 
-        // Pelatihan tanpa evaluasi tetap satu sheet seperti sebelumnya.
+        // Pelatihan tanpa evaluasi tidak mendapat sheet Evaluasi.
         TrainingEvaluation::query()->delete();
         Storage::fake('local');
         (new GenerateExportFile($this->admin->id, GenerateExportFile::TRAINING, $this->training->id))->handle();
         $plain = collect(Storage::disk('local')->allFiles(GenerateExportFile::DIRECTORY))->sole();
-        $this->assertSame(['Rekap Pelatihan'], IOFactory::load(Storage::disk('local')->path($plain))->getSheetNames());
+        $this->assertSame(['Hasil Keseluruhan', 'Presensi', 'Hasil Posttest'], IOFactory::load(Storage::disk('local')->path($plain))->getSheetNames());
     }
 
     public function test_text_answers_stay_text_in_the_export(): void
@@ -681,7 +682,7 @@ class TrainingEvaluationTest extends TestCase
         $this->post(self::PORTAL.'/evaluation', $answers)->assertSessionHasNoErrors();
 
         $second = TrainingParticipant::create([
-            'training_id' => $this->training->id, 'user_id' => User::factory()->staff()->create()->id,
+            'training_id' => $this->training->id, 'user_id' => User::factory()->staff()->create(['nama_lengkap' => 'Tono Peserta'])->id,
             'token' => 'token_evaluasi_2', 'attendance_status' => 'hadir',
         ]);
         $answers = $this->answers(4);

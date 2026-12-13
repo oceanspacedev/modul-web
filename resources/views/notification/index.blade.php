@@ -54,7 +54,7 @@
                             </div>
                             <div class="notification-actions flex-wrap">
                                 @if (! empty($data['download_path']))
-                                    <a href="{{ route('notifications.download', $notification->id) }}" class="btn btn-primary btn-sm">
+                                    <a href="{{ route('notifications.download', $notification->id) }}" download="{{ $notification->data['download_name'] ?? basename($notification->data['download_path']) }}" data-export-download class="btn btn-primary btn-sm">
                                         <i class="fas fa-download"></i> Unduh
                                     </a>
                                 @endif

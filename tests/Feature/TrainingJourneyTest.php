@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Exports\TrainingRekapExport;
 use App\Models\Training;
 use App\Models\TrainingEvaluationQuestion;
 use App\Models\TrainingParticipant;
 use App\Models\TrainingQuestion;
 use App\Models\User;
+use Tests\Support\ReadsTrainingRekap;
 use Tests\TestCase;
 
 /**
@@ -16,6 +16,8 @@ use Tests\TestCase;
  */
 class TrainingJourneyTest extends TestCase
 {
+    use ReadsTrainingRekap;
+
     private const PORTAL = '/training/portal/token_perjalanan';
 
     private User $admin;
@@ -68,7 +70,7 @@ class TrainingJourneyTest extends TestCase
     public function test_trainer_participant_and_dashboard_agree_through_a_whole_training(): void
     {
         // ── Sebelum sesi: belum ada yang dibuka ──────────────────────────────────────────────────────────────
-        $this->myTrainings()->assertSee('Menunggu pemateri')->assertSee('Belum Konfirmasi');
+        $this->myTrainings()->assertSee('Menunggu pemateri')->assertSee('Belum Absen');
         $this->get(self::PORTAL)->assertOk()
             ->assertSeeInOrder(['Langkah 1</span> Pretest', 'Langkah 2</span> Ikuti Sesi', 'Langkah 3</span> Presensi Kehadiran', 'Langkah 4</span> Evaluasi Pelatihan', 'Langkah 5</span> Posttest'], false)
             ->assertSee('Pretest belum dibuka oleh pemateri.')->assertSee('id="attendanceBody" data-state="locked"', false);
@@ -96,7 +98,7 @@ class TrainingJourneyTest extends TestCase
         // ── 09.10 presensi dibuka sampai 09.20 ────────────────────────────────────────────────────────────────
         $this->travelTo(now()->setTime(9, 10, 0));
         $this->trainer('training.toggle-attendance', ['open' => '1', 'close_mode' => 'clock', 'close_time' => '09:20'])->assertSessionHas('success');
-        $this->myTrainings()->assertSee('Isi presensi')->assertSee('Belum Konfirmasi');
+        $this->myTrainings()->assertSee('Isi presensi')->assertSee('Belum Absen');
         $this->get(self::PORTAL.'/status')->assertJson(['is_attendance_active' => true, 'attendance_closes_at' => '09:20', 'attendance_seconds_left' => 600, 'is_pretest_active' => false]);
         $this->trainerPage()->assertSee('Presensi aktif')->assertSee('Waktu habis, pretest ditutup otomatis');
 
@@ -137,18 +139,23 @@ class TrainingJourneyTest extends TestCase
         $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()
             ->assertSee('Rina Peserta')->assertSeeInOrder(['Rina Peserta', 'Sosialisasi SOP Gudang', 'badge-success">100<'], false);
 
-        // Rekap: kolom mengikuti langkah yang dipakai, dalam urutan langkahnya.
-        $training = Training::with(['trainer', 'participants.user.divisi', 'participants.quizResult', 'participants.pretestResult'])->findOrFail($this->training->id);
-        $rows = (new TrainingRekapExport($training))->array();
-        $header = collect($rows)->search(fn ($row) => ($row[0] ?? null) === 'No');
-        $row = array_combine($rows[$header], $rows[$header + 1]);
+        // Rekap: sheet depan merangkum hasilnya dalam satu baris, tanpa kekurangan untuk peserta yang menuntaskan semuanya.
+        $training = Training::findOrFail($this->training->id);
+        $summary = $this->rekapSummaryRows($training)['Rina Peserta'];
         $this->assertSame(
-            ['Sudah Mengerjakan', 0.0, 'Hadir', 'Sudah Mengisi', 5.0, 'Sudah Mengerjakan', 100.0],
-            [$row['Status Pretest'], $row['Nilai Pretest (0-100)'], $row['Status Kehadiran'], $row['Status Evaluasi'], $row['Rata-rata Evaluasi (1-5)'], $row['Status Posttest'], $row['Nilai Posttest (0-100)']],
+            ['Hadir', 0.0, 100.0, '-'],
+            [$summary['Kehadiran'], $summary['Nilai Pretest (0-100)'], $summary['Nilai Posttest (0-100)'], $summary['Keterangan']],
         );
+
+        // Rinciannya satu sheet per langkah yang dipakai, dalam urutan langkahnya.
+        $sheets = $this->rekapSheets($training);
+        $this->assertSame(['Hasil Keseluruhan', 'Hasil Pretest', 'Presensi', 'Evaluasi', 'Hasil Posttest'], array_keys($sheets));
+        $row = $this->rekapDetailRows($training)['Rina Peserta'];
         $this->assertSame(
-            ['Status Pretest', 'Status Kehadiran', 'Status Evaluasi', 'Status Posttest'],
-            array_values(array_filter(array_keys($row), fn (string $heading) => in_array($heading, ['Status Pretest', 'Status Kehadiran', 'Status Evaluasi', 'Status Posttest'], true))),
+            ['Sudah Mengerjakan', 0.0, 'Hadir', 'Sudah Mengerjakan', 100.0],
+            [$row['Status Pretest'], $row['Nilai Pretest (0-100)'], $row['Status Kehadiran'], $row['Status Posttest'], $row['Nilai Posttest (0-100)']],
         );
+        $evaluation = $sheets['Evaluasi']->array();
+        $this->assertSame(['Rina Peserta', 5.0], [$evaluation[0][2], $evaluation[0][array_key_last($evaluation[0])]]);
     }
 }

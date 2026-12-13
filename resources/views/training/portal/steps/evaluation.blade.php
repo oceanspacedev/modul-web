@@ -18,8 +18,12 @@
         <div class="alert alert-success mb-0">
             <i class="fas fa-check-circle mr-1"></i>
             <strong>Terima kasih, evaluasi Anda sudah tersimpan.</strong>
-            <span class="small d-block mt-1">Dikirim pada {{ $evaluation->submitted_at->format('d F Y, H:i') }} WIB.</span>
+            <span class="small d-block mt-1">Dikirim pada {{ $evaluation->submitted_at->translatedFormat('j F Y, H:i') }} WIB.</span>
         </div>
+    @elseif($closedMessage)
+        <p class="text-muted small mb-0">Evaluasi tidak diisi.</p>
+    @elseif($attendanceBarrier)
+        <p class="text-muted small mb-0">{{ $attendanceBarrier }}</p>
     @elseif($training->isEvaluationOpen())
         {{-- Batas waktu form evaluasi dengan hitung mundur, seperti pretest, posttest, dan presensi. --}}
         @include('training.partials.portal-deadline', ['phase' => 'evaluation'])

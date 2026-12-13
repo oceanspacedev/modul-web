@@ -525,3 +525,37 @@ $(document).on("shown.bs.modal", "form[data-record-form] .modal", function () {
         }, { ok: okLabel(button), danger: isDanger(form, button) });
     }, true);
 })();
+
+// Ambil lampiran di halaman ini agar unduhan tidak bergantung pada tab baru.
+document.addEventListener("click", async function (event) {
+    const link = event.target.closest("a[data-export-download]");
+    if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (link.hasAttribute("aria-busy")) return;
+    link.setAttribute("aria-busy", "true");
+    link.classList.add("disabled");
+    try {
+        const response = await fetch(link.href, { redirect: "manual" });
+        if (response.type === "opaqueredirect") {
+            window.location.assign(link.href);
+            return;
+        }
+        if (!response.ok || !response.headers.get("Content-Disposition")?.startsWith("attachment")) {
+            throw new Error("Lampiran tidak tersedia");
+        }
+        const file = await response.blob();
+        if (!file.size) throw new Error("File kosong");
+        const anchor = document.createElement("a");
+        anchor.href = URL.createObjectURL(file);
+        anchor.download = link.download;
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(anchor.href), 60000);
+    } catch {
+        window.alert("File gagal diunduh. Muat ulang halaman dan coba lagi.");
+    } finally {
+        link.removeAttribute("aria-busy");
+        link.classList.remove("disabled");
+    }
+});

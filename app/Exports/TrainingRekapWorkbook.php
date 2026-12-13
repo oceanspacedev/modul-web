@@ -3,21 +3,55 @@
 namespace App\Exports;
 
 use App\Models\Training;
+use App\Models\TrainingParticipant;
+use App\Support\TrainingRekapSummary;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
- * Rekap pelatihan yang memakai form evaluasi: sheet rekap seperti biasa ditambah sheet jawaban evaluasi.
+ * Rekap satu pelatihan (tombol Ekspor Rekap). Yang perlu dibaca sekilas ada di depan, rinciannya di sheet sendiri:
+ *
+ * 1. Hasil Keseluruhan: satu baris ringkas per peserta, dikelompokkan per koordinator (TrainingSummarySheet).
+ * 2. Satu sheet rincian per langkah yang dipakai pelatihan, dalam Urutan Langkah Peserta: Presensi, Hasil Pretest,
+ *    Hasil Posttest (TrainingStepSheet), dan Evaluasi berisi jawaban formnya (TrainingEvaluationSheet). Sheet
+ *    Evaluasi tetap ikut selama ada jawaban, walau formnya kemudian dimatikan.
+ *
+ * Semua relasi dimuat sekali di sini, termasuk peserta yang user-nya sudah dinonaktifkan, jadi pemanggil cukup
+ * memberikan pelatihannya.
  */
 class TrainingRekapWorkbook implements Export, WithMultipleSheets
 {
-    public function __construct(protected Training $training) {}
+    protected TrainingRekapSummary $summary;
+
+    public function __construct(protected Training $training)
+    {
+        $training->load([
+            'trainer', 'questions', 'attendanceFields', 'evaluationQuestions',
+            'participants.user' => fn ($query) => $query->withTrashed()->with(['divisi', 'position', 'area', 'roles']),
+            'participants.quizResult', 'participants.pretestResult', 'participants.evaluation',
+        ]);
+
+        $this->summary = new TrainingRekapSummary($training);
+    }
 
     public function sheets(): array
     {
+        $training = $this->training;
+        $withEvaluation = $training->has_evaluation
+            || $training->participants->contains(fn (TrainingParticipant $participant) => $participant->evaluation !== null);
+
+        $details = [];
+        foreach ($training->portalStepOrder() as $step) {
+            if ($step === Training::STEP_EVALUATION) {
+                $details = [...$details, ...($withEvaluation ? [new TrainingEvaluationSheet($training, $this->summary->participants())] : [])];
+            } elseif (isset(TrainingStepSheet::TITLES[$step]) && TrainingStepColumns::uses($training, $step)) {
+                $details[] = new TrainingStepSheet($this->summary, $step);
+            }
+        }
+
         return [
-            new TrainingRekapExport($this->training),
-            new TrainingEvaluationSheet($this->training),
+            new TrainingSummarySheet($this->summary),
+            ...$details,
         ];
     }
 }

@@ -93,6 +93,22 @@ window.startQuizDeadline = function (onTimeUp) {
     setInterval(tick, 1000);
     scheduleSync();
 
-    return { stop: function () { finished = true; } };
+    // Waktu bisa diperpanjang atau ditutup pemateri selama peserta membaca petunjuk.
+    async function canStart() {
+        const data = await fetchStatus();
+        if (finished) return false;
+        if (!data['is_' + KEY + '_active']) {
+            timeUp();
+            return false;
+        }
+        setSecondsLeft(data[KEY + '_seconds_left']);
+        return endsAt === null || Date.now() < endsAt;
+    }
+
+    return {
+        canStart,
+        endsAt: () => endsAt,
+        stop() { finished = true; clearTimeout(syncTimer); }
+    };
 };
 </script>
