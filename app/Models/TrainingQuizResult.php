@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\TrainingQuizActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class TrainingQuizResult extends Model
@@ -51,6 +52,23 @@ class TrainingQuizResult extends Model
         }
 
         return $this->tab_switch_count ? "Perubahan fokus {$this->tab_switch_count} kali (data lama)" : '-';
+    }
+
+    /**
+     * Saat peserta menekan Mulai pada percobaan yang nilainya dipakai, menurut jam perangkatnya. Null bila tidak
+     * tercatat atau jam perangkatnya jelas keliru (lebih lambat dari waktu kirim).
+     */
+    public function deviceStartedAt(): ?Carbon
+    {
+        $started = $this->selectedActivity()['started'] ?? null;
+        if (! is_string($started) || ! Carbon::canBeCreatedFromFormat($started, TrainingQuizActivity::TIME_FORMAT)) {
+            return null;
+        }
+
+        $startedAt = Carbon::createFromFormat(TrainingQuizActivity::TIME_FORMAT, $started, TrainingQuizActivity::TIMEZONE)
+            ->timezone(config('app.timezone'));
+
+        return $this->submitted_at !== null && $startedAt->gt($this->submitted_at) ? null : $startedAt;
     }
 
     public function wasAutoSubmitted(): bool

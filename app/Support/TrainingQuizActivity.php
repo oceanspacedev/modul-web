@@ -6,6 +6,11 @@ use Illuminate\Support\Carbon;
 
 final class TrainingQuizActivity
 {
+    /** Bentuk dan zona waktu jam yang disimpan di catatan aktivitas (accepted, started, submitted, periods). */
+    public const TIME_FORMAT = 'd/m/Y H:i:s';
+
+    public const TIMEZONE = 'Asia/Jakarta';
+
     // Jam berasal dari perangkat peserta. Simpan sebagai catatan, terpisah dari penilaian.
     public static function fromSubmission(mixed $input, string $reason, int $answered, int $total): array
     {
@@ -39,7 +44,7 @@ final class TrainingQuizActivity
         return [
             'accepted' => $valid ? self::time($accepted) : null,
             'started' => $valid ? self::time($started) : null,
-            'submitted' => now()->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            'submitted' => now()->timezone(self::TIMEZONE)->format(self::TIME_FORMAT),
             'reason' => $reason,
             'answered' => $answered,
             'total' => $total,
@@ -55,7 +60,7 @@ final class TrainingQuizActivity
 
     private static function time(int $ms): string
     {
-        return Carbon::createFromTimestampMs($ms, 'Asia/Jakarta')->format('d/m/Y H:i:s');
+        return Carbon::createFromTimestampMs($ms, self::TIMEZONE)->format(self::TIME_FORMAT);
     }
 
     public static function description(array $activity): string

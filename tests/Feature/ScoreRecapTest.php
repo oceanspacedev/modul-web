@@ -155,7 +155,7 @@ class ScoreRecapTest extends TestCase
             ...$phase('Pretest'),
             'Kehadiran',
             ...$posttest,
-            'Status Evaluasi', 'Rata-rata Evaluasi (1-5)', 'Waktu Isi Evaluasi',
+            'Status Evaluasi', 'Rata-rata Evaluasi (1-5)', 'Waktu Submit Evaluasi',
         ], array_keys($rows[0]));
 
         $this->assertSame(['Sudah Mengerjakan', 20.0, 80.0, 'Sudah Mengisi', 4.0], array_values(array_intersect_key($rows[0], array_flip([

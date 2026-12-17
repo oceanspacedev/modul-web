@@ -701,7 +701,7 @@ class TrainingEvaluationTest extends TestCase
         $this->assertSame('+6281234567890', $sheet->getCell($column.'3')->getValue());
         $this->assertSame(DataType::TYPE_STRING, $sheet->getCell($column.'3')->getDataType());
         // Nilai skala tetap angka.
-        $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('K2')->getDataType());
+        $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('L2')->getDataType());
 
         // Pengikat nilai kembali ke bawaan, jadi export lain di proses yang sama tidak ikut berubah.
         $this->assertNotInstanceOf(TrainingEvaluationSheet::class, Cell::getValueBinder());

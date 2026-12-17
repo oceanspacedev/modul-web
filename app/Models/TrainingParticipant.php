@@ -7,6 +7,7 @@ use App\Enums\TrainingStatus;
 use App\Support\Meetings\MeetingAttendanceReport;
 use App\Support\Meetings\MeetingCameraReport;
 use App\Support\StorageUrl;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -446,6 +447,58 @@ class TrainingParticipant extends Model
     public function resultFor(string $phase): ?TrainingQuizResult
     {
         return $phase === Training::PHASE_PRETEST ? $this->pretestResult : $this->quizResult;
+    }
+
+    /**
+     * Kapan peserta membuka halaman pengisian (pretest, posttest, atau form evaluasi) yang lalu ia kirim pada
+     * $submittedAt, menurut riwayat buka link portal: pembukaan halaman itu yang terakhir sebelum kiriman. Halaman
+     * yang dimuat ulang berturut-turut dihitung dari pembukaan pertamanya. Pembukaan yang lebih lama dan sudah
+     * diselingi halaman lain tidak ikut, jadi mengerjakan ulang dan hasil yang di-reset pemateri mendapat waktu
+     * mulainya sendiri. Null bila pembukaannya tidak tercatat. Butuh relasi portalOpens (terbaru dulu).
+     */
+    public function fillStartedAt(string $page, ?DateTimeInterface $submittedAt): ?Carbon
+    {
+        if ($submittedAt === null) {
+            return null;
+        }
+
+        $startedAt = null;
+        foreach ($this->portalOpens as $open) {
+            if ($open->created_at->gt($submittedAt)) {
+                continue;
+            }
+
+            if ($open->page !== $page) {
+                if ($startedAt !== null) {
+                    break;
+                }
+
+                continue;
+            }
+
+            $startedAt = $open->created_at;
+        }
+
+        return $startedAt;
+    }
+
+    /**
+     * Waktu mulai hasil pretest/posttest yang nilainya dipakai: saat peserta membuka halaman soalnya. Bila pembukaan
+     * itu tidak tercatat (mis. dikerjakan di perangkat tempat orang lain sedang login), dipakai saat peserta menekan
+     * Mulai menurut jam perangkatnya. Null bila belum mengerjakan atau keduanya tidak tercatat.
+     */
+    public function quizStartedAt(string $phase): ?Carbon
+    {
+        $result = $this->resultFor($phase);
+        $page = $phase === Training::PHASE_PRETEST ? TrainingPortalOpen::PAGE_PRETEST : TrainingPortalOpen::PAGE_POSTTEST;
+
+        return $this->fillStartedAt($page, $result?->submitted_at) ?? $result?->deviceStartedAt();
+    }
+
+    /** Saat peserta membuka form evaluasi yang lalu ia kirim; null bila belum mengisi atau pembukaannya tidak tercatat. */
+    public function evaluationStartedAt(): ?Carbon
+    {
+        return $this->fillStartedAt(TrainingPortalOpen::PAGE_EVALUATION, $this->evaluation?->submitted_at);
     }
 
     /**
