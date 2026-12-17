@@ -19,10 +19,11 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 /**
  * Sheet rincian satu langkah peserta di rekap pelatihan: presensi, pretest, atau posttest. Satu baris per peserta
  * dengan kolom rinci langkah itu (lihat TrainingStepColumns): waktu dan bukti presensi atau dasar presensi dari
- * catatan meeting, status dan nilai kuis, aktivitas, sampai waktu submit. Urutan dan nomor pesertanya sama
- * dengan sheet Hasil Keseluruhan. Jawaban form evaluasi punya sheet sendiri (TrainingEvaluationSheet).
+ * catatan meeting, status dan nilai kuis, aktivitas, sampai waktu mulai dan waktu submit. Urutan dan nomor pesertanya
+ * sama dengan sheet Hasil Keseluruhan. Jawaban form evaluasi punya sheet sendiri (TrainingEvaluationSheet).
  *
- * Butuh relasi participants.user.divisi, hasil kuis peserta, questions, dan attendanceFields (dimuat bila belum).
+ * Butuh relasi participants.user.divisi, hasil kuis peserta, questions, attendanceFields, dan participants.portalOpens
+ * (dimuat bila belum).
  */
 class TrainingStepSheet implements FromArray, WithCustomValueBinder, WithEvents, WithStrictNullComparison, WithTitle
 {
@@ -56,7 +57,7 @@ class TrainingStepSheet implements FromArray, WithCustomValueBinder, WithEvents,
             throw new InvalidArgumentException("Langkah [{$step}] tidak punya sheet rincian.");
         }
 
-        $summary->training->loadMissing(['participants.user.divisi', 'questions', 'attendanceFields']);
+        $summary->training->loadMissing(['participants.user.divisi', 'participants.portalOpens', 'questions', 'attendanceFields']);
     }
 
     public function title(): string
