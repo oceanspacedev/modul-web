@@ -302,6 +302,7 @@
                         <div class="modal-body">
                             <x-file-dropzone name="file" id="importUserExcelFile" :extensions="['xlsx', 'xls', 'csv']" :max-mb="10" compact required :error-key="false" />
                             <small class="form-text text-muted">Gunakan kolom dari Download Template. User dicocokkan lewat id_karyawan lalu username; area, divisi, dan posisi baru dibuat otomatis. Password kosong untuk user baru memakai password default.</small>
+                            <small class="form-text text-muted">File export karyawan dari Talenta juga bisa diunggah apa adanya: Employee ID, Full Name, Job Level (jabatan), Branch Name (area), Organization (divisi), Job Position (posisi), Mobile Phone, Email, dan Approval Line dibaca; karyawan yang sudah resign dilewati.</small>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>

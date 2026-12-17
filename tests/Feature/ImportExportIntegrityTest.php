@@ -14,6 +14,7 @@ use App\Models\LearningModule;
 use App\Models\Training;
 use App\Models\TrainingParticipant;
 use App\Models\User;
+use DateTime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\Export;
@@ -24,6 +25,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ReadsTrainingRekap;
@@ -453,5 +455,84 @@ class ImportExportIntegrityTest extends TestCase
         $this->assertNull($user('25.04.005')->approval_id);
         $this->assertSame(0, User::where('employee_id', '25.04.004')->count());
         $this->assertSame(6, $success);
+    }
+
+    public function test_talenta_employee_export_is_imported_as_it_is(): void
+    {
+        $boss = User::factory()->jabatan('MANAGER')->create(['nama_lengkap' => 'SITI ATASAN', 'username' => 'sitiatasan', 'employee_id' => '2019.01.01.01', 'no_hp' => '081111111111']);
+        $budi = User::factory()->staff()->create(['nama_lengkap' => 'BUDI LAMA', 'username' => 'budilama', 'employee_id' => '2024.01.02.03', 'no_hp' => '081234567890', 'email' => 'lama@example.com']);
+        $resigned = User::factory()->staff()->create(['nama_lengkap' => 'RINA RESIGN', 'username' => 'rinaresign', 'employee_id' => '2020.05.05.05']);
+        $resigned->delete();
+
+        // Judul kolom seperti yang ditulis Talenta, termasuk kolom yang tidak dipakai dan kolom Phone yang kosong.
+        $header = "Employee ID,Full Name,Barcode,Organization,Job Position,Job Level,Join Date,Resign Date,Status Employee,Email,Mobile Phone,Phone,Branch Name,Approval Line,Manager\n";
+        $leaving = now()->addMonth()->toDateString();
+        $serial = (int) ExcelDate::PHPToExcel(new DateTime('2025-06-30'));
+
+        [$errors, $success] = $this->importUsers($header
+            // Karyawan yang sudah ada: dicocokkan lewat Employee ID, nomornya dari Mobile Phone.
+            ."2024.01.02.03,Budi Santoso,,RETAIL STORE,Staff Retail Store,STAFF,2024-01-02,,PKWT,budi@example.com,+6281234500001,,CV Complete Selular,Siti Atasan,\n"
+            // Karyawan baru; atasannya ditunjuk lewat nama.
+            ."2026.12.01.01,Dewi Baru,,RETAIL AUTO EV,Sales Auto EV,Team Leader,2026-12-01,,Probation,dewi@example.com,081234500002,,CV Complete Selular,Budi Santoso,\n"
+            // Sudah resign: tidak diimpor, dan akun yang diarsipkan tidak aktif lagi.
+            ."2020.05.05.05,Rina Resign,,RETAIL STORE,Staff Retail Store,STAFF,2020-05-05,2026-11-30,Permanent,rina@example.com,081234500003,,CV Complete Selular,Siti Atasan,\n"
+            ."2021.06.06.06,Joko Resign,,RETAIL STORE,Staff Retail Store,STAFF,2021-06-06,{$serial},Permanent,joko@example.com,081234500004,,CV Complete Selular,Siti Atasan,\n"
+            // Resign Date yang belum tiba belum berlaku.
+            ."2022.07.07.07,Wati Pamit,,RETAIL STORE,Staff Retail Store,STAFF,2022-07-07,{$leaving},Permanent,wati@example.com,081234500005,,CV Complete Selular,Siti Atasan,\n"
+            // Nomor yang sama dengan Dewi: satu nomor hanya untuk satu user.
+            ."2026.12.01.02,Tono Kembar,,RETAIL STORE,Staff Retail Store,STAFF,2026-12-01,,PKWT,tono@example.com,081234500002,,CV Complete Selular,Siti Atasan,\n"
+            // Mobile Phone kosong: nomor diambil dari Phone.
+            ."2026.12.01.03,Yuni Telepon,,RETAIL STORE,Staff Retail Store,STAFF,2026-12-01,,PKWT,yuni@example.com,,081234500006,CV Complete Selular,Siti Atasan,\n"
+        );
+
+        $this->assertSame(4, $success);
+        $this->assertCount(3, $errors);
+        $this->assertStringContainsString('Baris 4: Karyawan sudah resign per 30-11-2026 (kolom Resign Date)', $errors[0]);
+        $this->assertStringContainsString('Baris 5: Karyawan sudah resign per 30-06-2025 (kolom Resign Date)', $errors[1]);
+        $this->assertStringContainsString('Baris 7: No. HP di baris ini sudah dipakai DEWI BARU (ID karyawan 2026.12.01.01)', $errors[2]);
+
+        $user = fn (string $id) => User::with(['area', 'divisi', 'position', 'jabatan'])->where('employee_id', $id)->sole();
+        $profile = fn (User $user) => [$user->nama_lengkap, $user->no_hp, $user->email, $user->area->name, $user->divisi->name, $user->position->name, $user->jabatan->name, $user->approval_id];
+
+        // Username karyawan lama tetap; nomornya tidak dikosongkan oleh kolom Phone yang kosong.
+        $this->assertSame($budi->id, $user('2024.01.02.03')->id);
+        $this->assertSame('budilama', $user('2024.01.02.03')->username);
+        $this->assertSame(
+            ['BUDI SANTOSO', '081234500001', 'budi@example.com', 'CV Complete Selular', 'RETAIL STORE', 'Staff Retail Store', 'STAFF', $boss->id],
+            $profile($user('2024.01.02.03')),
+        );
+        $this->assertSame(
+            ['DEWI BARU', '081234500002', 'dewi@example.com', 'CV Complete Selular', 'RETAIL AUTO EV', 'Sales Auto EV', 'TEAM LEADER', $budi->id],
+            $profile($user('2026.12.01.01')),
+        );
+        $this->assertSame('dewibaru', $user('2026.12.01.01')->username);
+        $this->assertSame('081234500005', $user('2022.07.07.07')->no_hp);
+        $this->assertSame('081234500006', $user('2026.12.01.03')->no_hp);
+
+        $this->assertTrue($resigned->fresh()->trashed());
+        $this->assertSame(0, User::withTrashed()->whereIn('employee_id', ['2021.06.06.06', '2026.12.01.02'])->count());
+    }
+
+    public function test_user_import_keeps_a_phone_number_with_one_user(): void
+    {
+        $budi = User::factory()->staff()->create(['nama_lengkap' => 'BUDI SANTOSO', 'username' => 'budisantoso', 'employee_id' => '25.01.001', 'no_hp' => '081111111111']);
+        $siti = User::factory()->staff()->create(['nama_lengkap' => 'SITI AMINAH', 'username' => 'sitiaminah', 'employee_id' => '25.01.002', 'no_hp' => '082222222222']);
+        $header = "nama_lengkap,username,id_karyawan,no_hp,role,area,divisi\n";
+
+        [$errors, $success] = $this->importUsers($header
+            // Nomornya sendiri, tidak berubah: tetap diimpor.
+            ."Budi Santoso,budisantoso,25.01.001,081111111111,STAFF,TEST AREA,Test Division\n"
+            // Nomor Budi dipasang ke Siti, dan ke user baru.
+            ."Siti Aminah,sitiaminah,25.01.002,+6281111111111,STAFF,TEST AREA,Test Division\n"
+            ."Tono Baru,tonobaru,25.01.003,081111111111,STAFF,TEST AREA,Test Division\n"
+        );
+
+        $this->assertSame(1, $success);
+        $this->assertCount(2, $errors);
+        $this->assertStringContainsString('Baris 3: No. HP di baris ini sudah dipakai BUDI SANTOSO (ID karyawan 25.01.001)', $errors[0]);
+        $this->assertStringContainsString('Baris 4: No. HP di baris ini sudah dipakai BUDI SANTOSO (ID karyawan 25.01.001)', $errors[1]);
+        $this->assertSame('081111111111', $budi->fresh()->no_hp);
+        $this->assertSame('082222222222', $siti->fresh()->no_hp);
+        $this->assertSame(0, User::where('employee_id', '25.01.003')->count());
     }
 }
