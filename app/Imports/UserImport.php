@@ -10,16 +10,25 @@ use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Support\WhatsAppNumber;
 use Exception;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use Throwable;
 
 /**
- * Import Excel karyawan dengan kolom yang sama seperti DnD: user dicocokkan lewat id_karyawan lalu username,
- * area/divisi/posisi dibuat bila belum ada, jabatan harus sudah ada. Peran akses tidak diubah impor: user baru
- * mendapat peran dasar, selebihnya diatur di Peran & Hak Akses.
+ * Import Excel karyawan: user dicocokkan lewat id_karyawan lalu username, area/divisi/posisi dibuat bila belum ada,
+ * jabatan harus sudah ada. Peran akses tidak diubah impor: user baru mendapat peran dasar, selebihnya diatur di
+ * Peran & Hak Akses.
+ *
+ * Dua bentuk file diterima, dikenali dari judul kolomnya (lihat konstanta *_KEYS):
+ * - template DnD (Download Template): nama_lengkap, username, id_karyawan, no_hp, email, role, area, divisi, position,
+ *   approval, password;
+ * - export karyawan Talenta apa adanya: Employee ID, Full Name, Job Level (jabatan), Branch Name (area), Organization
+ *   (divisi), Job Position (posisi), Mobile Phone, Email, Approval Line. Kolom Talenta lainnya diabaikan, kecuali
+ *   Resign Date: karyawan yang sudah resign tidak diimpor.
  *
  * Baris yang bermakna ganda ditolak dengan nomor barisnya, bukan ditebak: ID karyawan dan username yang menunjuk dua
  * orang berbeda, nama yang sama dengan user lain tanpa username, user yang muncul dua kali di file, dan approval yang
@@ -28,6 +37,31 @@ use Throwable;
 class UserImport implements ToModel, WithHeadingRow
 {
     public const DEFAULT_PASSWORD = 'complete123';
+
+    /*
+     * Judul kolom yang diterima per isian (sesudah dijadikan huruf kecil bergaris bawah): template DnD lebih dulu,
+     * lalu padanannya di export karyawan Talenta. Yang dipakai kolom pertama yang berisi.
+     */
+    private const NAME_KEYS = ['nama_lengkap', 'nama', 'name', 'full_name'];
+
+    private const EMPLOYEE_ID_KEYS = ['id_karyawan', 'employee_id'];
+
+    /** Talenta punya Mobile Phone dan Phone; nomor WhatsApp ada di Mobile Phone, jadi Phone hanya cadangannya. */
+    private const PHONE_KEYS = ['no_hp', 'hp', 'mobile_phone', 'phone', 'no_telepon', 'telepon'];
+
+    private const EMAIL_KEYS = ['email', 'email_address'];
+
+    private const JABATAN_KEYS = ['role', 'role_name', 'jabatan', 'job_level'];
+
+    private const AREA_KEYS = ['area', 'area_name', 'branch_name'];
+
+    private const DIVISI_KEYS = ['divisi', 'divisi_name', 'organization'];
+
+    private const POSITION_KEYS = ['position', 'posisi', 'position_name', 'job_position'];
+
+    private const APPROVAL_KEYS = ['approval', 'approval_nama_lengkap', 'approval_line'];
+
+    private const RESIGN_DATE_KEYS = ['resign_date'];
 
     /** @var list<string> */
     private array $errors = [];
@@ -74,14 +108,16 @@ class UserImport implements ToModel, WithHeadingRow
      */
     private function importRow(array $row): void
     {
-        $namaLengkap = Str::upper(Str::squish((string) $this->value($row, ['nama_lengkap', 'nama', 'name'])));
-        $employeeId = trim((string) $this->value($row, ['id_karyawan', 'employee_id']));
+        $this->rejectResigned($this->value($row, self::RESIGN_DATE_KEYS));
+
+        $namaLengkap = Str::upper(Str::squish((string) $this->value($row, self::NAME_KEYS)));
+        $employeeId = trim((string) $this->value($row, self::EMPLOYEE_ID_KEYS));
         $rawUsername = (string) $this->value($row, ['username']);
         $username = $this->normalizeUsername($rawUsername !== '' ? $rawUsername : $namaLengkap);
-        $hasPhone = $this->hasColumn($row, ['no_hp', 'hp', 'phone', 'no_telepon', 'telepon']);
-        $hasEmail = $this->hasColumn($row, ['email', 'email_address']);
-        $phone = $this->phone($this->value($row, ['no_hp', 'hp', 'phone', 'no_telepon', 'telepon']));
-        $email = $this->email($this->value($row, ['email', 'email_address']));
+        $hasPhone = $this->hasColumn($row, self::PHONE_KEYS);
+        $hasEmail = $this->hasColumn($row, self::EMAIL_KEYS);
+        $phone = $this->phone($this->value($row, self::PHONE_KEYS));
+        $email = $this->email($this->value($row, self::EMAIL_KEYS));
 
         $user = $employeeId !== '' ? User::withTrashed()->where('employee_id', $employeeId)->first() : null;
         $matchedByDerivedUsername = false;
@@ -107,7 +143,11 @@ class UserImport implements ToModel, WithHeadingRow
             throw new Exception('No. HP login user existing hanya boleh diubah melalui ID karyawan atau username eksplisit yang cocok');
         }
 
-        $roleInput = Str::squish((string) $this->value($row, ['role', 'role_name', 'jabatan']));
+        if ($phone !== null && $phone !== $user?->no_hp) {
+            $this->rejectPhoneInUse($phone, $user);
+        }
+
+        $roleInput = Str::squish((string) $this->value($row, self::JABATAN_KEYS));
         $jabatan = $roleInput === '' ? null : Jabatan::query()
             ->whereRaw('LOWER(name) = ?', [Str::lower($roleInput)])
             ->orWhereRaw("LOWER(REPLACE(name, ' ', '')) = ?", [Str::lower(str_replace(' ', '', $roleInput))])
@@ -116,20 +156,20 @@ class UserImport implements ToModel, WithHeadingRow
             throw new Exception('Jabatan "'.($roleInput ?: '-').'" tidak ditemukan');
         }
 
-        $area = $this->master(Area::class, (string) $this->value($row, ['area', 'area_name']));
+        $area = $this->master(Area::class, (string) $this->value($row, self::AREA_KEYS));
         if (! $area) {
             throw new Exception('Area wajib diisi');
         }
 
-        $divisi = $this->master(Divisi::class, (string) $this->value($row, ['divisi', 'divisi_name']), ['area_id' => $area->id]);
+        $divisi = $this->master(Divisi::class, (string) $this->value($row, self::DIVISI_KEYS), ['area_id' => $area->id]);
         if (! $divisi) {
             throw new Exception('Divisi wajib diisi');
         }
 
-        $position = $this->master(Position::class, (string) $this->value($row, ['position', 'posisi', 'position_name']));
+        $position = $this->master(Position::class, (string) $this->value($row, self::POSITION_KEYS));
 
         // "-" adalah isi kolom approval kosong pada file export lama.
-        $approvalInput = Str::squish((string) $this->value($row, ['approval', 'approval_nama_lengkap']));
+        $approvalInput = Str::squish((string) $this->value($row, self::APPROVAL_KEYS));
         $approvalInput = $approvalInput === '-' ? '' : $approvalInput;
         $approval = $approvalInput === '' ? null : $this->findApproval($approvalInput);
 
@@ -246,6 +286,47 @@ class UserImport implements ToModel, WithHeadingRow
     }
 
     /**
+     * Resign Date (export Talenta) yang sudah lewat: karyawannya tidak diimpor, supaya akun yang sudah diarsipkan
+     * tidak aktif lagi dan tidak dibuat akun baru untuknya. Tanggal yang masih akan datang belum berlaku.
+     */
+    private function rejectResigned(mixed $value): void
+    {
+        if ($value === null) {
+            return;
+        }
+
+        try {
+            $resignedAt = is_int($value) || is_float($value)
+                ? Carbon::instance(ExcelDate::excelToDateTimeObject($value))
+                : Carbon::parse(trim((string) $value));
+        } catch (Throwable) {
+            throw new Exception('Resign Date "'.trim((string) $value).'" tidak dapat dibaca sebagai tanggal');
+        }
+
+        if ($resignedAt->toDateString() <= now()->toDateString()) {
+            throw new Exception('Karyawan sudah resign per '.$resignedAt->format('d-m-Y').' (kolom Resign Date), jadi tidak diimpor');
+        }
+    }
+
+    /**
+     * Satu No. HP hanya untuk satu user karena dipakai untuk login OTP WhatsApp, sama seperti di form pengguna dan
+     * sinkronisasi DnD. Hanya diperiksa saat nomornya baru dipasang ke user ini.
+     */
+    private function rejectPhoneInUse(string $phone, ?User $user): void
+    {
+        $owner = User::withTrashed()
+            ->where('no_hp', $phone)
+            ->when($user, fn ($query) => $query->whereKeyNot($user->id))
+            ->first();
+
+        if ($owner) {
+            throw new Exception("No. HP di baris ini sudah dipakai {$owner->nama_lengkap}"
+                .(filled($owner->employee_id) ? " (ID karyawan {$owner->employee_id})" : '')
+                .'. Satu nomor hanya untuk satu user karena dipakai untuk login');
+        }
+    }
+
+    /**
      * User ditemukan lewat ID karyawan, tetapi kolom username menunjuk ke tempat lain: milik user lain, atau berbeda
      * dari username user ini (username tidak diubah lewat import).
      */
@@ -309,13 +390,15 @@ class UserImport implements ToModel, WithHeadingRow
     }
 
     /**
+     * Isi kolom pertama dari $keys yang berisi; kolom kosong dilewati supaya padanannya yang berisi tetap terpakai.
+     *
      * @param  array<string, mixed>  $row
      * @param  array<int, string>  $keys
      */
     private function value(array $row, array $keys): mixed
     {
         foreach ($keys as $key) {
-            if (array_key_exists($key, $row) && $row[$key] !== null) {
+            if (array_key_exists($key, $row) && $row[$key] !== null && trim((string) $row[$key]) !== '') {
                 return $row[$key];
             }
         }

@@ -56,7 +56,7 @@ class TrainingStepColumns
 
     /**
      * @param  bool  $detailed  rekap satu pelatihan: ditambah waktu/bukti presensi (atau dasar presensi dari catatan
-     *                          meeting), catatan essay, aktivitas, serta status pengiriman kuis
+     *                          meeting), catatan essay, aktivitas, status pengiriman, serta waktu mulai kuis
      * @param  bool  $essay  fase ini punya soal essay: nilai dipecah menjadi PG, essay, dan akhir
      * @param  Training|null  $training  rekap rinci presensi: satu kolom tambahan per kolom form presensinya
      * @return list<string>
@@ -72,7 +72,7 @@ class TrainingStepColumns
                     ? ["Nilai PG {$label} (0-100)", "Status Essay {$label}", "Nilai Essay {$label} (0-100)", "Nilai Akhir {$label} (0-100)"]
                     : ["Nilai {$label} (0-100)"]),
                 ...($essay && $detailed ? ["Catatan Essay {$label}"] : []),
-                ...($detailed ? ["Keterangan {$label}", "Status Pengiriman {$label}"] : []),
+                ...($detailed ? ["Keterangan {$label}", "Status Pengiriman {$label}", "Waktu Mulai {$label}"] : []),
                 "Waktu Submit {$label}",
             ];
         }
@@ -84,7 +84,7 @@ class TrainingStepColumns
                 (bool) $training?->attendanceFromMeeting() => ['Status Kehadiran', ...self::MEETING_ATTENDANCE_HEADINGS],
                 default => ['Status Kehadiran', 'Waktu Absen', $training?->isOnline() ? 'Bukti Screenshot' : 'Foto Kehadiran', ...self::attendanceFieldHeadings($training)],
             },
-            Training::STEP_EVALUATION => ['Status Evaluasi', 'Rata-rata Evaluasi (1-5)', 'Waktu Isi Evaluasi'],
+            Training::STEP_EVALUATION => ['Status Evaluasi', 'Rata-rata Evaluasi (1-5)', 'Waktu Submit Evaluasi'],
             default => [],
         };
     }
@@ -92,7 +92,8 @@ class TrainingStepColumns
     /**
      * Isi kolom sebuah langkah untuk satu peserta; "-" di semua kolomnya bila pelatihannya tidak memakai langkah itu
      * (rekap gabungan). Nilai yang belum ada ditulis "-", bukan 0: nilai 0 berarti mengerjakan dan salah semua.
-     * Butuh relasi quizResult, pretestResult, dan (bila ada form evaluasi) evaluation pada peserta.
+     * Butuh relasi quizResult, pretestResult, dan (bila ada form evaluasi) evaluation pada peserta; rekap rinci kuis
+     * juga butuh portalOpens untuk waktu mulainya.
      *
      * @return list<string|float>
      */
@@ -103,7 +104,9 @@ class TrainingStepColumns
         }
 
         if (isset(self::PHASES[$step])) {
-            return self::phaseCells($participant->resultFor(self::PHASES[$step][0]), $detailed, $essay);
+            $phase = self::PHASES[$step][0];
+
+            return self::phaseCells($participant->resultFor($phase), $detailed, $essay, $detailed ? $participant->quizStartedAt($phase) : null);
         }
 
         if ($step === Training::STEP_ATTENDANCE) {
@@ -190,9 +193,10 @@ class TrainingStepColumns
     }
 
     /**
+     * @param  Carbon|null  $startedAt  rekap rinci: waktu mulai hasil ini (TrainingParticipant::quizStartedAt())
      * @return list<string|float>
      */
-    private static function phaseCells(?TrainingQuizResult $result, bool $detailed, bool $essay): array
+    private static function phaseCells(?TrainingQuizResult $result, bool $detailed, bool $essay, ?Carbon $startedAt = null): array
     {
         return [
             $result ? 'Sudah Mengerjakan' : 'Belum Mengerjakan',
@@ -210,6 +214,7 @@ class TrainingStepColumns
             ...($detailed ? [
                 $result?->activityDescription() ?? '-',
                 $result?->submissionLabel() ?? '-',
+                $startedAt?->format('d-m-Y H:i') ?? '-',
             ] : []),
             $result?->submitted_at?->format('d-m-Y H:i') ?? '-',
         ];

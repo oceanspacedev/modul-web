@@ -262,15 +262,15 @@ class TrainingScenarioTest extends TestCase
         $this->assertSame(0.0, $row['Nilai Pretest (0-100)']);
         // Pretest dan posttest punya kolom yang sama, dan tanpa soal essay tidak ada kolom PG/essay.
         $columns = fn (array $row, string $label) => array_map(fn (string $heading) => str_replace($label, '', $heading), array_values(array_filter(array_keys($row), fn (string $heading) => str_contains($heading, $label))));
-        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Keterangan ', 'Status Pengiriman ', 'Waktu Submit '], $columns($row, 'Pretest'));
+        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Keterangan ', 'Status Pengiriman ', 'Waktu Mulai ', 'Waktu Submit '], $columns($row, 'Pretest'));
         $this->assertSame($columns($row, 'Pretest'), $columns($row, 'Posttest'));
 
         // Soal essay hanya di posttest: kolom PG, essay, dan nilai akhir muncul untuk posttest saja.
         TrainingQuestion::create(['training_id' => $training->id, 'type' => 'essay', 'question' => 'Jelaskan APD.', 'used_in' => 'posttest']);
         $row = $this->rekapRow($training->fresh());
-        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Keterangan ', 'Status Pengiriman ', 'Waktu Submit '], $columns($row, 'Pretest'));
+        $this->assertSame(['Status ', 'Nilai  (0-100)', 'Keterangan ', 'Status Pengiriman ', 'Waktu Mulai ', 'Waktu Submit '], $columns($row, 'Pretest'));
         $this->assertSame(
-            ['Status ', 'Nilai PG  (0-100)', 'Status Essay ', 'Nilai Essay  (0-100)', 'Nilai Akhir  (0-100)', 'Catatan Essay ', 'Keterangan ', 'Status Pengiriman ', 'Waktu Submit '],
+            ['Status ', 'Nilai PG  (0-100)', 'Status Essay ', 'Nilai Essay  (0-100)', 'Nilai Akhir  (0-100)', 'Catatan Essay ', 'Keterangan ', 'Status Pengiriman ', 'Waktu Mulai ', 'Waktu Submit '],
             $columns($row, 'Posttest'),
         );
         $this->assertSame(100.0, $row['Nilai Akhir Posttest (0-100)']);

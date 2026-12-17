@@ -18,8 +18,10 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 /**
  * Jawaban form evaluasi: satu baris per peserta yang mengisi, satu kolom per pertanyaan pelatihan ini. Di rekap
  * pelatihan barisnya mengikuti urutan sheet Hasil Keseluruhan (per koordinator), dengan nomor urut sendiri karena
- * hanya yang mengisi yang tercantum.
- * Butuh relasi evaluationQuestions, participants.evaluation, dan participants.user (divisi, position, area, roles).
+ * hanya yang mengisi yang tercantum. Waktu Mulai adalah saat peserta membuka form yang lalu ia kirim, dari riwayat buka
+ * link portal (TrainingParticipant::evaluationStartedAt()); Waktu Submit saat jawabannya terkirim.
+ * Butuh relasi evaluationQuestions, participants.evaluation, dan participants.user (divisi, position, area, roles);
+ * participants.portalOpens dimuat bila belum.
  *
  * Jawaban teks diketik peserta, jadi setiap teks ditulis apa adanya sebagai teks: jawaban berawalan "=" tidak
  * menjadi rumus (yang bisa menggagalkan export atau dijalankan Excel) dan "+62..." tidak berubah menjadi angka.
@@ -30,10 +32,10 @@ class TrainingEvaluationSheet implements FromArray, WithCustomValueBinder, WithE
 
     public const TITLE = 'Evaluasi';
 
-    private const IDENTITY_HEADINGS = ['No', 'ID Karyawan', 'Nama Peserta', 'Jabatan', 'Posisi', 'Divisi', 'Area', 'Tanggal Pelatihan', 'Materi', 'Waktu Isi'];
+    private const IDENTITY_HEADINGS = ['No', 'ID Karyawan', 'Nama Peserta', 'Jabatan', 'Posisi', 'Divisi', 'Area', 'Tanggal Pelatihan', 'Materi', 'Waktu Mulai Evaluasi', 'Waktu Submit Evaluasi'];
 
     /** Lebar kolom identitas; kolom pertanyaan memakai QUESTION_WIDTH dan teksnya dibungkus. */
-    private const WIDTHS = [5, 15, 36, 16, 38, 22, 30, 16, 40, 18];
+    private const WIDTHS = [5, 15, 36, 16, 38, 22, 30, 16, 40, 18, 18];
 
     private const QUESTION_WIDTH = 32;
 
@@ -41,7 +43,10 @@ class TrainingEvaluationSheet implements FromArray, WithCustomValueBinder, WithE
      * @param  Collection<int, TrainingParticipant>|null  $participants  peserta dalam urutan barisnya; bawaan: urutan
      *                                                                   peserta pelatihan
      */
-    public function __construct(protected Training $training, protected ?Collection $participants = null) {}
+    public function __construct(protected Training $training, protected ?Collection $participants = null)
+    {
+        $training->loadMissing('participants.portalOpens');
+    }
 
     public function title(): string
     {
@@ -80,6 +85,7 @@ class TrainingEvaluationSheet implements FromArray, WithCustomValueBinder, WithE
                 $user?->area?->name ?? '-',
                 $this->training->training_date->format('d-m-Y'),
                 $this->training->title,
+                $participant->evaluationStartedAt()?->format('d-m-Y H:i') ?? '-',
                 $evaluation->submitted_at->format('d-m-Y H:i'),
                 ...$questions->map(fn ($question) => $evaluation->answerTo($question) ?? '-')->all(),
                 $evaluation->average($questions) ?? '-',

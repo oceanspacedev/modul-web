@@ -29,6 +29,8 @@ class TrainingRekapWorkbook implements Export, WithMultipleSheets
             'trainer', 'questions', 'attendanceFields', 'evaluationQuestions',
             'participants.user' => fn ($query) => $query->withTrashed()->with(['divisi', 'position', 'area', 'jabatan']),
             'participants.quizResult', 'participants.pretestResult', 'participants.evaluation',
+            // Riwayat buka link: waktu mulai pretest, posttest, dan evaluasi. Cukup kolom yang dipakai untuk itu.
+            'participants.portalOpens' => fn ($query) => $query->select(['id', 'training_participant_id', 'page', 'created_at']),
         ]);
 
         $this->summary = new TrainingRekapSummary($training);
