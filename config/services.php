@@ -41,7 +41,8 @@ return [
     ],
 
     'whatsapp' => [
-        'url' => env('WAG_URL', 'waghub.mekayastudio.com'),
+        // An empty WAG_URL= line still falls back to WagHub.
+        'url' => env('WAG_URL') ?: 'https://waghub.mekayastudio.com',
         'token' => env('WAG_TOKEN'),
     ],
 
