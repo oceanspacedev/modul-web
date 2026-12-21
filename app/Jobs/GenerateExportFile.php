@@ -114,8 +114,7 @@ class GenerateExportFile extends BackgroundTask
         $training = Training::findOrFail($this->modelId);
 
         return [
-            // Workbook memuat sendiri semua relasi yang dibutuhkan sheet-sheetnya.
-            new TrainingRekapWorkbook($training),
+            new TrainingRekapWorkbook($training, User::find($this->userId)),
             'rekap_pelatihan_'.Str::slug($training->title).'_'.date('Ymd_His').'.xlsx',
             'Export rekap pelatihan selesai',
         ];
