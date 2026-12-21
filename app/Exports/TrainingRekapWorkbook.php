@@ -3,7 +3,9 @@
 namespace App\Exports;
 
 use App\Models\Training;
+use App\Models\TrainingMeetingChatMessage;
 use App\Models\TrainingParticipant;
+use App\Models\User;
 use App\Support\TrainingRekapSummary;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
@@ -15,15 +17,16 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
  * 2. Satu sheet rincian per langkah yang dipakai pelatihan, dalam Urutan Langkah Peserta: Presensi, Hasil Pretest,
  *    Hasil Posttest (TrainingStepSheet), dan Evaluasi berisi jawaban formnya (TrainingEvaluationSheet). Sheet
  *    Evaluasi tetap ikut selama ada jawaban, walau formnya kemudian dimatikan.
+ * 3. Chat Publik (TrainingChatSheet) memuat pesan dari semua sesi bila ada chat tersimpan dan peminta rekap
+ *    boleh mengelola pelatihan.
  *
- * Semua relasi dimuat sekali di sini, termasuk peserta yang user-nya sudah dinonaktifkan, jadi pemanggil cukup
- * memberikan pelatihannya.
+ * Data peserta mencakup karyawan yang sudah dinonaktifkan.
  */
 class TrainingRekapWorkbook implements Export, WithMultipleSheets
 {
     protected TrainingRekapSummary $summary;
 
-    public function __construct(protected Training $training)
+    public function __construct(protected Training $training, private ?User $requester = null)
     {
         $training->load([
             'trainer', 'questions', 'attendanceFields', 'evaluationQuestions',
@@ -51,9 +54,13 @@ class TrainingRekapWorkbook implements Export, WithMultipleSheets
             }
         }
 
+        $withChat = $this->requester?->can('update', $training)
+            && TrainingMeetingChatMessage::where('training_id', $training->id)->exists();
+
         return [
             new TrainingSummarySheet($this->summary),
             ...$details,
+            ...($withChat ? [new TrainingChatSheet($training)] : []),
         ];
     }
 }

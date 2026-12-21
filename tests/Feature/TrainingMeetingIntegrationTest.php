@@ -7,6 +7,8 @@ use App\Models\Training;
 use App\Models\TrainingMeetingChatMessage;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class TrainingMeetingIntegrationTest extends TestCase
@@ -73,6 +75,16 @@ class TrainingMeetingIntegrationTest extends TestCase
         $this->assertDatabaseCount(TrainingMeetingChatMessage::class, 1);
         $training->update(['meeting_monitoring_enabled' => false]);
         $this->get($page)->assertOk()->assertSee('Selamat pagi')->assertDontSee('Impor Chat')->assertDontSee('Pesan privat');
+
+        $disk = Storage::fake('local');
+        $this->post(route('training.export', $training))->assertSessionHas('info');
+        $notification = $admin->notifications()->get()->sole(fn ($item) => $item->data['kind'] === 'training-export');
+        $this->get(route('notifications.download', $notification->id))->assertOk()->assertDownload($notification->data['download_name']);
+
+        $workbook = IOFactory::load($disk->path($notification->data['download_path']));
+        $chat = $workbook->getSheetByName('Chat Publik');
+        $this->assertSame(2, $chat->getHighestDataRow());
+        $this->assertSame(['09:00:00', 'Ana', 'Selamat pagi'], $chat->rangeToArray('D2:F2')[0]);
     }
 
     public function test_stale_chat_forms_cannot_upload_after_link_or_credentials_change(): void
