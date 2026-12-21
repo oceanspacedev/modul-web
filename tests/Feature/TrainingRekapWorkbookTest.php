@@ -5,12 +5,18 @@ namespace Tests\Feature;
 use App\Enums\CameraStatus;
 use App\Exports\TrainingStepSheet;
 use App\Exports\TrainingSummarySheet;
+use App\Jobs\GenerateExportFile;
 use App\Models\Training;
+use App\Models\TrainingMeetingChatMessage;
 use App\Models\TrainingParticipant;
 use App\Models\TrainingQuizResult;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use LogicException;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Tests\Support\ReadsTrainingRekap;
@@ -268,5 +274,76 @@ class TrainingRekapWorkbookTest extends TestCase
 
         $rows = $this->rekapSummaryRows($training->fresh());
         $this->assertSame(['Beni', 'Asep'], [$rows['Asep']['Koordinator'], $rows['Beni']['Koordinator']]);
+    }
+
+    private function exportAs(User $requester, Training $training): Spreadsheet
+    {
+        $disk = Storage::fake('local');
+        (new GenerateExportFile($requester->id, GenerateExportFile::TRAINING, $training->id))->handle();
+        $file = collect($disk->allFiles(GenerateExportFile::DIRECTORY))->sole();
+
+        return IOFactory::load($disk->path($file));
+    }
+
+    private function chat(Training $training, string $provider, string $meetingCode, string $sentTime, string $sender, string $message): void
+    {
+        TrainingMeetingChatMessage::insert([
+            'training_id' => $training->id, 'provider' => $provider, 'meeting_code' => $meetingCode, 'sent_time' => $sentTime,
+            'sender' => $sender, 'message' => $message, 'fingerprint' => hash('sha256', $meetingCode.$sentTime.$sender.$message), 'created_at' => now(),
+        ]);
+    }
+
+    public function test_recap_ends_with_every_saved_public_chat_for_users_who_manage_the_training(): void
+    {
+        config(['excel.exports.chunk_size' => 10]);
+        $training = $this->training();
+        $this->join($training, $this->staff('Sari'), 'hadir', 80, 90);
+        $this->chat($this->training(), 'zoom', '123456789', '2026-12-11 10:00:00', 'Pelatihan Lain', 'Tidak ikut rekap ini');
+
+        $this->chat($training, 'zoom', '123456789', '2026-12-11 14:35:00', 'Host Zoom', "Selamat siang\nSilakan isi presensi");
+        $this->chat($training, 'google_meet', '0012345678', '09:00:07', '+6281234567890', '0');
+        $this->chat($training, 'zoom', '123456789', '2026-12-11 14:36:00', '007', '=SUM(1,2)');
+        foreach (range(4, 35) as $number) {
+            $this->chat($training, 'zoom', '123456789', '14:37:00', 'Peserta', "Pesan {$number}");
+        }
+
+        $editor = User::factory()->staff()->create();
+        $editor->givePermissionTo(['ViewAny:Training', 'View:Training', 'Update:Training']);
+        $this->actingAs($this->staff('Pembaca'));
+        $workbook = $this->exportAs($editor, $training);
+
+        $this->assertSame(['Hasil Keseluruhan', 'Hasil Pretest', 'Presensi', 'Hasil Posttest', 'Chat Publik'], $workbook->getSheetNames());
+        $sheet = $workbook->getSheetByName('Chat Publik');
+        $this->assertSame([
+            ['No', 'Platform', 'Kode Meeting', 'Waktu', 'Pengirim', 'Pesan'],
+            [1, 'Zoom', '123456789', '2026-12-11 14:35:00', 'Host Zoom', "Selamat siang\nSilakan isi presensi"],
+            [2, 'Google Meet', '0012345678', '09:00:07', '+6281234567890', '0'],
+            [3, 'Zoom', '123456789', '2026-12-11 14:36:00', '007', '=SUM(1,2)'],
+        ], $sheet->rangeToArray('A1:F4', calculateFormulas: false, formatData: false, returnCellRef: false));
+        foreach (['C3', 'D3', 'E3', 'F3', 'E4', 'F4'] as $cell) {
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell($cell)->getDataType(), $cell);
+        }
+        $this->assertSame([36, 35, 'Pesan 35'], [$sheet->getHighestRow(), $sheet->getCell('A36')->getValue(), $sheet->getCell('F36')->getValue()]);
+        $this->assertTrue($sheet->getStyle('F2')->getAlignment()->getWrapText());
+        $this->assertSame('A2', $sheet->getFreezePane());
+        $this->assertSame('A1:F36', $sheet->getAutoFilter()->getRange());
+
+        $editor->revokePermissionTo('Update:Training');
+        $this->assertNull($this->exportAs($editor, $training)->getSheetByName('Chat Publik'));
+    }
+
+    public function test_recap_leaves_out_public_chat_for_view_only_users_and_trainings_without_chat(): void
+    {
+        $training = $this->training();
+        $plain = ['Hasil Keseluruhan', 'Hasil Pretest', 'Presensi', 'Hasil Posttest'];
+        $this->assertSame($plain, $this->exportAs($this->admin, $training)->getSheetNames());
+
+        $this->chat($training, 'zoom', '123456789', '2026-12-11 14:35:00', 'Host Zoom', 'Rahasia pengelola');
+        $viewer = User::factory()->staff()->create();
+        $viewer->givePermissionTo(['ViewAny:Training', 'View:Training']);
+
+        $this->actingAs($this->admin);
+        $this->assertSame($plain, $this->exportAs($viewer, $training)->getSheetNames());
+        $this->assertSame([...$plain, 'Chat Publik'], $this->exportAs($this->admin, $training)->getSheetNames());
     }
 }
