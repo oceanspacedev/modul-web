@@ -52,24 +52,23 @@ class AppVideoTest extends TestCase
         return $this->getJson('/api/videos?app='.$app)->assertOk()->json('data.*.title');
     }
 
-    public function test_an_app_reads_its_own_videos_without_signing_in_newest_first(): void
+    public function test_an_app_reads_its_own_videos_without_signing_in_in_upload_order(): void
     {
-        $this->freezeTime();
         $this->video(['title' => 'Lama', 'thumbnail' => 'videos/thumbnails/plan.jpg']);
         $this->video(['title' => 'Baru']);
         $this->video(['title' => 'Gudang'], ['wms-app']);
         $this->video(['title' => 'Web saja'], ['sam-web']);
         $this->video(['title' => 'Materi pelatihan'], []);
 
-        $this->assertSame(['Baru', 'Lama'], $this->titlesFor('sam-app'));
+        $this->assertSame(['Lama', 'Baru'], $this->titlesFor('sam-app'));
         $this->assertSame(['Gudang'], $this->titlesFor('wms-app'));
         $this->assertSame(['Web saja'], $this->titlesFor('sam-web'));
 
         $this->getJson('/api/videos?app=sam-app')->assertExactJsonStructure([
             'data' => ['*' => ['id', 'title', 'cover_url', 'video_url']],
-        ])->assertJsonPath('data.1.cover_url', StorageUrl::for('videos/thumbnails/plan.jpg'))
-            ->assertJsonPath('data.1.video_url', StorageUrl::for('videos/plan.mp4'))
-            ->assertJsonPath('data.0.cover_url', null);
+        ])->assertJsonPath('data.0.cover_url', StorageUrl::for('videos/thumbnails/plan.jpg'))
+            ->assertJsonPath('data.0.video_url', StorageUrl::for('videos/plan.mp4'))
+            ->assertJsonPath('data.1.cover_url', null);
     }
 
     public function test_an_unknown_or_inactive_app_has_no_videos_and_no_page(): void
@@ -118,6 +117,36 @@ class AppVideoTest extends TestCase
 
         $quiz->update(['is_published' => false]);
         $this->assertSame(['Kuis'], $this->titlesFor('sam-app'));
+    }
+
+    public function test_an_admin_sets_the_order_of_each_app_and_a_new_video_comes_last(): void
+    {
+        [$a, $b, $c] = array_map(fn (string $title) => $this->video(['title' => $title], ['sam-app', 'sam-web']), ['A', 'B', 'C']);
+        $other = $this->video(['title' => 'Lain'], ['dnd']);
+        $app = Application::where('code', 'sam-app')->sole();
+        $order = fn (array $videos) => $this->actingAs($this->admin)
+            ->put(route('video.reorder', $app), ['videos' => array_map(fn (Video $video) => $video->id, $videos)]);
+
+        $order([$c, $a, $b, $other])->assertRedirect($app->guideUrl())->assertSessionHas('success');
+        $this->assertSame(['C', 'A', 'B'], $this->titlesFor('sam-app'));
+        $this->assertSame(['A', 'B', 'C'], $this->titlesFor('sam-web'));
+        $this->get('/video?app=sam-app')->assertOk()->assertSee('Atur Urutan')->assertSeeInOrder(['>C<', '>A<', '>B<'], false);
+
+        // Menyimpan ulang formnya tidak mengubah urutan, dan video baru masuk paling akhir.
+        $this->put(route('video.update', $c), ['title' => 'C2', 'video_type' => 'file', 'application_ids' => $this->ids('sam-app', 'sam-web')])->assertSessionHasNoErrors();
+        $this->video(['title' => 'D']);
+        $this->assertSame(['C2', 'A', 'B', 'D'], $this->titlesFor('sam-app'));
+
+        // Halaman tonton melanjutkan ke video berikutnya, lalu kembali ke awal.
+        $next = $this->get(route('video.show', ['video' => $b, 'app' => 'sam-app']))->assertOk()->viewData('otherVideos');
+        $this->assertSame(['D', 'C2', 'A'], $next->pluck('title')->all());
+
+        $order([])->assertSessionHasErrors('videos');
+        auth()->logout();
+        $this->get('/video?app=sam-app')->assertOk()->assertDontSee('Atur Urutan');
+        $this->put(route('video.reorder', $app), ['videos' => [$a->id]])->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->staff()->create())->put(route('video.reorder', $app), ['videos' => [$a->id]]);
+        $this->assertSame(['C2', 'A', 'B', 'D'], $this->titlesFor('sam-app'));
     }
 
     public function test_an_admin_ticks_the_apps_on_the_video_form(): void

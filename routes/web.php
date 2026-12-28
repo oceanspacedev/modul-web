@@ -231,6 +231,7 @@ Route::middleware('auth')->group(function () {
 
     // # VIDEO MANAGEMENT (authorized by VideoPolicy)
     Route::get('video-manage/{video}/source', [VideoController::class, 'source'])->name('video.source');
+    Route::put('video-manage/urutan/{application}', [VideoController::class, 'reorder'])->name('video.reorder');
     Route::resource('video-manage', VideoController::class)
         ->only(['create', 'store', 'edit', 'update', 'destroy'])
         ->parameters(['video-manage' => 'video'])

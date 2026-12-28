@@ -37,14 +37,6 @@ class Video extends Model
     }
 
     /**
-     * Video panduan milik aplikasi berkode itu; kosong bila aplikasinya tidak dikenal atau dinonaktifkan.
-     */
-    public function scopeForApp(Builder $query, string $code): void
-    {
-        $query->whereHas('applications', fn (Builder $application) => $application->active()->where('code', $code));
-    }
-
-    /**
      * Video yang bisa diputar di dalam aplikasi HP: file yang diunggah (link tidak bisa diputar di sana) dan tanpa
      * kuis aktif (video ber-kuis butuh login, lihat VideoController::show).
      */

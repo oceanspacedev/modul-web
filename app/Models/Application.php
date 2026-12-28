@@ -28,6 +28,17 @@ class Application extends Model
         return $this->belongsToMany(Video::class);
     }
 
+    /**
+     * Videonya menurut urutan yang disimpan admin. Yang belum diurutkan (video baru) di belakang, menurut urutan unggah.
+     *
+     * @return BelongsToMany<Video, $this>
+     */
+    public function orderedVideos(): BelongsToMany
+    {
+        return $this->videos()->orderByRaw('application_video.position is null')
+            ->orderBy('application_video.position')->orderBy('videos.id');
+    }
+
     /** @param Builder<self> $query */
     public function scopeActive(Builder $query): void
     {

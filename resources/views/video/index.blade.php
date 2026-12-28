@@ -67,6 +67,11 @@
                         <i class="fas fa-external-link-alt"></i> Buka {{ $app->name }}
                     </a>
                 @endif
+                @if ($reorderable->count() > 1)
+                    <button type="button" class="btn btn-default" data-toggle="modal" data-target="#videoOrderModal">
+                        <i class="fas fa-sort"></i> Atur Urutan
+                    </button>
+                @endif
                 @can('create', App\Models\Video::class)
                     <a href="{{ route('video.create') }}" class="btn btn-primary">
                         <i class="fas fa-plus"></i> Tambah Video
@@ -212,6 +217,43 @@
     </div>
 </section>
 
+@if ($reorderable->count() > 1)
+<div class="modal fade" id="videoOrderModal" tabindex="-1" role="dialog" aria-labelledby="videoOrderModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+        <form action="{{ route('video.reorder', $app) }}" method="POST" class="modal-content">
+            @csrf
+            @method('PUT')
+            <div class="modal-header">
+                <h5 class="modal-title" id="videoOrderModalTitle">Urutan Video {{ $app->name }}</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Urutan ini dipakai di halaman ini dan di aplikasinya. Video baru masuk paling akhir.</p>
+                <ol class="list-group" id="videoOrderList">
+                    @foreach ($reorderable as $video)
+                        <li class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2">
+                            <input type="hidden" name="videos[]" value="{{ $video->id }}">
+                            <span class="min-w-0">
+                                <span class="badge badge-secondary mr-1" data-order-number>{{ $loop->iteration }}</span>
+                                <span class="text-sm font-weight-bold text-break">{{ $video->title }}</span>
+                            </span>
+                            <span class="d-inline-flex gap-1 flex-shrink-0">
+                                <button type="button" class="btn btn-default btn-xs" data-order-move="-1" title="Naikkan" aria-label="Naikkan {{ $video->title }}"><i class="fas fa-arrow-up"></i></button>
+                                <button type="button" class="btn btn-default btn-xs" data-order-move="1" title="Turunkan" aria-label="Turunkan {{ $video->title }}"><i class="fas fa-arrow-down"></i></button>
+                            </span>
+                        </li>
+                    @endforeach
+                </ol>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary">Simpan Urutan</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
 {{-- MODAL DELETE CONFIRMATION --}}
 @auth
 <form id="deleteVideoForm" action="" method="POST" style="display: none;">
@@ -231,6 +273,35 @@ function confirmDelete(destroyUrl, title) {
         form.submit();
     }, { ok: 'Hapus', danger: true });
 }
+
+// Dialog Atur Urutan: tombol naik/turun memindahkan baris; urutannya terkirim lewat input videos[].
+(function () {
+    const list = document.getElementById('videoOrderList');
+    if (!list) return;
+
+    function refresh() {
+        Array.from(list.children).forEach(function (item, index, items) {
+            item.querySelector('[data-order-number]').textContent = index + 1;
+            item.querySelector('[data-order-move="-1"]').disabled = index === 0;
+            item.querySelector('[data-order-move="1"]').disabled = index === items.length - 1;
+        });
+    }
+
+    list.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-order-move]');
+        if (!button) return;
+        const item = button.closest('li');
+        if (button.dataset.orderMove === '-1') {
+            list.insertBefore(item, item.previousElementSibling);
+        } else {
+            list.insertBefore(item.nextElementSibling, item);
+        }
+        refresh();
+        button.focus();
+    });
+
+    refresh();
+})();
 </script>
 @endsection
 @endauth

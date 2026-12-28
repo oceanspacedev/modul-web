@@ -15,6 +15,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Attributes\Controllers\Authorize;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[Authorize('create', Video::class, only: ['create', 'store'])]
 #[Authorize('update', 'video', only: ['edit', 'update', 'source'])]
 #[Authorize('delete', 'video', only: ['destroy'])]
+#[Authorize('Update:Video', only: ['reorder'])]
 #[Authorize('create', VideoComment::class, only: ['storeComment'])]
 #[Authorize('delete', 'comment', only: ['destroyComment'])]
 class VideoController extends Controller
@@ -37,7 +40,7 @@ class VideoController extends Controller
     public function index(Request $request): View
     {
         $app = $this->requestedApp($request);
-        $query = Video::with(['quizModule', 'applications'])->when($app, fn ($q) => $q->forApp($app->code))->latest();
+        $query = ($app ? $app->orderedVideos() : Video::latest())->with(['quizModule', 'applications']);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -52,6 +55,7 @@ class VideoController extends Controller
             'active' => 'video',
             'app' => $app,
             'applications' => Application::active()->has('videos')->orderBy('name')->get(),
+            'reorderable' => $app && $request->user()?->can('Update:Video') ? $app->orderedVideos()->get(['videos.id', 'title']) : collect(),
             'videos' => $query->paginate(12)->withQueryString(),
             'search' => $request->search,
         ]);
@@ -108,9 +112,39 @@ class VideoController extends Controller
             'video' => $video,
             'quiz' => $quiz,
             'quizProgress' => $quizProgress,
-            'otherVideos' => Video::with('quizModule')->when($app, fn ($q) => $q->forApp($app->code))
-                ->whereKeyNot($video->id)->latest()->take(6)->get(),
+            'otherVideos' => $app
+                ? $this->videosAfter($video, $app)
+                : Video::with('quizModule')->whereKeyNot($video->id)->latest()->take(6)->get(),
         ]);
+    }
+
+    /**
+     * The application's next videos in its own order, starting again from the first after the last one.
+     *
+     * @return Collection<int, Video>
+     */
+    private function videosAfter(Video $video, Application $app): Collection
+    {
+        $videos = $app->orderedVideos()->with('quizModule')->get();
+        $index = $videos->search(fn (Video $other) => $other->is($video));
+
+        return $videos->slice($index === false ? 0 : $index + 1)->concat($videos->take((int) $index))->take(6);
+    }
+
+    /**
+     * Save the order of an application's videos, used by its guide page and by the application itself.
+     */
+    public function reorder(Request $request, Application $application): RedirectResponse
+    {
+        $data = $request->validate(['videos' => ['required', 'list'], 'videos.*' => ['integer', 'distinct']]);
+
+        DB::transaction(function () use ($application, $data) {
+            foreach ($data['videos'] as $index => $id) {
+                $application->videos()->updateExistingPivot($id, ['position' => $index + 1]);
+            }
+        });
+
+        return redirect($application->guideUrl())->with('success', "Urutan video {$application->name} disimpan");
     }
 
     /**

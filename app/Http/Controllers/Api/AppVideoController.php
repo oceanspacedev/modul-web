@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Application;
 use App\Models\Video;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,10 @@ class AppVideoController extends Controller
     {
         $data = $request->validate(['app' => ['required', 'string', 'max:40']]);
 
+        $videos = Application::active()->where('code', $data['app'])->first()?->orderedVideos()->playableInApp()->get();
+
         return response()->json([
-            'data' => Video::forApp($data['app'])->playableInApp()->latest()->latest('id')->get()->map(fn (Video $video) => [
+            'data' => collect($videos)->map(fn (Video $video) => [
                 'id' => $video->id,
                 'title' => $video->title,
                 'cover_url' => $video->thumbnail_url,
