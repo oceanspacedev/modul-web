@@ -404,7 +404,12 @@ $(document).on("click", "[data-record-add], [data-record-edit]", function (e) {
     $form.find(".invalid-feedback").remove();
     $form.find("[name]").not('[type="hidden"]').each(function () {
         var value = record ? record[this.name] : "";
-        $(this).val(value === null || value === undefined ? "" : String(value)).trigger("change");
+        $(this).val(value === null || value === undefined ? "" : String(value));
+        // Pilihan tanpa opsi kosong (mis. Status) kembali ke opsi pertamanya.
+        if (this.tagName === "SELECT" && this.selectedIndex < 0) {
+            this.selectedIndex = 0;
+        }
+        $(this).trigger("change");
     });
 
     $panel.modal("show");

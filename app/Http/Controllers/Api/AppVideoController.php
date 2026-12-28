@@ -6,22 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Models\Video;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
- * Video panduan untuk menu Bantuan di aplikasi HP (SAM dan WMS). Publik seperti Galeri Video, jadi panduan tetap bisa
- * dibuka saat server aplikasinya sendiri sedang gangguan.
+ * Video panduan untuk aplikasi yang memutarnya sendiri, mis. menu Bantuan di SAM App. Publik seperti Galeri Video, jadi
+ * panduan tetap bisa dibuka saat server aplikasinya sendiri sedang gangguan. Kode yang tidak dikenal atau dinonaktifkan
+ * dijawab daftar kosong, supaya perubahan di sini tidak menjadi galat di aplikasi yang sudah terpasang.
  */
 class AppVideoController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'app' => ['required', 'string', Rule::in(array_keys(Video::APPS))],
-        ]);
+        $data = $request->validate(['app' => ['required', 'string', 'max:40']]);
 
         return response()->json([
-            'data' => Video::forApp($data['app'])->latest()->latest('id')->get()->map(fn (Video $video) => [
+            'data' => Video::forApp($data['app'])->playableInApp()->latest()->latest('id')->get()->map(fn (Video $video) => [
                 'id' => $video->id,
                 'title' => $video->title,
                 'cover_url' => $video->thumbnail_url,

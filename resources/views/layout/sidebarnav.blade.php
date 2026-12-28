@@ -211,7 +211,7 @@
                 @endcan
 
                 @canany(App\Support\Access\PermissionCatalog::MASTER_DATA_MENUS)
-                <li class="nav-item {{ (request()->is('area*') || request()->is('divisi*') || request()->is('position*') || request()->is('jabatan*') || request()->is('dokumentype*')) ? 'menu-open' : '' }}">
+                <li class="nav-item {{ (request()->is('area*') || request()->is('divisi*') || request()->is('position*') || request()->is('jabatan*') || request()->is('dokumentype*') || request()->is('application*')) ? 'menu-open' : '' }}">
                     <a href="#" class="nav-link">
                         <i class="nav-icon fas fa-database"></i>
                         <p>
@@ -257,6 +257,14 @@
                             <a href="/dokumentype" class="nav-link {{ request()->is('dokumentype*') ? 'active' : '' }}">
                                 <i class="fas fa-file-alt nav-icon"></i>
                                 <p>Tipe Dokumen</p>
+                            </a>
+                        </li>
+                        @endcan
+                        @can('ViewAny:Application')
+                        <li class="nav-item">
+                            <a href="/application" class="nav-link {{ request()->is('application*') ? 'active' : '' }}">
+                                <i class="fas fa-th-large nav-icon"></i>
+                                <p>Aplikasi</p>
                             </a>
                         </li>
                         @endcan
