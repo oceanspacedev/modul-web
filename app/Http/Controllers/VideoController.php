@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreVideoCommentRequest;
 use App\Http\Requests\StoreVideoRequest;
 use App\Http\Requests\UpdateVideoRequest;
+use App\Models\Application;
 use App\Models\Video;
 use App\Models\VideoComment;
 use App\Services\MaterialQuizService;
@@ -30,11 +31,13 @@ class VideoController extends Controller
     public function __construct(private MaterialQuizService $materialQuiz) {}
 
     /**
-     * Display a listing of videos (public).
+     * Display a listing of videos (public). ?app=... is the guide page of one application, which that application
+     * links to.
      */
     public function index(Request $request): View
     {
-        $query = Video::with('quizModule')->latest();
+        $app = $this->requestedApp($request);
+        $query = Video::with(['quizModule', 'applications'])->when($app, fn ($q) => $q->forApp($app->code))->latest();
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -45,8 +48,10 @@ class VideoController extends Controller
         }
 
         return view('video.index', [
-            'title' => 'Galeri Video',
+            'title' => $app ? 'Video Panduan '.$app->name : 'Galeri Video',
             'active' => 'video',
+            'app' => $app,
+            'applications' => Application::active()->has('videos')->orderBy('name')->get(),
             'videos' => $query->paginate(12)->withQueryString(),
             'search' => $request->search,
         ]);
@@ -55,10 +60,12 @@ class VideoController extends Controller
     /**
      * Show single video player page (public). A video with an active pretest/posttest needs a signed-in user, and
      * the pretest (when enabled) comes before the video for everyone; video managers can open ?preview=1 to check
-     * the video without taking it.
+     * the video without taking it. Opened from an application's guide page (?app=...), it stays within those videos.
      */
     public function show(Request $request, Video $video): View|RedirectResponse
     {
+        $app = $this->requestedApp($request);
+
         $video->load([
             'training',
             'quizModule.items.materialable',
@@ -97,11 +104,23 @@ class VideoController extends Controller
         return view('video.show', [
             'title' => $video->title,
             'active' => 'video',
+            'app' => $app,
             'video' => $video,
             'quiz' => $quiz,
             'quizProgress' => $quizProgress,
-            'otherVideos' => Video::with('quizModule')->whereKeyNot($video->id)->latest()->take(6)->get(),
+            'otherVideos' => Video::with('quizModule')->when($app, fn ($q) => $q->forApp($app->code))
+                ->whereKeyNot($video->id)->latest()->take(6)->get(),
         ]);
+    }
+
+    /**
+     * The application whose code is in ?app=..., or null for the whole gallery.
+     */
+    private function requestedApp(Request $request): ?Application
+    {
+        $code = $request->query('app');
+
+        return blank($code) ? null : Application::active()->where('code', $code)->firstOrFail();
     }
 
     public function create(): View
@@ -109,6 +128,7 @@ class VideoController extends Controller
         return view('video.create', [
             'title' => 'Tambah Video Baru',
             'active' => 'video',
+            'applications' => Application::active()->orderBy('name')->get(),
         ]);
     }
 
@@ -162,11 +182,11 @@ class VideoController extends Controller
         $video = Video::create([
             ...$attributes,
             'training_id' => $request->validated('training_id'),
-            'app' => $request->validated('app'),
             'video_file' => $videoPath,
             'thumbnail' => $thumbnailPath,
             'file_size' => $videoPath ? $this->formatBytes($videoFile->getSize()) : null,
         ]);
+        $video->applications()->sync($request->validated('application_ids') ?? []);
 
         $quiz = $this->materialQuiz->sync($video, $request->validated('quiz'));
         if ($this->materialQuiz->needsQuestions($quiz)) {
@@ -179,13 +199,16 @@ class VideoController extends Controller
 
     public function edit(Video $video): View
     {
-        $video->loadMissing('quizModule');
+        $video->loadMissing(['quizModule', 'applications']);
 
         return view('video.edit', [
             'title' => 'Edit Video: '.$video->title,
             'active' => 'video',
             'video' => $video,
             'quiz' => $video->quizModule,
+            // Yang nonaktif tetap terlihat di video yang memakainya, supaya tidak terlepas diam-diam saat disimpan.
+            'applications' => Application::active()->orderBy('name')->get()
+                ->merge($video->applications)->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
         ]);
     }
 
@@ -203,7 +226,6 @@ class VideoController extends Controller
     public function update(UpdateVideoRequest $request, Video $video): RedirectResponse
     {
         $video->fill($request->safe()->only(['title', 'description', 'video_type']));
-        $video->app = $request->validated('app');
 
         if ($request->validated('video_type') === 'link') {
             $this->deleteStoredFile($video->video_file);
@@ -228,6 +250,7 @@ class VideoController extends Controller
         }
 
         $video->save();
+        $video->applications()->sync($request->validated('application_ids') ?? []);
 
         $quiz = $this->materialQuiz->sync($video, $request->validated('quiz'));
         if ($this->materialQuiz->needsQuestions($quiz)) {

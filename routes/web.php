@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AiSettingController;
+use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -248,6 +249,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('position', PositionController::class)->except(['create', 'show', 'edit']);
     Route::resource('jabatan', JabatanController::class)->except(['create', 'show', 'edit']);
     Route::resource('dokumentype', DokumenTypeController::class)->except(['create', 'show', 'edit'])->parameters(['dokumentype' => 'dokumentype']);
+    Route::resource('application', ApplicationController::class)->except(['create', 'show', 'edit']);
 
     // # USERS (authorized by UserPolicy)
     Route::controller(UserController::class)->prefix('user')->name('user.')->group(function () {

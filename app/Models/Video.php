@@ -6,23 +6,18 @@ use App\Support\StorageUrl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Video extends Model
 {
     use HasFactory;
 
-    /**
-     * Aplikasi HP yang bisa menampilkan video di menu Bantuan-nya.
-     */
-    public const APPS = ['sam' => 'SAM', 'wms' => 'WMS'];
-
     protected $fillable = [
         'training_id',
         'title',
         'description',
         'video_type',
-        'app',
         'video_file',
         'video_link',
         'thumbnail',
@@ -32,13 +27,30 @@ class Video extends Model
     ];
 
     /**
-     * Video yang tampil di aplikasi itu: file yang diunggah (link tidak bisa diputar di aplikasi) dan tanpa kuis aktif
-     * (video ber-kuis butuh login, lihat VideoController::show).
+     * Aplikasi yang menampilkan video ini sebagai panduan.
+     *
+     * @return BelongsToMany<Application, $this>
      */
-    public function scopeForApp(Builder $query, string $app): void
+    public function applications(): BelongsToMany
     {
-        $query->where('app', $app)
-            ->where('video_type', 'file')
+        return $this->belongsToMany(Application::class)->orderBy('name');
+    }
+
+    /**
+     * Video panduan milik aplikasi berkode itu; kosong bila aplikasinya tidak dikenal atau dinonaktifkan.
+     */
+    public function scopeForApp(Builder $query, string $code): void
+    {
+        $query->whereHas('applications', fn (Builder $application) => $application->active()->where('code', $code));
+    }
+
+    /**
+     * Video yang bisa diputar di dalam aplikasi HP: file yang diunggah (link tidak bisa diputar di sana) dan tanpa
+     * kuis aktif (video ber-kuis butuh login, lihat VideoController::show).
+     */
+    public function scopePlayableInApp(Builder $query): void
+    {
+        $query->where('video_type', 'file')
             ->whereNotNull('video_file')
             ->whereDoesntHave('quizModule', fn (Builder $quiz) => $quiz->where('is_published', true));
     }
