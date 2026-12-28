@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\StorageUrl;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
@@ -11,11 +12,17 @@ class Video extends Model
 {
     use HasFactory;
 
+    /**
+     * Aplikasi HP yang bisa menampilkan video di menu Bantuan-nya.
+     */
+    public const APPS = ['sam' => 'SAM', 'wms' => 'WMS'];
+
     protected $fillable = [
         'training_id',
         'title',
         'description',
         'video_type',
+        'app',
         'video_file',
         'video_link',
         'thumbnail',
@@ -23,6 +30,18 @@ class Video extends Model
         'file_size',
         'views_count',
     ];
+
+    /**
+     * Video yang tampil di aplikasi itu: file yang diunggah (link tidak bisa diputar di aplikasi) dan tanpa kuis aktif
+     * (video ber-kuis butuh login, lihat VideoController::show).
+     */
+    public function scopeForApp(Builder $query, string $app): void
+    {
+        $query->where('app', $app)
+            ->where('video_type', 'file')
+            ->whereNotNull('video_file')
+            ->whereDoesntHave('quizModule', fn (Builder $quiz) => $quiz->where('is_published', true));
+    }
 
     /**
      * Associated training session (optional).

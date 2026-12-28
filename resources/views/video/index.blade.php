@@ -119,6 +119,10 @@
                                         <i class="fas fa-clipboard-check"></i>
                                         {{ collect([$quiz->has_pretest ? 'Pretest' : null, $quiz->has_posttest ? 'Posttest' : null])->filter()->join(' & ') }}
                                     </span>
+                                @elseif($v->app && auth()->user()?->can('update', $v))
+                                    <span class="video-thumb-tag is-top">
+                                        <i class="fas fa-mobile-alt"></i> Aplikasi {{ App\Models\Video::APPS[$v->app] }}
+                                    </span>
                                 @endif
 
                                 {{-- Type / size badge --}}

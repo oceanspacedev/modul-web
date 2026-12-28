@@ -42,6 +42,8 @@
                                     <span class="invalid-feedback">{{ $message }}</span>
                                 @enderror
                             </div>
+
+                            @include('video.partials.app-field', ['video' => $video])
                         </div>
                     </div>
 

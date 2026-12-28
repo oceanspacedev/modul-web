@@ -100,6 +100,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('document-request', fn (Request $request) => Limit::perMinutes(10, 20)->by('document-request:'.$request->ip()));
         // API helpdesk: satu klien (server helpdesk), dibatasi per alamat IP.
         RateLimiter::for('helpdesk-api', fn (Request $request) => Limit::perMinute(120)->by('helpdesk-api:'.$request->ip()));
+        // HP sales sering berbagi satu alamat IP operator, jadi batasnya longgar.
+        RateLimiter::for('app-videos', fn (Request $request) => Limit::perMinute(600)->by('app-videos:'.$request->ip()));
         RateLimiter::for('document-request-track', fn (Request $request) => Limit::perMinute(60)->by('document-request-track:'.$request->ip()));
 
         // The participant portal polls its status every 5 seconds.
