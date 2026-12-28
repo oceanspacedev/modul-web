@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Controllers\Api\AppVideoController;
 use App\Http\Controllers\Api\HelpdeskController;
 use App\Http\Middleware\AuthenticateHelpdesk;
 use Illuminate\Support\Facades\Route;
+
+// Video panduan untuk menu Bantuan aplikasi SAM dan WMS; publik seperti Galeri Video.
+Route::get('videos', [AppVideoController::class, 'index'])->middleware('throttle:app-videos')->name('api.videos.index');
 
 // Integrasi helpdesk v1 (Permintaan Dokumen). base_url di helpdesk: {APP_URL}/api/helpdesk/v1.
 Route::prefix('helpdesk/v1')->name('api.helpdesk.')

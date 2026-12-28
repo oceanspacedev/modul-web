@@ -162,6 +162,7 @@ class VideoController extends Controller
         $video = Video::create([
             ...$attributes,
             'training_id' => $request->validated('training_id'),
+            'app' => $request->validated('app'),
             'video_file' => $videoPath,
             'thumbnail' => $thumbnailPath,
             'file_size' => $videoPath ? $this->formatBytes($videoFile->getSize()) : null,
@@ -202,6 +203,7 @@ class VideoController extends Controller
     public function update(UpdateVideoRequest $request, Video $video): RedirectResponse
     {
         $video->fill($request->safe()->only(['title', 'description', 'video_type']));
+        $video->app = $request->validated('app');
 
         if ($request->validated('video_type') === 'link') {
             $this->deleteStoredFile($video->video_file);
