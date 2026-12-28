@@ -42,10 +42,10 @@
 
 <section class="content-header">
     <div class="@auth container-fluid @else container @endauth">
-        <x-page-header class="text-break" :title="$video->title" :breadcrumbs="['Video Materi' => route('video.index'), $video->title => null]">
+        <x-page-header class="text-break" :title="$video->title" :breadcrumbs="[($app ? 'Video Panduan '.$app->name : 'Video Materi') => route('video.index', array_filter(['app' => $app?->code])), $video->title => null]">
             <x-slot:actions>
-                <a href="{{ route('video.index') }}" class="btn btn-default">
-                    <i class="fas fa-arrow-left"></i> Kembali ke Galeri
+                <a href="{{ route('video.index', array_filter(['app' => $app?->code])) }}" class="btn btn-default">
+                    <i class="fas fa-arrow-left"></i> {{ $app ? 'Kembali ke Daftar Video' : 'Kembali ke Galeri' }}
                 </a>
                 @auth
                     @can('update', $video)
@@ -339,7 +339,7 @@
                             <p class="text-muted text-center py-4 small mb-0">Belum ada video lainnya.</p>
                         @else
                             @foreach($otherVideos as $other)
-                                <a href="{{ route('video.show', $other->id) }}" class="video-mini-link">
+                                <a href="{{ route('video.show', array_filter(['video' => $other->id, 'app' => $app?->code])) }}" class="video-mini-link">
                                     <div class="video-mini-thumb">
                                         @if($other->thumbnail_url)
                                             <img src="{{ $other->thumbnail_url }}" alt="{{ $other->title }}" class="w-100 h-100" style="object-fit: cover;">

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AiSettingController;
+use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -230,6 +231,7 @@ Route::middleware('auth')->group(function () {
 
     // # VIDEO MANAGEMENT (authorized by VideoPolicy)
     Route::get('video-manage/{video}/source', [VideoController::class, 'source'])->name('video.source');
+    Route::put('video-manage/urutan/{application}', [VideoController::class, 'reorder'])->name('video.reorder');
     Route::resource('video-manage', VideoController::class)
         ->only(['create', 'store', 'edit', 'update', 'destroy'])
         ->parameters(['video-manage' => 'video'])
@@ -248,6 +250,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('position', PositionController::class)->except(['create', 'show', 'edit']);
     Route::resource('jabatan', JabatanController::class)->except(['create', 'show', 'edit']);
     Route::resource('dokumentype', DokumenTypeController::class)->except(['create', 'show', 'edit'])->parameters(['dokumentype' => 'dokumentype']);
+    Route::resource('application', ApplicationController::class)->except(['create', 'show', 'edit']);
 
     // # USERS (authorized by UserPolicy)
     Route::controller(UserController::class)->prefix('user')->name('user.')->group(function () {

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Services\MaterialQuizService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreVideoRequest extends FormRequest
 {
@@ -27,6 +28,8 @@ class StoreVideoRequest extends FormRequest
             'video_type' => ['required', 'in:file,link'],
             'video_link' => ['exclude_unless:video_type,link', 'required', 'url', 'max:1000'],
             'video_file' => ['exclude_unless:video_type,file', $this->videoFileRequirement(), 'file', 'mimes:mp4,webm,ogg,mov,mkv', 'max:2097152'], // 2 GB
+            'application_ids' => ['nullable', 'list'],
+            'application_ids.*' => ['integer', 'distinct', Rule::exists('applications', 'id')],
             'thumbnail' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'redirect_to' => ['nullable', 'string', 'max:2000'],
             ...MaterialQuizService::rules(),

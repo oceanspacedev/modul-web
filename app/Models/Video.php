@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Support\StorageUrl;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Video extends Model
@@ -23,6 +25,27 @@ class Video extends Model
         'file_size',
         'views_count',
     ];
+
+    /**
+     * Aplikasi yang menampilkan video ini sebagai panduan.
+     *
+     * @return BelongsToMany<Application, $this>
+     */
+    public function applications(): BelongsToMany
+    {
+        return $this->belongsToMany(Application::class)->orderBy('name');
+    }
+
+    /**
+     * Video yang bisa diputar di dalam aplikasi HP: file yang diunggah (link tidak bisa diputar di sana) dan tanpa
+     * kuis aktif (video ber-kuis butuh login, lihat VideoController::show).
+     */
+    public function scopePlayableInApp(Builder $query): void
+    {
+        $query->where('video_type', 'file')
+            ->whereNotNull('video_file')
+            ->whereDoesntHave('quizModule', fn (Builder $quiz) => $quiz->where('is_published', true));
+    }
 
     /**
      * Associated training session (optional).

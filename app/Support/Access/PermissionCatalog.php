@@ -154,6 +154,12 @@ final class PermissionCatalog
             'description' => 'Master tipe dokumen modul.',
             'actions' => self::MASTER_ACTIONS,
         ],
+        'Application' => [
+            'label' => 'Aplikasi',
+            'icon' => 'fas fa-th-large',
+            'description' => 'Master aplikasi yang memakai video dari sini (SAM App, DnD, ...).',
+            'actions' => self::MASTER_ACTIONS,
+        ],
     ];
 
     private const MASTER_ACTIONS = [
@@ -183,7 +189,7 @@ final class PermissionCatalog
     ];
 
     /** Hak akses yang membuka menu Master Data di sidebar dan Dashboard. */
-    public const MASTER_DATA_MENUS = ['ViewAny:Area', 'ViewAny:Divisi', 'ViewAny:Position', 'ViewAny:Jabatan', 'ViewAny:DokumenType'];
+    public const MASTER_DATA_MENUS = ['ViewAny:Area', 'ViewAny:Divisi', 'ViewAny:Position', 'ViewAny:Jabatan', 'ViewAny:DokumenType', 'ViewAny:Application'];
 
     /**
      * Hak akses bawaan tiap peran yang dibuat seeder. Hanya dipasang ke peran yang belum punya hak akses sama sekali,
