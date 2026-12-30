@@ -33,7 +33,7 @@ final class OdTeam
     }
 
     /**
-     * Teks kolom Posisi di Weekly/Monthly: nama posisi user, atau Organization Development Leader/Staff.
+     * Teks kolom Posisi di Weekly: nama posisi user, atau Organization Development Leader/Staff.
      */
     public static function positionOf(User $user): string
     {
