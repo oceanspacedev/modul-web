@@ -73,7 +73,8 @@ class OdReportController extends Controller
             ->when($memberId, fn (Builder $q) => $q->where('user_id', $memberId))
             ->get(['id', 'result']);
 
-        $documents = OdDocument::query()->visibleTo($user)->where('month', $month)
+        // Sama dengan halaman Approval Dokumen dan ekspornya: pengajuan dari Permintaan Dokumen tidak dihitung.
+        $documents = OdDocument::query()->manual()->visibleTo($user)->where('month', $month)
             ->when($memberId, fn (Builder $q) => $q->where('pic_user_id', $memberId))
             ->with(['status', 'pic'])->orderBy('submitted_at')->orderBy('id')->get();
 

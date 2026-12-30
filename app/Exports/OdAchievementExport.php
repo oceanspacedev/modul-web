@@ -19,9 +19,9 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 /**
  * Monthly Report format "ACHIEVEMENT BUSDEV": header merah NO | POSISI | ACHIEVEMENT | BADAN USAHA | Keterangan,
  * kolom POSISI di-merge per kelompok dan NO mulai ulang per kelompok. Kelompok ditentukan jenis dokumen, bukan PIC:
- * IK dan JD di Organization Development Staff, jenis lain di Organization Development Leader. Dokumen batal tidak
- * disertakan; status berjalan pertama ditulis "Proses Approval" seperti di template. Urutan: urutan Kategori Dokumen,
- * lalu terlama.
+ * JD lalu IK di Organization Development Staff, jenis lain di Organization Development Leader menurut urutan Kategori
+ * Dokumen. Di dalam satu jenis, yang terlama dulu. Dokumen batal tidak disertakan; status berjalan pertama ditulis
+ * "Proses Approval" seperti di template. Hanya dokumen Approval Dokumen; pengajuan dari Permintaan Dokumen tidak ikut.
  */
 class OdAchievementExport implements FromArray, WithCustomValueBinder, WithEvents, WithTitle
 {
@@ -29,8 +29,8 @@ class OdAchievementExport implements FromArray, WithCustomValueBinder, WithEvent
 
     private const MONTHS = ['JAN', 'FEB', 'MAR', 'APRIL', 'MEI', 'JUN', 'JUL', 'AGT', 'SEP', 'OKT', 'NOV', 'DES'];
 
-    /** Jenis di kelompok Staff; jenis lain, termasuk kategori baru, masuk kelompok Leader. */
-    private const STAFF_JENIS = ['IK', 'JD'];
+    /** Jenis di kelompok Staff, sesuai urutan tampilnya; jenis lain, termasuk kategori baru, masuk kelompok Leader. */
+    private const STAFF_JENIS = ['JD', 'IK'];
 
     /** @var list<array{0: int, 1: int}> */
     private array $groups = [];
@@ -48,15 +48,16 @@ class OdAchievementExport implements FromArray, WithCustomValueBinder, WithEvent
 
     public function array(): array
     {
-        $documents = OdDocument::query()->visibleTo($this->viewer)->where('month', $this->month)
+        $documents = OdDocument::query()->manual()->visibleTo($this->viewer)->where('month', $this->month)
             ->when($this->memberId, fn ($q) => $q->where('pic_user_id', $this->memberId))
             ->whereHas('status', fn ($q) => $q->where('type', '!=', OdDocumentStatus::TYPE_CANCEL))
             ->with('status')
             ->orderBy('submitted_at')->orderBy('id')
             ->get();
 
-        // Urutan jenis mengikuti urutan Kategori Dokumen.
-        $order = DocumentCategory::ordered()->pluck('code')->map(fn ($code) => mb_strtoupper($code))->flip();
+        $order = collect(self::STAFF_JENIS)
+            ->merge(DocumentCategory::ordered()->pluck('code')->map(fn ($code) => mb_strtoupper($code)))
+            ->unique()->values()->flip();
         $jenisRank = fn (OdDocument $d) => $order[mb_strtoupper($d->jenis)] ?? $order->count();
         $firstOpen = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
 

@@ -99,7 +99,6 @@ class OdReportExportTest extends TestCase
         $position = Position::create(['name' => 'ORGANIZATION DEVELOPMENT']);
         User::whereKey([$this->leader->id, $this->staff->id])->update(['position_id' => $position->id]);
 
-        $this->document($this->staff, 'JD Admin', 'JD');
         $this->document($this->leader, 'IK Retur', 'IK', OdDocumentStatus::TYPE_DONE);
         $this->document($this->staff, 'Skema Insentif', 'Dokumen Lainnya');
         $this->document($this->leader, 'Memo Kebijakan', 'MEMO');
@@ -108,6 +107,7 @@ class OdReportExportTest extends TestCase
         $this->document($this->staff, 'SE Pinjaman', 'SE');
         $this->document($this->staff, 'IK Stok', 'IK');
         $this->document($this->leader, 'SOP Kanvas', 'SOP');
+        $this->document($this->staff, 'JD Admin', 'JD');
 
         $export = new OdAchievementExport($this->leader, '2026-11');
         $sheet = $this->sheet($export);
@@ -120,9 +120,9 @@ class OdReportExportTest extends TestCase
             [3, null, 'SE Pinjaman', 'PT SMI', 'Proses Approval'],
             [4, null, 'Memo Kebijakan', 'PT SMI', 'Proses Approval'],
             [5, null, 'Skema Insentif', 'PT SMI', 'Proses Approval'],
-            [1, 'Organization Development Staff', 'IK Retur', 'PT SMI', 'Release'],
-            [2, null, 'IK Stok', 'PT SMI', 'Proses Approval'],
-            [3, null, 'JD Admin', 'PT SMI', 'Proses Approval'],
+            [1, 'Organization Development Staff', 'JD Admin', 'PT SMI', 'Proses Approval'],
+            [2, null, 'IK Retur', 'PT SMI', 'Release'],
+            [3, null, 'IK Stok', 'PT SMI', 'Proses Approval'],
         ], $sheet->rangeToArray('A2:E9', null, false, false));
         $this->assertNull($sheet->getCell('C10')->getValue());
         $this->assertEqualsCanonicalizing(['B2:B6', 'B7:B9'], array_values($sheet->getMergeCells()));
@@ -136,6 +136,33 @@ class OdReportExportTest extends TestCase
 
         $this->assertSame([1, 'Organization Development Staff', 'IK Retur', 'PT SMI', 'Proses Approval'], $sheet->rangeToArray('A2:E2', null, false, false)[0]);
         $this->assertNull($sheet->getCell('C3')->getValue());
+    }
+
+    public function test_monthly_report_only_counts_documents_from_approval_dokumen(): void
+    {
+        $this->document($this->staff, 'IK Retur', 'IK');
+        // Pengajuan karyawan lain: PIC-nya terisi otomatis, tapi tidak dicatat tim OD.
+        $request = DocumentRequest::create([
+            'code' => 'IK-20261118-BBBB', 'nama' => 'Budi', 'divisi' => 'Purchasing', 'departemen' => 'SCM', 'jabatan' => 'Staff',
+            'whatsapp' => '081234567890', 'email' => 'budi@example.com', 'tanggal' => today(), 'obs_tanggal_1' => '2026-11-20',
+        ]);
+        foreach ([OdDocumentStatus::TYPE_OPEN => 'Koreksi Stock', OdDocumentStatus::TYPE_DONE => 'Koreksi Selesai'] as $type => $title) {
+            $request->processes()->create([
+                'title' => $title, 'jenis' => 'IK', 'badan_usaha' => 'PT SATU MEDIA INDONESIA', 'pic_user_id' => $this->staff->id,
+                'submitted_at' => today(), 'month' => '2026-11', 'stage' => 'On Progress', 'prioritas' => 'High',
+                'od_document_status_id' => OdDocumentStatus::firstOfType($type)->id,
+            ]);
+        }
+
+        foreach ([$this->leader, $this->staff] as $viewer) {
+            $sheet = $this->sheet(new OdAchievementExport($viewer, '2026-11'));
+            $this->assertSame('IK Retur', $sheet->getCell('C2')->getValue());
+            $this->assertNull($sheet->getCell('C3')->getValue());
+
+            $this->actingAs($viewer)->get(route('od-report.monthly', ['bulan' => '2026-11']))->assertOk()
+                ->assertSee('IK Retur')->assertDontSee('Koreksi Stock')->assertDontSee('Koreksi Selesai')
+                ->assertViewHas('doneDocs', 0)->assertViewHas('documents', fn ($documents) => $documents->count() === 1);
+        }
     }
 
     public function test_request_export_has_one_row_per_process(): void
