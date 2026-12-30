@@ -10,6 +10,7 @@ use App\Models\DocumentRequest;
 use App\Models\OdActivity;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -92,24 +93,49 @@ class OdReportExportTest extends TestCase
         $this->assertSame('DRAFTING IK RETUR', $staffSheet->getCell('B2')->getValue());
     }
 
-    public function test_achievement_export_groups_documents_per_position_without_cancelled_ones(): void
+    public function test_achievement_export_groups_documents_by_type_under_leader_and_staff(): void
     {
-        $this->document($this->staff, 'IK Retur', 'IK');
+        // Seperti data asli: posisi semua PIC sama, dan PIC-nya tidak menentukan kelompok.
+        $position = Position::create(['name' => 'ORGANIZATION DEVELOPMENT']);
+        User::whereKey([$this->leader->id, $this->staff->id])->update(['position_id' => $position->id]);
+
+        $this->document($this->staff, 'JD Admin', 'JD');
+        $this->document($this->leader, 'IK Retur', 'IK', OdDocumentStatus::TYPE_DONE);
+        $this->document($this->staff, 'Skema Insentif', 'Dokumen Lainnya');
+        $this->document($this->leader, 'Memo Kebijakan', 'MEMO');
         $this->document($this->staff, 'SOP Gudang', 'SOP', OdDocumentStatus::TYPE_DONE);
         $this->document($this->staff, 'Batal saja', 'SE', OdDocumentStatus::TYPE_CANCEL);
-        $this->document($this->leader, 'Memo Kebijakan', 'MEMO');
+        $this->document($this->staff, 'SE Pinjaman', 'SE');
+        $this->document($this->staff, 'IK Stok', 'IK');
+        $this->document($this->leader, 'SOP Kanvas', 'SOP');
 
         $export = new OdAchievementExport($this->leader, '2026-11');
         $sheet = $this->sheet($export);
 
         $this->assertSame("NOV'2026", $export->title());
         $this->assertSame(['NO', 'POSISI', 'ACHIEVEMENT', 'BADAN USAHA', 'Keterangan'], $sheet->rangeToArray('A1:E1', null, false, false)[0]);
-        $rows = $sheet->rangeToArray('A2:E4', null, false, false);
-        $this->assertSame([1, 'Organization Development Leader', 'Memo Kebijakan', 'PT SMI', 'Proses Approval'], $rows[0]);
-        $this->assertSame([1, 'Organization Development Staff', 'SOP Gudang', 'PT SMI', 'Release'], $rows[1]);
-        $this->assertSame([2, null, 'IK Retur', 'PT SMI', 'Proses Approval'], $rows[2]);
-        $this->assertNull($sheet->getCell('C5')->getValue());
-        $this->assertArrayHasKey('B3:B4', $sheet->getMergeCells());
+        $this->assertSame([
+            [1, 'Organization Development Leader', 'SOP Gudang', 'PT SMI', 'Release'],
+            [2, null, 'SOP Kanvas', 'PT SMI', 'Proses Approval'],
+            [3, null, 'SE Pinjaman', 'PT SMI', 'Proses Approval'],
+            [4, null, 'Memo Kebijakan', 'PT SMI', 'Proses Approval'],
+            [5, null, 'Skema Insentif', 'PT SMI', 'Proses Approval'],
+            [1, 'Organization Development Staff', 'IK Retur', 'PT SMI', 'Release'],
+            [2, null, 'IK Stok', 'PT SMI', 'Proses Approval'],
+            [3, null, 'JD Admin', 'PT SMI', 'Proses Approval'],
+        ], $sheet->rangeToArray('A2:E9', null, false, false));
+        $this->assertNull($sheet->getCell('C10')->getValue());
+        $this->assertEqualsCanonicalizing(['B2:B6', 'B7:B9'], array_values($sheet->getMergeCells()));
+    }
+
+    public function test_achievement_export_leaves_out_a_group_without_documents(): void
+    {
+        $this->document($this->staff, 'IK Retur', 'IK');
+
+        $sheet = $this->sheet(new OdAchievementExport($this->staff, '2026-11'));
+
+        $this->assertSame([1, 'Organization Development Staff', 'IK Retur', 'PT SMI', 'Proses Approval'], $sheet->rangeToArray('A2:E2', null, false, false)[0]);
+        $this->assertNull($sheet->getCell('C3')->getValue());
     }
 
     public function test_request_export_has_one_row_per_process(): void

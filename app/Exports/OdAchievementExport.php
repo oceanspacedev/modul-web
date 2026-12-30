@@ -7,7 +7,6 @@ use App\Models\DocumentCategory;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
 use App\Models\User;
-use App\Support\OdTeam;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
@@ -19,14 +18,19 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 /**
  * Monthly Report format "ACHIEVEMENT BUSDEV": header merah NO | POSISI | ACHIEVEMENT | BADAN USAHA | Keterangan,
- * kolom POSISI di-merge per jabatan dan NO mulai ulang per jabatan. Dokumen batal tidak disertakan; status berjalan
- * pertama ditulis "Proses Approval" seperti di template. Urutan: urutan Kategori Dokumen, lalu terlama.
+ * kolom POSISI di-merge per kelompok dan NO mulai ulang per kelompok. Kelompok ditentukan jenis dokumen, bukan PIC:
+ * IK dan JD di Organization Development Staff, jenis lain di Organization Development Leader. Dokumen batal tidak
+ * disertakan; status berjalan pertama ditulis "Proses Approval" seperti di template. Urutan: urutan Kategori Dokumen,
+ * lalu terlama.
  */
 class OdAchievementExport implements FromArray, WithCustomValueBinder, WithEvents, WithTitle
 {
     use WritesTextAsText;
 
     private const MONTHS = ['JAN', 'FEB', 'MAR', 'APRIL', 'MEI', 'JUN', 'JUL', 'AGT', 'SEP', 'OKT', 'NOV', 'DES'];
+
+    /** Jenis di kelompok Staff; jenis lain, termasuk kategori baru, masuk kelompok Leader. */
+    private const STAFF_JENIS = ['IK', 'JD'];
 
     /** @var list<array{0: int, 1: int}> */
     private array $groups = [];
@@ -47,25 +51,27 @@ class OdAchievementExport implements FromArray, WithCustomValueBinder, WithEvent
         $documents = OdDocument::query()->visibleTo($this->viewer)->where('month', $this->month)
             ->when($this->memberId, fn ($q) => $q->where('pic_user_id', $this->memberId))
             ->whereHas('status', fn ($q) => $q->where('type', '!=', OdDocumentStatus::TYPE_CANCEL))
-            ->with(['status', 'pic.position'])
+            ->with('status')
             ->orderBy('submitted_at')->orderBy('id')
             ->get();
 
-        $memberOrder = OdTeam::query()->pluck('id')->flip();
         // Urutan jenis mengikuti urutan Kategori Dokumen.
         $order = DocumentCategory::ordered()->pluck('code')->map(fn ($code) => mb_strtoupper($code))->flip();
         $jenisRank = fn (OdDocument $d) => $order[mb_strtoupper($d->jenis)] ?? $order->count();
         $firstOpen = OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN);
 
         $rows = [['NO', 'POSISI', 'ACHIEVEMENT', 'BADAN USAHA', 'Keterangan']];
-        $byPosition = $documents
-            ->sortBy(fn (OdDocument $d) => $memberOrder[$d->pic_user_id] ?? PHP_INT_MAX)
-            ->groupBy(fn (OdDocument $d) => $d->pic ? OdTeam::positionOf($d->pic) : '-');
+        // sortBy stabil: di dalam satu jenis, urutan terlama dari query tetap.
+        [$staff, $leader] = $documents->sortBy($jenisRank)
+            ->partition(fn (OdDocument $d) => in_array(mb_strtoupper($d->jenis), self::STAFF_JENIS, true));
 
-        foreach ($byPosition as $position => $items) {
+        foreach (['Organization Development Leader' => $leader, 'Organization Development Staff' => $staff] as $position => $items) {
+            if ($items->isEmpty()) {
+                continue;
+            }
+
             $start = count($rows) + 1;
-            $items = $items->sortBy([[$jenisRank, 'asc'], ['submitted_at', 'asc'], ['id', 'asc']])->values();
-            foreach ($items as $index => $document) {
+            foreach ($items->values() as $index => $document) {
                 $rows[] = [
                     $index + 1,
                     $index === 0 ? $position : '',
