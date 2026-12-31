@@ -6,12 +6,12 @@
         <x-page-header title="Monthly Report" :subtitle="App\Support\OdWeek::monthLabel($month)" eyebrow="Report">
             <x-slot:actions>
                 @if (Route::has('od-report.export'))
-                    <form action="{{ route('od-report.export') }}" method="POST" class="m-0">
+                    <form action="{{ route('od-report.export') }}" method="POST" class="d-flex flex-wrap gap-2 m-0">
                         @csrf
-                        <input type="hidden" name="type" value="monthly">
                         <input type="hidden" name="bulan" value="{{ $month }}">
                         <input type="hidden" name="user" value="{{ $memberId }}">
-                        <button type="submit" class="btn btn-primary"><i class="fas fa-file-excel"></i> Ekspor Achievement</button>
+                        <button type="submit" name="type" value="monthly" class="btn btn-primary"><i class="fas fa-file-excel"></i> Ekspor Achievement</button>
+                        <button type="submit" name="type" value="yearly" class="btn btn-default" title="Satu file Excel berisi tab Januari sampai Desember {{ substr($month, 0, 4) }}"><i class="fas fa-file-excel"></i> Ekspor Setahun {{ substr($month, 0, 4) }}</button>
                     </form>
                 @endif
                 <button type="button" class="btn btn-default" onclick="window.print()"><i class="fas fa-print"></i> Cetak</button>
