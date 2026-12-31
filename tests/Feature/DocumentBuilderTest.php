@@ -226,7 +226,8 @@ class DocumentBuilderTest extends TestCase
 
         $this->actingAs($this->member())->post(route('document-builder.store', $this->category('JD')), [
             'mode' => 'ai',
-            'answers' => ['title' => 'Admin Operasional', 'department' => 'Operasional', 'purpose' => 'Menjaga administrasi tertib'],
+            'is_leader' => '0',
+            'answers' => ['title' => 'Admin Operasional', 'department' => 'Operasional', 'raw_points' => 'Input data harian, rekap laporan mingguan'],
         ])->assertRedirect(route('document-builder.edit', DocumentDraft::sole()))->assertSessionHas('error');
 
         Http::assertNothingSent();

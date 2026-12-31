@@ -95,6 +95,9 @@
     }
     @media print {
         @page { size: A4; margin: 18mm 16mm; }
+        /* Halaman ini memang untuk dicetak: app.css menyembunyikan aplikasi, Bootstrap memaksa lebar 992px. */
+        body.sidebar-mini { display: block; min-width: 0 !important; }
+        .content-wrapper > .content { padding: 0 !important; }
         .main-sidebar, .main-header, .main-footer, .content-header, .no-print, .flash-stack { display: none !important; }
         .content-wrapper { margin-left: 0 !important; background: #fff !important; padding: 0 !important; }
         .builder-paper { box-shadow: none; padding: 0; max-width: none; margin: 0; font-size: 11pt; }

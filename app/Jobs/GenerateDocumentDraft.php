@@ -20,7 +20,9 @@ class GenerateDocumentDraft extends AiTask
     {
         $draft = DocumentDraft::with(['category', 'odDocument.documentRequest'])->findOrFail($this->draftId);
 
-        $draft->update(['content' => (new DocumentBuilderAiService)->compose($draft)]);
+        // Bagian yang tidak disusun AI tetap tersimpan: Wewenang saat level Staff dan bagian draf lama di luar template.
+        $content = (new DocumentBuilderAiService)->compose($draft);
+        $draft->update(['content' => [...$draft->content ?? [], ...$content], 'edit_token' => $this->token]);
 
         // Isi draf sekarang jadi sumber kebenarannya, jadi token tidak perlu digantung lagi. Hanya dibersihkan kalau
         // masih token pekerjaan ini; penyusunan baru yang sudah dimulai jangan sampai kehilangan tokennya.

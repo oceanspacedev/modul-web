@@ -55,7 +55,7 @@ class RowActionButtonsTest extends TestCase
     {
         $leader = $this->odLeader();
         $category = DocumentCategory::create(['code' => 'KEB', 'name' => 'Kebijakan', 'is_active' => true, 'sort' => 99]);
-        DocumentDraft::create(['document_category_id' => $category->id, 'user_id' => $leader->id, 'title' => 'Kebijakan Cuti']);
+        DocumentDraft::create(['document_category_id' => $category->id, 'user_id' => $leader->id, 'title' => 'Kebijakan Cuti', 'content' => ['objective' => 'Mengatur hak cuti karyawan.']]);
 
         $html = $this->actingAs($leader)->get(route('document-builder.index'))->assertOk()->getContent();
 
