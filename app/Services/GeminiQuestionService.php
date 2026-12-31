@@ -343,7 +343,7 @@ class GeminiQuestionService
                 $text = $this->extractTextFromPdfFallback($filePath);
                 if (! empty($text)) {
                     return [
-                        'text' => "--- KONTEN DOKUMEN: {$docTitle} ---\n\n".substr($text, 0, 80000),
+                        'text' => "--- KONTEN DOKUMEN: {$docTitle} ---\n\n".mb_strcut($text, 0, 80000, 'UTF-8'),
                     ];
                 }
             }
@@ -354,17 +354,15 @@ class GeminiQuestionService
             $text = $this->extractTextFromDocx($filePath);
             if (! empty($text)) {
                 return [
-                    'text' => "--- KONTEN DOKUMEN: {$docTitle} ---\n\n".substr($text, 0, 80000),
+                    'text' => "--- KONTEN DOKUMEN: {$docTitle} ---\n\n".mb_strcut($text, 0, 80000, 'UTF-8'),
                 ];
             }
         }
 
         // For TXT, CSV, MD
         if (in_array($ext, ['txt', 'csv', 'md', 'html'])) {
-            $content = file_get_contents($filePath);
-
             return [
-                'text' => "--- KONTEN DOKUMEN: {$docTitle} ---\n\n".substr($content, 0, 80000),
+                'text' => "--- KONTEN DOKUMEN: {$docTitle} ---\n\n".mb_strcut($this->extractTextFromTxt($filePath), 0, 80000, 'UTF-8'),
             ];
         }
 
@@ -384,6 +382,23 @@ class GeminiQuestionService
     }
 
     /**
+     * Isi file teks sebagai UTF-8. Notepad bisa menyimpan UTF-16 (dengan BOM) atau ANSI (Windows-1252), yang tidak bisa
+     * dikirim apa adanya di permintaan JSON.
+     */
+    protected function extractTextFromTxt(string $filePath): string
+    {
+        $contents = (string) file_get_contents($filePath);
+        $encoding = match (true) {
+            str_starts_with($contents, "\xFF\xFE") => 'UTF-16LE',
+            str_starts_with($contents, "\xFE\xFF") => 'UTF-16BE',
+            mb_check_encoding($contents, 'UTF-8') => 'UTF-8',
+            default => 'Windows-1252',
+        };
+
+        return trim(preg_replace('/^\x{FEFF}/u', '', mb_convert_encoding($contents, 'UTF-8', $encoding)));
+    }
+
+    /**
      * Extract plain text from DOCX
      */
     protected function extractTextFromDocx(string $filePath): string
@@ -397,7 +412,7 @@ class GeminiQuestionService
                 $clean = preg_replace('/<w:p[^>]*>/', "\n", $xml);
                 $clean = preg_replace('/<w:br[^>]*>/', "\n", $clean);
 
-                return trim(strip_tags($clean));
+                return trim(html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_XML1, 'UTF-8'));
             }
             $zip->close();
         }

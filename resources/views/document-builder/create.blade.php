@@ -22,15 +22,15 @@
                     <tbody>
                         @forelse ($processes as $process)
                             <tr>
-                                <td style="white-space: normal; min-width: 220px;">
+                                <td style="white-space: normal; min-width: 160px;">
                                     <strong>{{ $process->title }}</strong>
                                     <div class="small text-muted">
                                         <span class="badge badge-info">{{ $process->documentRequest->code }}</span>
                                         {{ $process->documentRequest->nama }} · {{ $process->documentRequest->departemen }}
                                     </div>
                                 </td>
-                                <td class="align-middle"><span class="badge badge-light border">{{ $process->jenis }}</span></td>
-                                <td class="align-middle small">{{ $process->prioritas ?: '-' }}</td>
+                                <td class="align-middle d-none d-sm-table-cell"><span class="badge badge-light border">{{ $process->jenis }}</span></td>
+                                <td class="align-middle small d-none d-sm-table-cell">{{ $process->prioritas ?: '-' }}</td>
                                 <td class="align-middle text-right text-nowrap">
                                     @if ($process->builderDraft && $process->builderDraft->canBeManagedBy(auth()->user()))
                                         <a href="{{ route('document-builder.edit', $process->builderDraft) }}" class="btn btn-default btn-sm"><i class="fas fa-file-alt"></i> Lihat draf</a>

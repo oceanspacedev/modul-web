@@ -156,15 +156,16 @@ class DocumentBuilderFromRequestTest extends TestCase
         $this->actingAs($pic)->get(route('document-builder.form', ['category' => $jd, 'permintaan' => $process->id]))->assertNotFound();
     }
 
-    public function test_prefill_follows_the_purpose_step_of_each_template(): void
+    public function test_a_jobdesk_form_is_prefilled_with_the_position_and_department(): void
     {
         $pic = $this->member();
 
         $jd = $this->process($pic, 'JD', ['title' => 'Admin Gudang']);
         $this->actingAs($pic)->get(route('document-builder.form', ['category' => $jd->category, 'permintaan' => $jd->id]))
             ->assertOk()
-            ->assertSee('id="q_purpose" rows="3"', false)
-            ->assertSee('Barang masuk tercatat rapi dan cepat</textarea>', false);
+            ->assertSee('name="answers[title]" value="Admin Gudang"', false)
+            ->assertSee('name="answers[department]" value="Warehouse"', false)
+            ->assertDontSee('q_purpose');
     }
 
     public function test_a_draft_made_by_another_user_does_not_lock_out_the_pic(): void

@@ -76,7 +76,7 @@ class AnthropicProvider extends AiProvider
         $response = $this->client($apiKey, $timeout)->post(self::API_BASE.'/messages', $payload);
 
         if (! $response->successful()) {
-            throw $response->status() === 401 ? $this->invalidKey() : new Exception("Claude ({$model}): ".$this->errorMessage($response));
+            throw $response->status() === 401 ? $this->invalidKey() : $this->failure($response, $model);
         }
 
         if ($response->json('stop_reason') === 'refusal') {
