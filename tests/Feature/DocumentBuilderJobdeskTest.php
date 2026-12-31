@@ -16,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use SimpleXMLElement;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -574,6 +575,41 @@ class DocumentBuilderJobdeskTest extends TestCase
         $this->assertStringContainsString('<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">Picking</w:t></w:r>', $table);
         $this->assertStringContainsString('<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">stock opname</w:t></w:r>', $table);
         $this->assertStringContainsString('Arial Narrow', $word['styles']);
+    }
+
+    public function test_the_word_file_has_no_borderless_table_that_word_would_show_as_a_grid(): void
+    {
+        $member = $this->member();
+        $draft = $this->jdDraft($member, [
+            'is_leader' => true,
+            'acknowledged_by_title' => 'Assistant Human Capital and General Affair Manager',
+            'acknowledged_by' => 'Rina Kusuma',
+            'approved_by_title' => 'Direktur Utama',
+            'approved_by' => 'Hendra Wijaya',
+            'content' => ['reports_to' => 'Kepala Gudang', 'education' => 'Minimal SMA/SMK', 'soft_skills' => ['Teliti']],
+        ]);
+
+        $document = $this->wordParts($member, $draft)['document'];
+        $this->assertSame(1, substr_count($document, '<w:tbl>'), 'Hanya tabel tugas yang berupa tabel');
+        $this->assertSame(1, substr_count($document, '<w:tblBorders>'));
+
+        $xml = simplexml_load_string($document);
+        $xml->registerXPathNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $lines = array_map(function (SimpleXMLElement $p) {
+            $p->registerXPathNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+            return implode('', array_map(fn (SimpleXMLElement $node) => $node->getName() === 'tab' ? '|' : (string) $node, $p->xpath('w:r/w:t | w:r/w:tab')));
+        }, $xml->xpath('//w:body/w:p'));
+
+        foreach (['1|Nama Jabatan|:|Admin Gudang', '3|Kedudukan Dalam Organisasi', '|a. Atasan Langsung|:|Kepala Gudang', '|b. Bawahan Langsung|:|-', '1.|Pendidikan|:|Minimal SMA/SMK', '4.|Soft Skill|:|'] as $line) {
+            $this->assertContains($line, $lines);
+        }
+
+        // Jabatan yang panjang turun baris di sisinya sendiri; nama kedua penanda tangan tetap sejajar.
+        $this->assertSame(
+            ['|Diketahui oleh,|Disetujui oleh,', '|Assistant Human Capital and General|Direktur Utama', '|Affair Manager|', '|Rina Kusuma|Hendra Wijaya'],
+            array_slice(array_values(array_filter($lines)), -4)
+        );
     }
 
     public function test_a_new_form_starts_with_revision_00_today_and_leader_level(): void

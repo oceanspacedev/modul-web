@@ -19,9 +19,11 @@ final class JobDescriptionWord
 
     private const DUTY_COLUMNS = [625, 7380, 1621];
 
-    private const ROW_COLUMNS = [480, 3250, 260, 5636];
+    /** Posisi nomor, label, titik dua (rata tengah), dan isi pada baris identitas dan kualifikasi. */
+    private const ROW_TABS = ['number' => 220, 'label' => 520, 'colon' => 3860, 'value' => 4065];
 
-    private const SIGN_COLUMNS = [4043, 1540, 4043];
+    /** Titik tengah kolom penanda tangan kiri dan kanan. */
+    private const SIGN_TABS = [2022, 7604];
 
     /** Logo dimuat ke kotak 92 x 54 px tanpa diperbesar; 1 px = 9525 EMU. */
     private const LOGO_BOX = [92, 54];
@@ -50,12 +52,12 @@ final class JobDescriptionWord
         $word = $this->word->header($this->letterhead().$this->word->p('', '<w:spacing w:after="60"/>'));
 
         $word->raw($this->heading('identity'))
-            ->raw($this->table(self::ROW_COLUMNS, array_map(fn (array $row) => $this->tr(self::ROW_COLUMNS, [
-                [$this->para($row['number']), ['left' => 220, 'right' => 20]],
-                [$this->para($row['label']), ['left' => $row['indent'] ? 200 : 40]],
-                [$this->para($row['value'] === null ? '' : ':', ['align' => 'center']), ['left' => 10, 'right' => 10]],
-                [$this->para($row['value'] === null ? '' : self::dash($row['value']), ['terms' => $row['terms']])],
-            ]), $jd->identity)))
+            ->raw(implode('', array_map(fn (array $row) => $this->row(
+                $row['number'],
+                $this->word->runs($row['label']),
+                $row['value'] === null ? null : ($row['terms'] ? $this->termRuns(self::dash($row['value'])) : $this->word->runs(self::dash($row['value']))),
+                indent: $row['indent'] ? 160 : 0,
+            ), $jd->identity)))
             ->raw($this->heading('summary'))
             ->raw($this->para(self::dash($jd->summary), ['terms' => true, 'align' => 'both', 'props' => '<w:spacing w:before="10" w:after="100" w:line="260" w:lineRule="auto"/><w:ind w:left="240"/>']))
             ->raw($this->heading('duties'))
@@ -74,13 +76,13 @@ final class JobDescriptionWord
         $word->raw($this->heading('qualifications'));
         foreach ($jd->qualifications as $row) {
             // Label kualifikasi tetap satu halaman dengan poin-poinnya.
-            $keep = $row['value'] === null;
-            $word->raw($this->table(self::ROW_COLUMNS, [$this->tr(self::ROW_COLUMNS, [
-                [$this->para($row['number'], ['keep' => $keep]), ['left' => 220, 'right' => 20]],
-                [$this->para($row['label'], ['italic' => $row['italic'], 'keep' => $keep]), ['left' => 40]],
-                [$this->para(':', ['align' => 'center', 'keep' => $keep]), ['left' => 10, 'right' => 10]],
-                [$this->para($keep ? '' : self::dash($row['value']), ['terms' => true, 'keep' => $keep])],
-            ])]));
+            $hasPoints = $row['value'] === null;
+            $word->raw($this->row(
+                $row['number'],
+                $this->word->runs($row['label'], italic: $row['italic']),
+                $hasPoints ? '' : $this->termRuns(self::dash($row['value'])),
+                keep: $hasPoints,
+            ));
 
             foreach ($row['points'] as $point) {
                 $word->raw($this->word->p(
@@ -112,7 +114,7 @@ final class JobDescriptionWord
             ], cantSplit: false);
         }
 
-        return $this->table(self::HEADER_COLUMNS, $rows, borders: true);
+        return $this->table(self::HEADER_COLUMNS, $rows);
     }
 
     /** Logo draf sebagai gambar sebaris; tanpa logo (atau file tidak terbaca) sel dibiarkan kosong. */
@@ -160,26 +162,64 @@ final class JobDescriptionWord
             ]);
         }
 
-        return $this->table(self::DUTY_COLUMNS, $rows, borders: true);
+        return $this->table(self::DUTY_COLUMNS, $rows);
     }
 
     /** Diketahui oleh (kiri) dan Disetujui oleh (kanan): label, jabatan miring, ruang tanda tangan, lalu nama. */
     private function signatures(): string
     {
         [$left, $right] = $this->jd->signers;
-        // Setiap paragraf "keep with next" sampai baris nama, supaya blok tanda tangan tidak terpotong ke halaman lain.
-        $keep = ['keep' => true, 'align' => 'center'];
-        $pair = fn (string $leftCell, string $rightCell, bool $last = false) => $this->tr(self::SIGN_COLUMNS, [
-            [$leftCell], [$last ? '' : $this->word->p('', '<w:keepNext/>')], [$rightCell],
-        ]);
-        $space = $this->word->p('', '<w:keepNext/><w:spacing w:before="860"/>');
 
-        return $this->table(self::SIGN_COLUMNS, [
-            $pair($this->para($left['label'], $keep), $this->para($right['label'], $keep)),
-            $pair($this->para($left['title'], ['italic' => true, ...$keep]), $this->para($right['title'], ['italic' => true, ...$keep])),
-            $pair($space, $space),
-            $pair($this->para($left['person'], ['align' => 'center']), $this->para($right['person'], ['align' => 'center']), last: true),
-        ]);
+        // Semua baris selain nama "keep with next", supaya blok tanda tangan tidak terpotong ke halaman lain.
+        return $this->signRows($left['label'], $right['label'], keep: true)
+            .$this->signRows($left['title'], $right['title'], keep: true, italic: true)
+            .$this->word->p('', '<w:keepNext/><w:spacing w:before="860"/>')
+            .$this->signRows($left['person'], $right['person']);
+    }
+
+    /** Teks kedua penanda tangan bersebelahan. Teks panjang dipecah di sini, karena tab tidak turun baris per kolom. */
+    private function signRows(string $left, string $right, bool $keep = false, bool $italic = false): string
+    {
+        $lines = fn (string $text) => explode("\n", wordwrap($text, $text === mb_strtoupper($text) ? 28 : 36, "\n"));
+        [$leftLines, $rightLines] = [$lines($left), $lines($right)];
+        $props = ($keep ? '<w:keepNext/>' : '').self::tabs(['center' => self::SIGN_TABS]).'<w:spacing w:before="70" w:after="70"/>';
+
+        return implode('', array_map(
+            fn (?string $l, ?string $r) => $this->word->p($this->word->runs("\t{$l}\t{$r}", italic: $italic), $props),
+            $leftLines,
+            $rightLines
+        ));
+    }
+
+    /**
+     * Satu baris "nomor, label : isi" sebagai paragraf bertab, bukan tabel: Word menampilkan garis bantu pada tabel tanpa
+     * bingkai. Isi yang panjang turun baris sejajar dengan awal isinya. $value null = tanpa titik dua.
+     */
+    private function row(string $number, string $label, ?string $value, int $indent = 0, bool $keep = false): string
+    {
+        ['number' => $start, 'label' => $labelAt, 'colon' => $colon, 'value' => $valueAt] = self::ROW_TABS;
+
+        return $this->word->p(
+            $this->word->runs($number."\t").$label.($value === null ? '' : $this->word->runs("\t:\t").$value),
+            ($keep ? '<w:keepNext/>' : '')
+                .self::tabs(['left' => [$labelAt + $indent, $valueAt], 'center' => [$colon]])
+                .'<w:spacing w:before="70" w:after="70"/>'
+                .'<w:ind w:left="'.$valueAt.'" w:hanging="'.($valueAt - $start).'"/>'
+        );
+    }
+
+    /** @param  array<string, list<int>>  $stops  perataan => posisi (twip) */
+    private static function tabs(array $stops): string
+    {
+        $positions = [];
+        foreach ($stops as $align => $list) {
+            foreach ($list as $position) {
+                $positions[$position] = "<w:tab w:val=\"{$align}\" w:pos=\"{$position}\"/>";
+            }
+        }
+        ksort($positions);
+
+        return '<w:tabs>'.implode('', $positions).'</w:tabs>';
     }
 
     private function heading(string $key): string
@@ -195,15 +235,14 @@ final class JobDescriptionWord
     }
 
     /**
-     * Satu paragraf. Opsi: bold, italic, terms (istilah asing miring), align, keep (tetap bersama baris berikutnya),
-     * props (pPr tambahan sebelum perataan).
+     * Satu paragraf. Opsi: bold, italic, terms (istilah asing miring), align, props (pPr tambahan sebelum perataan).
      */
     private function para(string $text, array $options = []): string
     {
         $bold = $options['bold'] ?? false;
         $runs = ! empty($options['terms']) ? $this->termRuns($text, $bold) : $this->word->runs($text, $bold, italic: $options['italic'] ?? false);
 
-        return $this->word->p($runs, (! empty($options['keep']) ? '<w:keepNext/>' : '').($options['props'] ?? '').'<w:jc w:val="'.($options['align'] ?? 'left').'"/>');
+        return $this->word->p($runs, ($options['props'] ?? '').'<w:jc w:val="'.($options['align'] ?? 'left').'"/>');
     }
 
     private function termRuns(string $text, bool $bold = false): string
@@ -213,13 +252,11 @@ final class JobDescriptionWord
     }
 
     /** @param  list<string>  $rows */
-    private function table(array $columns, array $rows, bool $borders = false): string
+    private function table(array $columns, array $rows): string
     {
-        $border = $borders
-            ? '<w:tblBorders>'.implode('', array_map(fn (string $side) => "<w:{$side} w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>", ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'])).'</w:tblBorders>'
-            : '';
+        $borders = implode('', array_map(fn (string $side) => "<w:{$side} w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>", ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']));
 
-        return '<w:tbl><w:tblPr><w:tblW w:w="'.self::WIDTH.'" w:type="dxa"/>'.$border.'<w:tblLayout w:type="fixed"/></w:tblPr>'
+        return '<w:tbl><w:tblPr><w:tblW w:w="'.self::WIDTH.'" w:type="dxa"/><w:tblBorders>'.$borders.'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
             .'<w:tblGrid>'.implode('', array_map(fn (int $width) => "<w:gridCol w:w=\"{$width}\"/>", $columns)).'</w:tblGrid>'
             .implode('', $rows).'</w:tbl>';
     }
