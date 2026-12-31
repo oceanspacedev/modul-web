@@ -76,6 +76,7 @@
                                         @case('judul')
                                             <td data-col="judul" class="dt-col-primary">
                                                 <a href="{{ route('document-builder.show', $draft) }}" class="dt-primary-link dt-truncate dt-truncate-wide" title="{{ $draft->title }}">{{ $draft->title }}</a>
+                                                @unless ($draft->hasContent())<span class="badge badge-warning">Belum diisi</span>@endunless
                                             </td>
                                             @break
                                         @case('kategori')
@@ -95,7 +96,9 @@
                                 <td class="text-right text-nowrap col-sticky-end">
                                     <div class="d-inline-flex align-items-center gap-1">
                                         <a href="{{ route('document-builder.edit', $draft) }}" class="btn btn-default btn-xs">Edit</a>
-                                        <a href="{{ route('document-builder.word', $draft) }}" class="btn btn-default btn-xs">Word</a>
+                                        @if ($draft->hasContent())
+                                            <a href="{{ route('document-builder.word', $draft) }}" class="btn btn-default btn-xs">Word</a>
+                                        @endif
                                         <form action="{{ route('document-builder.destroy', $draft) }}" method="POST" class="d-inline m-0" data-confirm="{{ 'Hapus dokumen '.$draft->title.'?' }}">
                                             @csrf
                                             @method('DELETE')

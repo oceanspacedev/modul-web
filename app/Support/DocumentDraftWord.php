@@ -11,6 +11,12 @@ final class DocumentDraftWord
 {
     public static function save(DocumentDraft $draft, string $path): void
     {
+        if (DocumentBuilderTemplates::isJobdesk($draft->template())) {
+            JobDescriptionWord::save(JobDescription::from($draft), $path);
+
+            return;
+        }
+
         $word = new DocxWriter;
 
         if (filled($draft->company)) {
@@ -22,7 +28,7 @@ final class DocumentDraftWord
 
         $number = 0;
         $content = $draft->sections();
-        foreach ($draft->template()['sections'] as $section) {
+        foreach ($draft->visibleSections() as $section) {
             $value = $content[$section['key']];
             if ($value === '' || $value === []) {
                 continue;

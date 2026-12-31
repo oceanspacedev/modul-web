@@ -80,7 +80,7 @@ class OpenAiProvider extends AiProvider
         $response = Http::timeout($timeout)->withToken($apiKey)->post(self::API_BASE.'/chat/completions', $payload);
 
         if (! $response->successful()) {
-            throw $response->status() === 401 ? $this->invalidKey() : new Exception("OpenAI ({$model}): ".$this->errorMessage($response));
+            throw $response->status() === 401 ? $this->invalidKey() : $this->failure($response, $model);
         }
 
         if ($refusal = $response->json('choices.0.message.refusal')) {

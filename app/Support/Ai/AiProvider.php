@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai;
 
+use Exception;
 use Illuminate\Http\Client\Response;
 
 /**
@@ -36,7 +37,7 @@ abstract class AiProvider
      * @param  array{temperature?: float, timeout?: int, has_video?: bool}  $options
      *
      * @throws AiException kesalahan yang tidak perlu dicoba dengan model lain
-     * @throws \Exception kesalahan lain (model tidak tersedia, timeout, ...)
+     * @throws Exception kesalahan lain (model tidak tersedia, timeout, ...)
      */
     abstract public function generate(array $parts, string $apiKey, string $model, array $options = []): string;
 
@@ -45,7 +46,7 @@ abstract class AiProvider
      *
      * @param  array<int, array{role: 'user'|'assistant', text: string}>  $messages  dimulai dan diakhiri pesan user
      *
-     * @throws AiException|\Exception
+     * @throws AiException|Exception
      */
     abstract public function chat(array $messages, string $apiKey, string $model): string;
 
@@ -84,6 +85,18 @@ abstract class AiProvider
     protected function errorMessage(Response $response): string
     {
         return (string) ($response->json('error.message') ?? ('HTTP '.$response->status()));
+    }
+
+    /** Kuota habis atau layanan sibuk dijelaskan dengan bahasa pengguna; pesan asli penyedia jadi previous untuk log. */
+    protected function failure(Response $response, string $model): Exception
+    {
+        $detail = new Exception("{$this->label()} ({$model}): ".$this->errorMessage($response));
+
+        return match (true) {
+            $response->status() === 429 => new Exception("Batas pemakaian {$this->label()} tercapai. Tunggu beberapa menit lalu coba lagi. Bila tetap gagal, minta admin memeriksa kuotanya.", previous: $detail),
+            $response->serverError() => new Exception("{$this->label()} sedang sibuk. Tunggu beberapa menit lalu coba lagi.", previous: $detail),
+            default => $detail,
+        };
     }
 
     protected function invalidKey(): AiException

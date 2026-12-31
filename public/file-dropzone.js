@@ -146,7 +146,9 @@
         files.forEach(function (file) {
             var error = null;
             if (extensions.length && extensions.indexOf(extOf(file)) === -1) {
-                error = "Tipe file tidak didukung";
+                error = extensions.indexOf(extOf(file) + "x") !== -1
+                    ? "Format lama. Buka filenya, lalu simpan sebagai ." + extOf(file) + "x"
+                    : "Tipe file tidak didukung";
             } else if (maxBytes && file.size > maxBytes) {
                 error = "Melebihi " + zone.dataset.maxLabel;
             } else if (maxFiles && ok.length >= maxFiles) {

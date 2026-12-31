@@ -97,7 +97,7 @@ class GeminiProvider extends AiProvider
         if (! $response->successful()) {
             $message = $this->errorMessage($response);
 
-            throw $this->isInvalidKey($message) ? $this->invalidKey() : new Exception("Gemini ({$model}): {$message}");
+            throw $this->isInvalidKey($message) ? $this->invalidKey() : $this->failure($response, $model);
         }
 
         return collect($response->json('candidates.0.content.parts', []))

@@ -26,6 +26,12 @@ class OdDocumentAttachment extends Model
         return $this->belongsTo(OdDocument::class, 'od_document_id')->withTrashed();
     }
 
+    /** File yang bisa dibaca AI Dokumen Builder sebagai sumber (mis. jobdesk yang diisi pemohon). */
+    public function isBuilderSource(): bool
+    {
+        return in_array(strtolower(pathinfo($this->path, PATHINFO_EXTENSION)), DocumentDraft::SOURCE_EXTENSIONS, true);
+    }
+
     public function sizeLabel(): string
     {
         return $this->size >= 1048576 ? number_format($this->size / 1048576, 1, ',', '.').' MB' : max(1, (int) round($this->size / 1024)).' KB';
