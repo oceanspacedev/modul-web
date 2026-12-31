@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\DocumentRequestExport;
 use App\Exports\OdAchievementExport;
+use App\Exports\OdAchievementYearExport;
 use App\Exports\OdWeeklyExport;
 use App\Jobs\GenerateExportFile;
 use App\Models\DocumentRequest;
@@ -58,10 +59,10 @@ class OdReportExportTest extends TestCase
         OdActivity::create(['user_id' => $user->id, 'date' => $date, 'name' => $name, 'result' => $result, 'saved_at' => now()]);
     }
 
-    private function document(User $pic, string $title, string $jenis, string $statusType = OdDocumentStatus::TYPE_OPEN): void
+    private function document(User $pic, string $title, string $jenis, string $statusType = OdDocumentStatus::TYPE_OPEN, string $month = '2026-11'): void
     {
         OdDocument::create([
-            'title' => $title, 'jenis' => $jenis, 'badan_usaha' => 'PT SMI', 'pic_user_id' => $pic->id, 'submitted_at' => today(), 'month' => '2026-11',
+            'title' => $title, 'jenis' => $jenis, 'badan_usaha' => 'PT SMI', 'pic_user_id' => $pic->id, 'submitted_at' => today(), 'month' => $month,
             'od_document_status_id' => OdDocumentStatus::firstOfType($statusType)->id,
         ]);
     }
@@ -136,6 +137,55 @@ class OdReportExportTest extends TestCase
 
         $this->assertSame([1, 'Organization Development Staff', 'IK Retur', 'PT SMI', 'Proses Approval'], $sheet->rangeToArray('A2:E2', null, false, false)[0]);
         $this->assertNull($sheet->getCell('C3')->getValue());
+    }
+
+    public function test_yearly_achievement_export_has_one_tab_per_month_from_january_to_december(): void
+    {
+        $this->document($this->staff, 'JD Januari', 'JD', month: '2026-01');
+        $this->document($this->leader, 'SOP Januari', 'SOP', OdDocumentStatus::TYPE_DONE, '2026-01');
+        $this->document($this->staff, 'IK Desember', 'IK', month: '2026-12');
+        $this->document($this->staff, 'SOP Tahun Lalu', 'SOP', month: '2025-12');
+        $this->document($this->staff, 'SOP Tahun Depan', 'SOP', month: '2027-01');
+
+        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly', 'bulan' => '2026-11'])->assertSessionHas('info');
+
+        $file = $this->leader->notifications()->sole()->data;
+        $this->assertSame('ACHIEVEMENT BUSDEV 2026.xlsx', $file['download_name']);
+
+        $workbook = IOFactory::load(Storage::disk('local')->path($file['download_path']));
+        $this->assertSame(
+            ["JAN'2026", "FEB'2026", "MAR'2026", "APRIL'2026", "MEI'2026", "JUN'2026", "JUL'2026", "AGT'2026", "SEP'2026", "OKT'2026", "NOV'2026", "DES'2026"],
+            $workbook->getSheetNames(),
+        );
+        $header = ['NO', 'POSISI', 'ACHIEVEMENT', 'BADAN USAHA', 'Keterangan'];
+        $rows = fn (int $sheet) => $workbook->getSheet($sheet)->toArray(null, false, false);
+        $this->assertSame([
+            $header,
+            [1, 'Organization Development Leader', 'SOP Januari', 'PT SMI', 'Release'],
+            [1, 'Organization Development Staff', 'JD Januari', 'PT SMI', 'Proses Approval'],
+        ], $rows(0));
+        foreach (range(1, 10) as $emptyMonth) {
+            $this->assertSame([$header], $rows($emptyMonth));
+        }
+        $this->assertSame([$header, [1, 'Organization Development Staff', 'IK Desember', 'PT SMI', 'Proses Approval']], $rows(11));
+    }
+
+    public function test_yearly_achievement_export_keeps_the_viewer_and_member_limits(): void
+    {
+        $this->document($this->leader, 'SOP Leader', 'SOP', month: '2026-03');
+        $this->document($this->staff, 'IK Staff', 'IK', month: '2026-03');
+
+        // Staff hanya mendapat dokumennya sendiri; Leader yang memilih satu anggota juga hanya mendapat anggota itu.
+        foreach ([[$this->staff, null], [$this->leader, $this->staff->id]] as [$viewer, $memberId]) {
+            $march = (new OdAchievementYearExport($viewer, '2026', $memberId))->sheets()[2];
+            $this->assertSame(['ACHIEVEMENT', 'IK Staff'], array_column($march->array(), 2));
+        }
+    }
+
+    public function test_monthly_page_offers_the_year_of_the_selected_month(): void
+    {
+        $this->actingAs($this->staff)->get(route('od-report.monthly', ['bulan' => '2025-12']))->assertOk()
+            ->assertSee('Ekspor Achievement')->assertSee('Ekspor Setahun 2025');
     }
 
     public function test_monthly_report_only_counts_documents_from_approval_dokumen(): void

@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Ekspor Excel OD Report (Weekly, Achievement bulanan, Permintaan Dokumen), dibuat di antrean seperti ekspor lain.
+ * Ekspor Excel OD Report (Weekly, Achievement sebulan atau setahun, Permintaan Dokumen), dibuat di antrean seperti ekspor lain.
  * Filter yang sedang aktif di layar ikut dikirim supaya isi file sama dengan yang terlihat.
  */
 class OdExportController extends Controller
@@ -19,6 +19,7 @@ class OdExportController extends Controller
     private const TYPES = [
         'weekly' => GenerateExportFile::OD_WEEKLY,
         'monthly' => GenerateExportFile::OD_ACHIEVEMENT,
+        'yearly' => GenerateExportFile::OD_ACHIEVEMENT_YEAR,
         'requests' => GenerateExportFile::DOCUMENT_REQUESTS,
     ];
 

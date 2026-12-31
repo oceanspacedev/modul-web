@@ -6,6 +6,7 @@ use App\Exports\DocumentRequestExport;
 use App\Exports\LearningModuleQuestionsExport;
 use App\Exports\LearningModuleRekapExport;
 use App\Exports\OdAchievementExport;
+use App\Exports\OdAchievementYearExport;
 use App\Exports\OdWeeklyExport;
 use App\Exports\ScoreRecapExport;
 use App\Exports\TrainingEvaluationSheet;
@@ -43,6 +44,8 @@ class GenerateExportFile extends BackgroundTask
     public const OD_WEEKLY = 'od-weekly-export';
 
     public const OD_ACHIEVEMENT = 'od-achievement-export';
+
+    public const OD_ACHIEVEMENT_YEAR = 'od-achievement-year-export';
 
     public const DOCUMENT_REQUESTS = 'document-requests-export';
 
@@ -84,7 +87,7 @@ class GenerateExportFile extends BackgroundTask
             self::TRAINING_QUESTIONS => $this->trainingQuestions(),
             self::LEARNING_MODULE_QUESTIONS => $this->learningModuleQuestions(),
             self::SCORES => $this->scores(),
-            self::OD_WEEKLY, self::OD_ACHIEVEMENT, self::DOCUMENT_REQUESTS => $this->odReport(),
+            self::OD_WEEKLY, self::OD_ACHIEVEMENT, self::OD_ACHIEVEMENT_YEAR, self::DOCUMENT_REQUESTS => $this->odReport(),
             default => throw new InvalidArgumentException("Jenis export tidak dikenal: {$this->type}"),
         };
 
@@ -165,8 +168,9 @@ class GenerateExportFile extends BackgroundTask
     /**
      * OD Report: isinya mengikuti hak akses user yang mengekspor (Staff hanya datanya sendiri) dan filter yang
      * sedang aktif di layar. filters: month (Y-m), member_id, week (Y-m-d), status, search (semuanya opsional).
+     * Achievement setahun memakai tahun dari month.
      *
-     * @return array{0: OdWeeklyExport|OdAchievementExport|DocumentRequestExport, 1: string, 2: string}
+     * @return array{0: OdWeeklyExport|OdAchievementExport|OdAchievementYearExport|DocumentRequestExport, 1: string, 2: string}
      */
     private function odReport(): array
     {
@@ -174,6 +178,7 @@ class GenerateExportFile extends BackgroundTask
         $month = $this->filters['month'] ?? OdWeek::of(today())->month();
         $memberId = $this->filters['member_id'] ?? null;
         $label = OdWeek::monthLabel($month);
+        $year = substr($month, 0, 4);
 
         return match ($this->type) {
             self::OD_WEEKLY => [
@@ -182,6 +187,7 @@ class GenerateExportFile extends BackgroundTask
                 'Export Weekly Report selesai',
             ],
             self::OD_ACHIEVEMENT => [new OdAchievementExport($viewer, $month, $memberId), 'ACHIEVEMENT BUSDEV '.mb_strtoupper($label).'.xlsx', 'Export Achievement selesai'],
+            self::OD_ACHIEVEMENT_YEAR => [new OdAchievementYearExport($viewer, $year, $memberId), "ACHIEVEMENT BUSDEV {$year}.xlsx", "Export Achievement setahun {$year} selesai"],
             default => [new DocumentRequestExport($viewer), 'permintaan_dokumen_'.date('Ymd_His').'.xlsx', 'Export Permintaan Dokumen selesai'],
         };
     }
