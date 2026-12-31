@@ -3,6 +3,7 @@
 namespace App\Support\Ai;
 
 use Exception;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -63,8 +64,10 @@ class AiClient
             } catch (AiException $e) {
                 throw $e;
             } catch (Exception $e) {
-                $lastError = $e->getMessage();
-                Log::warning("Model AI {$this->provider->key()}/{$model} gagal: {$lastError}");
+                $lastError = $e instanceof ConnectionException
+                    ? "{$this->provider->label()} tidak merespons. Tunggu beberapa menit lalu coba lagi."
+                    : $e->getMessage();
+                Log::warning("Model AI {$this->provider->key()}/{$model} gagal: ".($e->getPrevious() ?? $e)->getMessage());
 
                 continue;
             }

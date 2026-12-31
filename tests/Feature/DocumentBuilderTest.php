@@ -155,13 +155,13 @@ class DocumentBuilderTest extends TestCase
         $this->actingAs($member)->getJson(route('document-builder.ai-status', $draft))
             ->assertOk()
             ->assertJson(['status' => 'failed'])
-            ->assertJsonPath('message', fn ($message) => str_contains($message, 'quota exceeded'));
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'Batas pemakaian Google Gemini tercapai'));
 
         // Kegagalan tidak menghapus token: polling berikutnya masih mendapat penyebab yang sama.
         $this->assertNotNull($draft->fresh()->ai_token);
         $this->actingAs($member)->getJson(route('document-builder.ai-status', $draft))
             ->assertOk()->assertJson(['status' => 'failed'])
-            ->assertJsonPath('message', fn ($message) => str_contains($message, 'quota exceeded'));
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'Batas pemakaian Google Gemini tercapai'));
 
         $this->actingAs($member)->get(route('document-builder.edit', $draft))->assertOk();
     }
