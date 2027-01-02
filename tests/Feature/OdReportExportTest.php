@@ -170,22 +170,42 @@ class OdReportExportTest extends TestCase
         $this->assertSame([$header, [1, 'Organization Development Staff', 'IK Desember', 'PT SMI', 'Proses Approval']], $rows(11));
     }
 
-    public function test_yearly_achievement_export_keeps_the_viewer_and_member_limits(): void
+    public function test_yearly_achievement_export_gives_staff_only_their_own_documents(): void
     {
         $this->document($this->leader, 'SOP Leader', 'SOP', month: '2026-03');
         $this->document($this->staff, 'IK Staff', 'IK', month: '2026-03');
 
-        // Staff hanya mendapat dokumennya sendiri; Leader yang memilih satu anggota juga hanya mendapat anggota itu.
-        foreach ([[$this->staff, null], [$this->leader, $this->staff->id]] as [$viewer, $memberId]) {
-            $march = (new OdAchievementYearExport($viewer, '2026', $memberId))->sheets()[2];
-            $this->assertSame(['ACHIEVEMENT', 'IK Staff'], array_column($march->array(), 2));
-        }
+        $march = (new OdAchievementYearExport($this->staff, '2026'))->sheets()[2];
+        $this->assertSame(['ACHIEVEMENT', 'IK Staff'], array_column($march->array(), 2));
     }
 
-    public function test_monthly_page_offers_the_year_of_the_selected_month(): void
+    public function test_yearly_export_is_offered_on_approval_dokumen_for_each_year_with_documents(): void
     {
-        $this->actingAs($this->staff)->get(route('od-report.monthly', ['bulan' => '2025-12']))->assertOk()
-            ->assertSee('Ekspor Achievement')->assertSee('Ekspor Setahun 2025');
+        $this->document($this->staff, 'IK 2025', 'IK', month: '2025-03');
+        $this->document($this->staff, 'IK Januari', 'IK', month: '2026-01');
+        $this->document($this->staff, 'IK Mei', 'IK', month: '2026-05');
+        $this->document($this->leader, 'SOP 2024', 'SOP', month: '2024-07');
+
+        $years = function (User $user): array {
+            $html = $this->actingAs($user)->get(route('od-report.documents.index'))->assertOk()->getContent();
+            preg_match_all('/name="bulan" value="([^"]+)"/', $html, $matches);
+
+            return $matches[1];
+        };
+        $this->assertSame(['2026-01', '2025-01', '2024-01'], $years($this->leader));
+        $this->assertSame(['2026-01', '2025-01'], $years($this->staff));
+
+        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly', 'bulan' => '2025-01'])->assertSessionHas('info');
+        $this->assertSame('ACHIEVEMENT BUSDEV 2025.xlsx', $this->leader->notifications()->sole()->data['download_name']);
+
+        // Monthly Report tinggal ekspor bulan yang dipilih.
+        $this->actingAs($this->leader)->get(route('od-report.monthly'))->assertOk()
+            ->assertSee('Ekspor Achievement')->assertDontSee('value="yearly"', false)->assertDontSee('Ekspor Achievement Tahunan');
+    }
+
+    public function test_yearly_export_is_not_offered_without_documents(): void
+    {
+        $this->actingAs($this->staff)->get(route('od-report.documents.index'))->assertOk()->assertDontSee('Ekspor Achievement Tahunan');
     }
 
     public function test_monthly_report_only_counts_documents_from_approval_dokumen(): void

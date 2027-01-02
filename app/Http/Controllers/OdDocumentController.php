@@ -49,6 +49,10 @@ class OdDocumentController extends Controller
             'statuses' => $statuses,
             'categories' => $categories,
             'counts' => $table->statusCounts(),
+            // Pilihan Ekspor Achievement Tahunan: tahun yang punya dokumen, terbaru dulu.
+            'years' => OdDocument::query()->manual()->visibleTo($request->user())
+                ->distinct()->orderByDesc('month')->pluck('month')
+                ->map(fn (string $month) => substr($month, 0, 4))->unique()->values(),
         ]);
     }
 
