@@ -20,11 +20,18 @@
                             <i class="fas fa-file-excel"></i> Ekspor Achievement Tahunan
                         </button>
                         <div class="dropdown-menu dropdown-menu-right">
-                            <h6 class="dropdown-header">Satu file, tab Januari–Desember</h6>
+                            <h6 class="dropdown-header">Satu file: SOP, SE &amp; MEMO, IK, Job Desk</h6>
                             @foreach ($years as $year)
-                                {{-- Ekspor setahun memakai tahun dari bulan yang dikirim. --}}
-                                <button type="submit" name="bulan" value="{{ $year }}-01" class="dropdown-item">Tahun {{ $year }}</button>
+                                <button type="submit" name="tahun" value="{{ $year }}" class="dropdown-item">Tahun {{ $year }}</button>
                             @endforeach
+                            @if ($isLeader)
+                                <div class="dropdown-divider"></div>
+                                @if ($sheetConnected)
+                                    <span class="dropdown-item-text small text-muted">Data terbaru diambil dulu dari sheet Approval Document.</span>
+                                @else
+                                    <a href="{{ route('od-report.settings.index') }}" class="dropdown-item small">Hubungkan sheet Approval Document</a>
+                                @endif
+                            @endif
                         </div>
                     </form>
                 @endif

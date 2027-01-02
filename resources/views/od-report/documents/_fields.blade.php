@@ -14,7 +14,7 @@
         <label for="jenis">Jenis</label>
         <select class="custom-select @error('jenis') is-invalid @enderror" id="jenis" name="jenis" required>
             @foreach ($categories as $category)
-                <option value="{{ $category->code }}" @selected(old('jenis', $document?->jenis) === $category->code)>{{ $category->code }}</option>
+                <option value="{{ $category->code }}" data-memo="{{ App\Exports\OdAchievementYearExport::isMemo($category->code) ? 1 : 0 }}" @selected(old('jenis', $document?->jenis) === $category->code)>{{ $category->code }}</option>
             @endforeach
         </select>
         @error('jenis')<div class="invalid-feedback">{{ $message }}</div>@enderror
@@ -44,6 +44,14 @@
     </div>
 </div>
 
+{{-- Muncul untuk SE, MEMO, dan jenis lain di tab SE & MEMO pada Ekspor Achievement Tahunan. --}}
+<div class="form-group" id="processedByField" hidden>
+    <label for="diproses_oleh">Diproses oleh <span class="text-muted font-weight-normal">(opsional)</span></label>
+    <input type="text" class="form-control @error('diproses_oleh') is-invalid @enderror" id="diproses_oleh" name="diproses_oleh" maxlength="100"
+        value="{{ old('diproses_oleh', $document?->diproses_oleh) }}">
+    @error('diproses_oleh')<div class="invalid-feedback">{{ $message }}</div>@enderror
+</div>
+
 @if ($document?->hasFile())
     <div class="form-group small">
         File: <a href="{{ route('od-report.documents.file', $document) }}" target="_blank"><i class="fas fa-paperclip"></i> {{ $document->file_name }}</a>
@@ -61,10 +69,13 @@
         const field = document.getElementById('releaseFileField');
         const form = field.closest('form');
         const status = form.querySelector('[name="od_document_status_id"]');
+        const jenis = form.querySelector('[name="jenis"]');
         function sync() {
             field.hidden = status.options[status.selectedIndex]?.dataset.done !== '1';
+            document.getElementById('processedByField').hidden = jenis.options[jenis.selectedIndex]?.dataset.memo !== '1';
         }
         status.addEventListener('change', sync);
+        jenis.addEventListener('change', sync);
         sync();
     });
 </script>

@@ -17,11 +17,13 @@ use App\Models\LearningModule;
 use App\Models\Training;
 use App\Models\User;
 use App\Notifications\BackgroundTaskFinished;
+use App\Services\OdSheetImport;
 use App\Support\OdWeek;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Maatwebsite\Excel\Facades\Excel;
+use Throwable;
 
 /**
  * Membuat file export Excel di disk "local" (folder exports/) lalu mengirim link unduhnya lewat notifikasi.
@@ -80,6 +82,8 @@ class GenerateExportFile extends BackgroundTask
 
     protected function process(): BackgroundTaskFinished
     {
+        [$status, $note] = $this->type === self::OD_ACHIEVEMENT_YEAR ? $this->pullApprovalDocument() : [BackgroundTaskFinished::STATUS_SUCCESS, ''];
+
         [$export, $filename, $title] = match ($this->type) {
             self::USERS => [new UserExport, 'user_export_'.date('Ymd_His').'.xlsx', 'Export user selesai'],
             self::TRAINING => $this->training(),
@@ -101,9 +105,9 @@ class GenerateExportFile extends BackgroundTask
 
         return new BackgroundTaskFinished(
             $this->kind(),
-            BackgroundTaskFinished::STATUS_SUCCESS,
+            $status,
             $title,
-            "File {$filename} sudah siap diunduh.",
+            trim("File {$filename} sudah siap diunduh. {$note}"),
             downloadPath: $path,
             downloadName: $filename,
         );
@@ -166,9 +170,43 @@ class GenerateExportFile extends BackgroundTask
     }
 
     /**
+     * Achievement setahun bersumber dari sheet Approval Document yang terhubung di Pengaturan OD, jadi isi terbarunya
+     * ditarik dulu ke Approval Dokumen. Hanya untuk Leader, sama seperti tombol Import. Sheet yang tidak terbaca tidak
+     * menggagalkan ekspor: filenya memakai data terakhir di aplikasi, dan user diberi tahu.
+     *
+     * @return array{0: string, 1: string} status dan keterangan untuk notifikasi
+     */
+    private function pullApprovalDocument(): array
+    {
+        $viewer = User::findOrFail($this->userId);
+        $sheet = OdSheetImport::approvalSheet();
+        if (! $sheet || ! $viewer->can('Manage:OdReport')) {
+            return [BackgroundTaskFinished::STATUS_SUCCESS, ''];
+        }
+
+        try {
+            $result = app(OdSheetImport::class)->importApproval($sheet[0], $sheet[1], $viewer);
+
+            return [
+                BackgroundTaskFinished::STATUS_SUCCESS,
+                $result['created'] + $result['updated'] === 0
+                    ? 'Isinya sudah sama dengan sheet Approval Document terbaru.'
+                    : "Data terbaru diambil dari sheet Approval Document: {$result['created']} dokumen baru, {$result['updated']} diperbarui.",
+            ];
+        } catch (Throwable $e) {
+            report($e);
+
+            return [
+                BackgroundTaskFinished::STATUS_PARTIAL,
+                'Sheet Approval Document tidak bisa dibaca, jadi isinya memakai data terakhir di aplikasi. Periksa link dan aksesnya di Pengaturan OD.',
+            ];
+        }
+    }
+
+    /**
      * OD Report: isinya mengikuti hak akses user yang mengekspor (Staff hanya datanya sendiri) dan filter yang
-     * sedang aktif di layar. filters: month (Y-m), member_id, week (Y-m-d), status, search (semuanya opsional).
-     * Achievement setahun memakai tahun dari month.
+     * sedang aktif di layar. filters: month (Y-m), member_id, week (Y-m-d), status, search (semuanya opsional), dan
+     * year untuk Achievement setahun.
      *
      * @return array{0: OdWeeklyExport|OdAchievementExport|OdAchievementYearExport|DocumentRequestExport, 1: string, 2: string}
      */
@@ -178,7 +216,7 @@ class GenerateExportFile extends BackgroundTask
         $month = $this->filters['month'] ?? OdWeek::of(today())->month();
         $memberId = $this->filters['member_id'] ?? null;
         $label = OdWeek::monthLabel($month);
-        $year = substr($month, 0, 4);
+        $year = (string) ($this->filters['year'] ?? '');
 
         return match ($this->type) {
             self::OD_WEEKLY => [
@@ -187,7 +225,7 @@ class GenerateExportFile extends BackgroundTask
                 'Export Weekly Report selesai',
             ],
             self::OD_ACHIEVEMENT => [new OdAchievementExport($viewer, $month, $memberId), 'ACHIEVEMENT BUSDEV '.mb_strtoupper($label).'.xlsx', 'Export Achievement selesai'],
-            self::OD_ACHIEVEMENT_YEAR => [new OdAchievementYearExport($viewer, $year), "ACHIEVEMENT BUSDEV {$year}.xlsx", "Export Achievement setahun {$year} selesai"],
+            self::OD_ACHIEVEMENT_YEAR => [new OdAchievementYearExport($viewer, $year), OdAchievementYearExport::fileName($year), "Export Achievement setahun {$year} selesai"],
             default => [new DocumentRequestExport($viewer), 'permintaan_dokumen_'.date('Ymd_His').'.xlsx', 'Export Permintaan Dokumen selesai'],
         };
     }
