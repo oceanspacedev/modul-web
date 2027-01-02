@@ -8,6 +8,7 @@ use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
 use App\Models\OdSetting;
 use App\Models\User;
+use App\Support\OdDocumentMatcher;
 use App\Support\OdTeam;
 use App\Support\OdWeek;
 use Carbon\CarbonImmutable;
@@ -31,7 +32,8 @@ use Throwable;
  *
  * Sheet dibaca lewat export CSV publik, jadi aksesnya harus "Siapa saja yang memiliki link". Setiap baris punya
  * import_key, sehingga import ulang memperbarui baris yang sama; baris yang isinya di sheet tidak berubah tidak
- * menimpa perubahan yang dibuat di aplikasi.
+ * menimpa perubahan yang dibuat di aplikasi. Dokumen yang sudah diketik sendiri di aplikasi dikenali dari judulnya
+ * (OdDocumentMatcher), jadi tidak tercatat dua kali.
  */
 class OdSheetImport
 {
@@ -66,6 +68,7 @@ class OdSheetImport
         'dibatalkan' => OdDocumentStatus::TYPE_CANCEL,
         'cancel' => OdDocumentStatus::TYPE_CANCEL,
         'cancelled' => OdDocumentStatus::TYPE_CANCEL,
+        'tidak lanjut diproses' => OdDocumentStatus::TYPE_CANCEL,
     ];
 
     /** Penulisan badan usaha di sheet (isi [..] di judul atau awalan kode dokumen) → nama baku. */
@@ -112,12 +115,16 @@ class OdSheetImport
         'tanggal diterima' => 'received',
         'tanggal selesai' => 'received',
         'status' => 'status',
+        'status dokumen' => 'status',
         'jenis' => 'jenis',
         'jenis dokumen' => 'jenis',
         'badan usaha' => 'badan_usaha',
         'pic' => 'pic',
+        'diserahkan oleh' => 'pic',
+        'diproses oleh' => 'diproses_oleh',
         'catatan' => 'catatan',
         'keterangan' => 'catatan',
+        'keterangan pending' => 'catatan',
     ];
 
     private const STATUS_KEY = 'od-report:sheet-import:';
@@ -131,6 +138,14 @@ class OdSheetImport
         $gid = preg_match('~[#?&]gid=(\d+)~', (string) $link, $match) ? $match[1] : null;
 
         return [OdSheetSync::parseSpreadsheetId($link), $gid];
+    }
+
+    /** @return array{0: string, 1: ?string}|null  ID spreadsheet dan tab sheet Approval Document yang terhubung */
+    public static function approvalSheet(): ?array
+    {
+        [$spreadsheetId, $gid] = self::parseLink(OdSetting::value(OdSetting::IMPORT_APPROVAL_LINK));
+
+        return $spreadsheetId ? [$spreadsheetId, $gid] : null;
     }
 
     public static function linkSetting(string $type): string
@@ -461,7 +476,7 @@ class OdSheetImport
         $prepared = [];
 
         foreach ($documents as $item) {
-            $submitted = self::parseDate($item['submitted']) ?? $previousDate;
+            $submitted = self::parseDate($item['submitted']) ?? self::parseDate($item['received']) ?? $previousDate;
             if (! $submitted) {
                 $result['skipped']++;
                 $result['errors'][] = "Baris {$item['line']}: tanggal kosong, dilewati.";
@@ -472,19 +487,24 @@ class OdSheetImport
 
             $status = self::documentStatus($item['status'], $statuses);
             $done = $status->isDone();
-            $pic = self::matchMember($item['pic'], $members) ?? $by;
 
             $values = [
                 'title' => Str::limit($item['title'], 247),
                 'jenis' => self::jenis($item['jenis'], $item['title'], $codes),
                 'badan_usaha' => Str::limit(self::badanUsaha($item['badan_usaha'], $item['title']), 117),
                 'od_document_status_id' => $status->getKey(),
-                'pic_user_id' => $pic->getKey(),
                 'catatan' => self::limitOrNull($item['catatan']),
                 'submitted_at' => $submitted->toDateString(),
                 'received_at' => $done ? self::parseDate($item['received'])?->toDateString() : null,
                 'month' => $submitted->format('Y-m'),
             ];
+            // Hanya bila terisi: sheet tanpa isinya tidak mengosongkan isian di aplikasi.
+            if ($pic = self::matchMember($item['pic'], $members)) {
+                $values['pic_user_id'] = $pic->getKey();
+            }
+            if ($item['diproses_oleh'] !== '') {
+                $values['diproses_oleh'] = Str::limit($item['diproses_oleh'], 97);
+            }
 
             $base = sha1(Str::lower(preg_replace('/\s+/', ' ', $item['title'])));
             $occurrence[$base] = ($occurrence[$base] ?? 0) + 1;
@@ -492,9 +512,10 @@ class OdSheetImport
         }
 
         $existing = OdDocument::withTrashed()->whereIn('import_key', array_keys($prepared))->get()->keyBy('import_key');
+        $typed = $this->typedDocuments($prepared, $existing);
 
         foreach ($prepared as $key => $row) {
-            $document = $existing->get($key);
+            $document = $existing->get($key) ?? $typed[$key] ?? null;
             // Dokumen impor yang sudah dihapus di aplikasi tidak dihidupkan lagi.
             if ($document?->import_hash === $row['hash'] || $document?->trashed()) {
                 $result['unchanged']++;
@@ -502,14 +523,14 @@ class OdSheetImport
                 continue;
             }
 
-            $document ??= new OdDocument(['import_key' => $key]);
+            $document ??= new OdDocument(['pic_user_id' => $by->getKey()]);
             $isNew = ! $document->exists;
-            $values = $row['values'];
+            $values = $isNew ? $row['values'] : self::withoutTypedValues($document, $row);
             // Sheet tanpa kolom tanggal selesai: tanggal selesai yang sudah tercatat di aplikasi dipertahankan.
             if ($row['done'] && $values['received_at'] === null) {
                 $values['received_at'] = $document->received_at?->toDateString();
             }
-            $document->fill([...$values, 'import_hash' => $row['hash']])->save();
+            $document->fill([...$values, 'import_key' => $key, 'import_hash' => $row['hash']])->save();
 
             $result[$isNew ? 'created' : 'updated']++;
         }
@@ -518,10 +539,57 @@ class OdSheetImport
     }
 
     /**
+     * Dokumen di aplikasi yang sama dengan baris baru dari sheet.
+     *
+     * @param  array<string, array{values: array<string, mixed>, done: bool, hash: string}>  $prepared
+     * @param  Collection<string, OdDocument>  $existing
+     * @return array<string, OdDocument>
+     */
+    private function typedDocuments(array $prepared, Collection $existing): array
+    {
+        $new = array_map(fn (array $row) => $row['values'], array_diff_key($prepared, $existing->all()));
+        if ($new === []) {
+            return [];
+        }
+
+        $documents = OdDocument::query()->manual()->with('status')->get()
+            ->reject(fn (OdDocument $d) => $d->import_key !== null && isset($prepared[$d->import_key]));
+
+        return (new OdDocumentMatcher($documents))->match($new);
+    }
+
+    /**
+     * Isi sheet untuk dokumen yang sudah ada. Dokumen yang baru dikenali, atau yang judulnya berbeda dari sheet, diketik
+     * di aplikasi (lengkap dengan nomor dokumennya), jadi judul, jenis, dan badan usahanya dipertahankan, begitu juga
+     * catatan dan rilis yang di sheet belum tercatat.
+     *
+     * @param  array{values: array<string, mixed>, done: bool, hash: string}  $row
+     * @return array<string, mixed>
+     */
+    private static function withoutTypedValues(OdDocument $document, array $row): array
+    {
+        $values = $row['values'];
+        $plain = fn (string $title) => Str::lower(Str::squish($title));
+        if ($document->import_key !== null && $plain($document->title) === $plain($values['title'])) {
+            return $values;
+        }
+
+        unset($values['title'], $values['jenis'], $values['badan_usaha']);
+        if ($values['catatan'] === null) {
+            unset($values['catatan']);
+        }
+        if (! $row['done'] && $document->status->isDone()) {
+            unset($values['od_document_status_id'], $values['received_at']);
+        }
+
+        return $values;
+    }
+
+    /**
      * Baris dokumen dari tab daftar dokumen; null bila kolom judul dokumen tidak ditemukan.
      *
      * @param  list<list<string>>  $rows
-     * @return list<array{title: string, submitted: string, received: string, status: string, jenis: string, badan_usaha: string, pic: string, catatan: string, line: int}>|null
+     * @return list<array{title: string, submitted: string, received: string, status: string, jenis: string, badan_usaha: string, pic: string, diproses_oleh: string, catatan: string, line: int}>|null
      */
     public static function documentItems(array $rows): ?array
     {
@@ -541,7 +609,7 @@ class OdSheetImport
 
         $items = [];
         foreach (array_slice($rows, $start, null, true) as $index => $row) {
-            $item = ['title' => '', 'submitted' => '', 'received' => '', 'status' => '', 'jenis' => '', 'badan_usaha' => '', 'pic' => '', 'catatan' => '', 'line' => $index + 1];
+            $item = ['title' => '', 'submitted' => '', 'received' => '', 'status' => '', 'jenis' => '', 'badan_usaha' => '', 'pic' => '', 'diproses_oleh' => '', 'catatan' => '', 'line' => $index + 1];
             $notes = [];
 
             foreach ($row as $column => $cell) {

@@ -83,6 +83,20 @@ class OdDocumentTest extends TestCase
             ->assertSeeInOrder(['SOP Bercatatan', 'Menunggu tanda tangan direksi']);
     }
 
+    public function test_who_processed_a_memo_is_recorded_from_the_form(): void
+    {
+        $staff = $this->member(Role::OD_STAFF, 'STAFF OD');
+        $memo = ['title' => 'Memo Dinas', 'jenis' => 'MEMO', 'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN)->id];
+
+        $this->actingAs($staff)->post(route('od-report.documents.store'), [...$memo, 'diproses_oleh' => 'Ibu Contoh'])->assertSessionHasNoErrors();
+        $document = OdDocument::sole();
+        $this->assertSame('Ibu Contoh', $document->diproses_oleh);
+
+        $this->actingAs($staff)->get(route('od-report.documents.edit', $document))->assertOk()->assertSee('value="Ibu Contoh"', false);
+        $this->actingAs($staff)->put(route('od-report.documents.update', $document), [...$memo, 'diproses_oleh' => 'Bapak Contoh'])->assertSessionHasNoErrors();
+        $this->assertSame('Bapak Contoh', $document->fresh()->diproses_oleh);
+    }
+
     public function test_approval_has_no_pic_and_new_document_belongs_to_whoever_adds_it(): void
     {
         $staff = $this->member(Role::OD_STAFF, 'STAFF IK');

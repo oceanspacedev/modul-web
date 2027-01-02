@@ -117,7 +117,7 @@ class UserGuide
             ['id' => 'dokumen-builder', 'group' => 'dokumen', 'label' => 'Dokumen Builder', 'icon' => 'fas fa-magic', 'keywords' => 'susun dokumen ai word pdf jobdesk job description',
                 'tip' => 'Jobdesk: unggah poin mentah, AI memilahnya, lalu rapikan langsung di kertas A4 sebelum unduh Word atau PDF.', 'videos' => ['builder']],
             ['id' => 'approval-dokumen', 'group' => 'dokumen', 'label' => 'Approval Dokumen', 'icon' => 'fas fa-file-signature', 'keywords' => 'status release dokumen od achievement tahunan setahun excel',
-                'tip' => 'Status Release butuh file dokumen final. <b>Ekspor Achievement Tahunan</b> berisi Januari–Desember.', 'videos' => ['approval-dokumen']],
+                'tip' => 'Status Release butuh file dokumen final. <b>Ekspor Achievement Tahunan</b> berisi satu tab per jenis dokumen.', 'videos' => ['approval-dokumen']],
             ['id' => 'daily-report', 'group' => 'report', 'label' => 'Daily Report', 'icon' => 'fas fa-edit', 'keywords' => 'laporan harian aktivitas od',
                 'tip' => 'Klik <b>Simpan Laporan</b> setelah aktivitas hari itu selesai.', 'videos' => ['daily-report']],
             ['id' => 'weekly-report', 'group' => 'report', 'label' => 'Weekly Report', 'icon' => 'fas fa-calendar-week', 'keywords' => 'laporan mingguan od excel',

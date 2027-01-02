@@ -11,17 +11,21 @@ use App\Models\DocumentRequest;
 use App\Models\OdActivity;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
+use App\Models\OdSetting;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\BackgroundTaskFinished;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Tests\TestCase;
 
@@ -64,6 +68,14 @@ class OdReportExportTest extends TestCase
         OdDocument::create([
             'title' => $title, 'jenis' => $jenis, 'badan_usaha' => 'PT SMI', 'pic_user_id' => $pic->id, 'submitted_at' => today(), 'month' => $month,
             'od_document_status_id' => OdDocumentStatus::firstOfType($statusType)->id,
+        ]);
+    }
+
+    private function yearDocument(string $title, string $jenis, string $submitted, array $attributes = [], string $status = OdDocumentStatus::TYPE_OPEN): void
+    {
+        OdDocument::create([
+            'title' => $title, 'jenis' => $jenis, 'badan_usaha' => 'PT SMI', 'pic_user_id' => $this->staff->id, 'submitted_at' => $submitted,
+            'month' => substr($submitted, 0, 7), 'od_document_status_id' => OdDocumentStatus::firstOfType($status)->id, ...$attributes,
         ]);
     }
 
@@ -139,68 +151,147 @@ class OdReportExportTest extends TestCase
         $this->assertNull($sheet->getCell('C3')->getValue());
     }
 
-    public function test_yearly_achievement_export_has_one_tab_per_month_from_january_to_december(): void
+    public function test_yearly_achievement_export_follows_the_team_list_with_one_tab_per_document_type(): void
     {
-        $this->document($this->staff, 'JD Januari', 'JD', month: '2026-01');
-        $this->document($this->leader, 'SOP Januari', 'SOP', OdDocumentStatus::TYPE_DONE, '2026-01');
-        $this->document($this->staff, 'IK Desember', 'IK', month: '2026-12');
-        $this->document($this->staff, 'SOP Tahun Lalu', 'SOP', month: '2025-12');
-        $this->document($this->staff, 'SOP Tahun Depan', 'SOP', month: '2027-01');
+        $this->yearDocument('SOP Kedua', 'SOP', '2026-03-09', ['badan_usaha' => '-']);
+        $this->yearDocument('SOP Pertama', 'SOP', '2026-01-06', ['received_at' => '2026-01-24', 'catatan' => 'esign'], OdDocumentStatus::TYPE_DONE);
+        $this->yearDocument('SE Libur', 'SE', '2026-02-02', ['diproses_oleh' => 'Ibu Contoh'], OdDocumentStatus::TYPE_DONE);
+        $this->yearDocument('Memo Dinas', 'MEMO', '2026-12-31', ['catatan' => 'Menunggu revisi']);
+        $this->yearDocument('Berita Acara', 'Dokumen Lainnya', '2026-05-05');
+        $this->yearDocument('JD Admin', 'JD', '2026-07-01');
+        $this->yearDocument('SOP Batal', 'SOP', '2026-04-01', status: OdDocumentStatus::TYPE_CANCEL);
+        // Tahun mengikuti tanggal penyerahan, bukan bulan di Monthly Report.
+        $this->yearDocument('SOP Tahun Lalu', 'SOP', '2025-12-31', ['month' => '2026-01']);
+        $this->yearDocument('SOP Tahun Depan', 'SOP', '2027-01-01', ['month' => '2026-12']);
 
-        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly', 'bulan' => '2026-11'])->assertSessionHas('info');
+        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly', 'tahun' => '2026'])->assertSessionHas('info');
 
         $file = $this->leader->notifications()->sole()->data;
-        $this->assertSame('ACHIEVEMENT BUSDEV 2026.xlsx', $file['download_name']);
+        $this->assertSame('Data Dokumen Rilis 2026 (SOP, SE, MI, IK dan JD).xlsx', $file['download_name']);
 
         $workbook = IOFactory::load(Storage::disk('local')->path($file['download_path']));
-        $this->assertSame(
-            ["JAN'2026", "FEB'2026", "MAR'2026", "APRIL'2026", "MEI'2026", "JUN'2026", "JUL'2026", "AGT'2026", "SEP'2026", "OKT'2026", "NOV'2026", "DES'2026"],
-            $workbook->getSheetNames(),
-        );
-        $header = ['NO', 'POSISI', 'ACHIEVEMENT', 'BADAN USAHA', 'Keterangan'];
-        $rows = fn (int $sheet) => $workbook->getSheet($sheet)->toArray(null, false, false);
-        $this->assertSame([
+        $this->assertSame(['Data SOP', 'Data SE & MEMO', 'Data IK', 'Data Job Desk'], $workbook->getSheetNames());
+        $rows = fn (string $tab, string $from) => $workbook->getSheetByName($tab)->rangeToArray($from.':'.$workbook->getSheetByName($tab)->getHighestDataColumn().$workbook->getSheetByName($tab)->getHighestDataRow(), null, false, false);
+        $date = fn (string $date) => (int) Date::PHPToExcel($date);
+
+        $header = [null, 'Judul', 'Jenis', 'Badan Usaha', 'Status', 'PIC', 'Tanggal Penyerahan', 'Tanggal Diterima', 'Keterangan'];
+        $this->assertEquals([
             $header,
-            [1, 'Organization Development Leader', 'SOP Januari', 'PT SMI', 'Release'],
-            [1, 'Organization Development Staff', 'JD Januari', 'PT SMI', 'Proses Approval'],
-        ], $rows(0));
-        foreach (range(1, 10) as $emptyMonth) {
-            $this->assertSame([$header], $rows($emptyMonth));
-        }
-        $this->assertSame([$header, [1, 'Organization Development Staff', 'IK Desember', 'PT SMI', 'Proses Approval']], $rows(11));
+            [1, 'SOP Pertama', 'SOP', 'PT SMI', 'Released', 'STAFF OD', $date('2026-01-06'), $date('2026-01-24'), 'esign'],
+            [2, 'SOP Kedua', 'SOP', null, 'Approval', 'STAFF OD', $date('2026-03-09'), null, null],
+        ], $rows('Data SOP', 'A2'));
+        $this->assertEquals([
+            ['NO', 'Tanggal Penyerahan', 'Diserahkan Oleh', 'Diproses Oleh', 'Badan Usaha', 'Nama Dokumen', 'Status Dokumen', 'Keterangan Pending'],
+            [1, $date('2026-02-02'), 'STAFF OD', 'Ibu Contoh', 'PT SMI', 'SE Libur', 'Released', null],
+            [2, $date('2026-05-05'), 'STAFF OD', null, 'PT SMI', 'Berita Acara', 'Pending', null],
+            [3, $date('2026-12-31'), 'STAFF OD', null, 'PT SMI', 'Memo Dinas', 'Pending', 'Menunggu revisi'],
+        ], $rows('Data SE & MEMO', 'A1'));
+        $this->assertSame([$header], $rows('Data IK', 'A2'));
+        $this->assertSame('JD Admin', $workbook->getSheetByName('Data Job Desk')->getCell('B3')->getValue());
+
+        // Tanggal bisa diurutkan dan difilter Excel; PIC disembunyikan seperti di file tim.
+        $sop = $workbook->getSheetByName('Data SOP');
+        $this->assertTrue(Date::isDateTime($sop->getCell('G3')));
+        $this->assertFalse($sop->getColumnDimension('F')->getVisible());
     }
 
     public function test_yearly_achievement_export_gives_staff_only_their_own_documents(): void
     {
-        $this->document($this->leader, 'SOP Leader', 'SOP', month: '2026-03');
-        $this->document($this->staff, 'IK Staff', 'IK', month: '2026-03');
+        $this->yearDocument('IK Leader', 'IK', '2026-03-02', ['pic_user_id' => $this->leader->id]);
+        $this->yearDocument('IK Staff', 'IK', '2026-03-02');
 
-        $march = (new OdAchievementYearExport($this->staff, '2026'))->sheets()[2];
-        $this->assertSame(['ACHIEVEMENT', 'IK Staff'], array_column($march->array(), 2));
+        $ik = (new OdAchievementYearExport($this->staff, '2026'))->sheets()[2];
+        $this->assertSame(['Judul', 'IK Staff'], array_column($ik->array(), 1));
     }
 
     public function test_yearly_export_is_offered_on_approval_dokumen_for_each_year_with_documents(): void
     {
-        $this->document($this->staff, 'IK 2025', 'IK', month: '2025-03');
-        $this->document($this->staff, 'IK Januari', 'IK', month: '2026-01');
-        $this->document($this->staff, 'IK Mei', 'IK', month: '2026-05');
-        $this->document($this->leader, 'SOP 2024', 'SOP', month: '2024-07');
+        $this->yearDocument('IK 2025', 'IK', '2025-03-03');
+        $this->yearDocument('IK Januari', 'IK', '2026-01-05');
+        $this->yearDocument('IK Mei', 'IK', '2026-05-04');
+        $this->yearDocument('SOP 2024', 'SOP', '2024-07-01', ['pic_user_id' => $this->leader->id]);
 
         $years = function (User $user): array {
             $html = $this->actingAs($user)->get(route('od-report.documents.index'))->assertOk()->getContent();
-            preg_match_all('/name="bulan" value="([^"]+)"/', $html, $matches);
+            preg_match_all('/name="tahun" value="([^"]+)"/', $html, $matches);
 
             return $matches[1];
         };
-        $this->assertSame(['2026-01', '2025-01', '2024-01'], $years($this->leader));
-        $this->assertSame(['2026-01', '2025-01'], $years($this->staff));
+        $this->assertSame(['2026', '2025', '2024'], $years($this->leader));
+        $this->assertSame(['2026', '2025'], $years($this->staff));
 
-        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly', 'bulan' => '2025-01'])->assertSessionHas('info');
-        $this->assertSame('ACHIEVEMENT BUSDEV 2025.xlsx', $this->leader->notifications()->sole()->data['download_name']);
+        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly', 'tahun' => '2025'])->assertSessionHas('info');
+        $this->assertSame('Data Dokumen Rilis 2025 (SOP, SE, MI, IK dan JD).xlsx', $this->leader->notifications()->sole()->data['download_name']);
 
         // Monthly Report tinggal ekspor bulan yang dipilih.
         $this->actingAs($this->leader)->get(route('od-report.monthly'))->assertOk()
             ->assertSee('Ekspor Achievement')->assertDontSee('value="yearly"', false)->assertDontSee('Ekspor Achievement Tahunan');
+    }
+
+    /** Menghubungkan sheet Approval Document; $csv null = sheet tidak bisa dibaca. */
+    private function connectApprovalSheet(?string $csv): void
+    {
+        OdSetting::put([OdSetting::IMPORT_APPROVAL_LINK => 'https://docs.google.com/spreadsheets/d/'.str_repeat('a', 44).'/edit?gid=7#gid=7']);
+        Http::fake(['docs.google.com/*' => $csv === null
+            ? Http::response('<html>Login</html>', 200, ['Content-Type' => 'text/html'])
+            : Http::response($csv, 200, ['Content-Type' => 'text/csv; charset=utf-8'])]);
+    }
+
+    /** @return array{0: array<string, mixed>, 1: list<string>} notifikasi dan judul di tab SOP */
+    private function exportYear(User $user, string $year): array
+    {
+        $this->actingAs($user)->post(route('od-report.export'), ['type' => 'yearly', 'tahun' => $year])->assertSessionHas('info');
+        $data = $user->notifications()->sole()->data;
+        $sheet = IOFactory::load(Storage::disk('local')->path($data['download_path']))->getSheetByName('Data SOP');
+
+        return [$data, array_slice(array_column($sheet->toArray(), 1), 2)];
+    }
+
+    public function test_yearly_export_takes_the_latest_documents_from_the_approval_document_sheet(): void
+    {
+        $this->connectApprovalSheet("No,Judul,Jenis,Badan Usaha,Status,PIC,Tanggal Penyerahan,Tanggal Diterima,Keterangan\n"
+            ."1,Baru Di Sheet,SOP,PT SMI,Released,,05/01/2026,07/01/2026,\n"
+            ."2,Tahun Lalu,SOP,PT SMI,Released,,05/01/2025,07/01/2025,\n");
+        $this->yearDocument('SOP Diketik', 'SOP', '2026-02-02');
+
+        $this->actingAs($this->leader)->get(route('od-report.documents.index'))->assertSee('Data terbaru diambil dulu dari sheet Approval Document.');
+        [$data, $titles] = $this->exportYear($this->leader, '2026');
+
+        $this->assertSame(['Baru Di Sheet', 'SOP Diketik'], $titles);
+        $this->assertSame(BackgroundTaskFinished::STATUS_SUCCESS, $data['status']);
+        $this->assertStringContainsString('2 dokumen baru, 0 diperbarui', $data['message']);
+
+        // Ekspor berikutnya tidak mencatat dokumen dua kali.
+        $this->leader->notifications()->delete();
+        [$data, $titles] = $this->exportYear($this->leader, '2026');
+        $this->assertSame(['Baru Di Sheet', 'SOP Diketik'], $titles);
+        $this->assertStringContainsString('sudah sama dengan sheet Approval Document', $data['message']);
+    }
+
+    public function test_yearly_export_still_works_when_the_sheet_cannot_be_read(): void
+    {
+        $this->connectApprovalSheet(null);
+        $this->yearDocument('SOP Diketik', 'SOP', '2026-02-02');
+
+        [$data, $titles] = $this->exportYear($this->leader, '2026');
+
+        $this->assertSame(['SOP Diketik'], $titles);
+        $this->assertSame(BackgroundTaskFinished::STATUS_PARTIAL, $data['status']);
+        $this->assertStringContainsString('tidak bisa dibaca', $data['message']);
+    }
+
+    public function test_yearly_export_of_staff_does_not_import_the_sheet(): void
+    {
+        $this->connectApprovalSheet("Judul,Jenis,Tanggal Penyerahan\nBaru Di Sheet,SOP,05/01/2026\n");
+        $this->yearDocument('SOP Diketik', 'SOP', '2026-02-02');
+
+        $this->assertSame(['SOP Diketik'], $this->exportYear($this->staff, '2026')[1]);
+        Http::assertNothingSent();
+    }
+
+    public function test_yearly_export_needs_a_year(): void
+    {
+        $this->actingAs($this->leader)->post(route('od-report.export'), ['type' => 'yearly'])->assertSessionHasErrors('tahun');
     }
 
     public function test_yearly_export_is_not_offered_without_documents(): void
