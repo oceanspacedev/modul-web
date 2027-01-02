@@ -12,6 +12,22 @@
     <div class="container-fluid">
         <x-page-header title="Approval Dokumen" :subtitle="$isLeader ? 'Dokumen yang dicatat manual oleh tim OD (pengajuan karyawan ada di Permintaan Masuk)' : 'Dokumen yang Anda catat manual (pengajuan karyawan ada di Permintaan Masuk)'" eyebrow="Dokumen">
             <x-slot:actions>
+                @if ($years->isNotEmpty())
+                    <form action="{{ route('od-report.export') }}" method="POST" class="dropdown m-0">
+                        @csrf
+                        <input type="hidden" name="type" value="yearly">
+                        <button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <i class="fas fa-file-excel"></i> Ekspor Achievement Tahunan
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-right">
+                            <h6 class="dropdown-header">Satu file, tab Januari–Desember</h6>
+                            @foreach ($years as $year)
+                                {{-- Ekspor setahun memakai tahun dari bulan yang dikirim. --}}
+                                <button type="submit" name="bulan" value="{{ $year }}-01" class="dropdown-item">Tahun {{ $year }}</button>
+                            @endforeach
+                        </div>
+                    </form>
+                @endif
                 <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addDocumentModal">
                     <i class="fas fa-plus"></i> Tambah Dokumen
                 </button>

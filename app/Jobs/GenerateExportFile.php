@@ -187,7 +187,7 @@ class GenerateExportFile extends BackgroundTask
                 'Export Weekly Report selesai',
             ],
             self::OD_ACHIEVEMENT => [new OdAchievementExport($viewer, $month, $memberId), 'ACHIEVEMENT BUSDEV '.mb_strtoupper($label).'.xlsx', 'Export Achievement selesai'],
-            self::OD_ACHIEVEMENT_YEAR => [new OdAchievementYearExport($viewer, $year, $memberId), "ACHIEVEMENT BUSDEV {$year}.xlsx", "Export Achievement setahun {$year} selesai"],
+            self::OD_ACHIEVEMENT_YEAR => [new OdAchievementYearExport($viewer, $year), "ACHIEVEMENT BUSDEV {$year}.xlsx", "Export Achievement setahun {$year} selesai"],
             default => [new DocumentRequestExport($viewer), 'permintaan_dokumen_'.date('Ymd_His').'.xlsx', 'Export Permintaan Dokumen selesai'],
         };
     }
