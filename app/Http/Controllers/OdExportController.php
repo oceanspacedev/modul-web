@@ -30,6 +30,7 @@ class OdExportController extends Controller
         $rules = [
             'type' => ['required', Rule::in(array_keys(self::TYPES))],
             'bulan' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'tahun' => ['required_if:type,yearly', 'date_format:Y'],
             'minggu' => ['nullable', 'date_format:Y-m-d'],
             'status' => ['nullable', Rule::in(OdActivity::RESULTS)],
             'search' => ['nullable', 'string'],
@@ -46,6 +47,7 @@ class OdExportController extends Controller
         GenerateExportFile::dispatch($request->user()->getKey(), self::TYPES[$data['type']], null, array_filter([
             // Default bulan = bulan minggu laporan, sama dengan default layar Weekly/Monthly.
             'month' => $data['bulan'] ?? OdWeek::of(today())->month(),
+            'year' => $data['tahun'] ?? null,
             'week' => $data['minggu'] ?? null,
             'status' => $data['status'] ?? null,
             'search' => $data['search'] ?? null,

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\OdActivity;
 use App\Models\OdDocument;
+use App\Models\OdDocumentStatus;
 use App\Models\OdSetting;
 use App\Models\Position;
 use App\Models\Role;
@@ -238,6 +239,109 @@ class OdSheetImportTest extends TestCase
         $this->assertSame(3, OdDocument::count());
         $this->assertSame(4, OdDocument::withTrashed()->count());
         $this->assertStringContainsString('0 dokumen baru', app(OdSheetImport::class)->status('approval')['message']);
+    }
+
+    public function test_se_and_memo_list_of_the_team_can_be_imported_with_who_processed_it(): void
+    {
+        $leader = $this->leader();
+        $sekretaris = $this->staff('SINTA CONTOH');
+        $link = ['link' => self::LINK];
+        $this->export = self::csv([
+            ['NO', 'Tanggal Penyerahan', 'Diserahkan Oleh', 'Diproses Oleh', 'Badan Usaha', 'Nama Dokumen', 'Status Dokumen', 'Keterangan Pending'],
+            ['1', '07/01/2025', 'Sinta', 'Ibu Contoh', 'CV CS', 'SE KETENTUAN LIBUR', 'Released', ''],
+            ['2', '08/01/2025', 'Sinta', '', 'CV CS', 'MEMO INTERNAL DINAS', 'Pending', 'Menunggu revisi'],
+            ['3', '09/01/2025', 'Sinta', 'Ibu Contoh', 'CV CS', 'SE BATAL', 'Tidak Lanjut Diproses', ''],
+        ]);
+        $this->actingAs($leader)->put(route('od-report.settings.sheet-import', 'approval'), $link)->assertSessionHas('success');
+
+        $documents = OdDocument::with('status')->orderBy('id')->get();
+        $this->assertSame(['Release', 'On Progress', 'Cancel'], $documents->pluck('status.name')->all());
+        $this->assertSame(['Ibu Contoh', null, 'Ibu Contoh'], $documents->pluck('diproses_oleh')->all());
+        $this->assertSame([null, 'Menunggu revisi', null], $documents->pluck('catatan')->all());
+        $this->assertSame([$sekretaris->id], $documents->pluck('pic_user_id')->unique()->all());
+
+        // Daftar lain tanpa kolom Diproses Oleh memperbarui dokumennya tanpa mengosongkan nama itu.
+        $this->export = self::csv([['Tanggal', 'Judul', 'Status'], ['10/01/2025', 'SE KETENTUAN LIBUR', 'Released']]);
+        $this->actingAs($leader)->put(route('od-report.settings.sheet-import', 'approval'), $link);
+
+        $document = $documents[0]->fresh();
+        $this->assertSame('2025-01-10', $document->submitted_at->toDateString());
+        $this->assertSame('Ibu Contoh', $document->diproses_oleh);
+    }
+
+    private function typed(User $pic, string $title, string $jenis, string $submitted, array $attributes = []): OdDocument
+    {
+        return OdDocument::create([
+            'title' => $title, 'jenis' => $jenis, 'badan_usaha' => 'PT SMI', 'pic_user_id' => $pic->id, 'submitted_at' => $submitted,
+            'month' => substr($submitted, 0, 7), 'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_OPEN)->id, ...$attributes,
+        ]);
+    }
+
+    /** @param list<list<string>> $rows */
+    private function importApproval(User $leader, array $rows): void
+    {
+        $this->export = self::csv([['No', 'Judul', 'Jenis', 'Badan Usaha', 'Status', 'PIC', 'Tanggal Penyerahan', 'Tanggal Diterima', 'Keterangan'], ...$rows]);
+        $this->actingAs($leader)->put(route('od-report.settings.sheet-import', 'approval'), ['link' => self::LINK])->assertSessionHas('success');
+    }
+
+    public function test_documents_typed_in_the_app_are_recognised_in_the_sheet_instead_of_recorded_twice(): void
+    {
+        $leader = $this->leader();
+        $staff = $this->staff();
+        $ik = $this->typed($staff, 'SMI-001-IK-GA-INSTRUKSI KERJA PROSES CONTOH [PT SMI]', 'IK', '2026-01-10', ['catatan' => 'Catatan aplikasi']);
+        $released = $this->typed($staff, 'SOP Sudah Rilis', 'SOP', '2026-01-12', [
+            'od_document_status_id' => OdDocumentStatus::firstOfType(OdDocumentStatus::TYPE_DONE)->id, 'received_at' => '2026-01-20',
+        ]);
+        $company = $this->typed($staff, 'JD Admin Contoh', 'JD', '2026-01-14');
+
+        $rows = [
+            ['1', 'IK Proses Contoh', 'IK', 'PT SMI', 'Released', '', '08/01/2026', '15/01/2026', ''],
+            ['2', 'Sudah Rilis', 'SOP', 'PT SMI', 'Approval', '', '12/01/2026', '', ''],
+            ['3', 'Admin Contoh', 'JD', 'CV TOP', 'Approval', '', '14/01/2026', '', ''],
+        ];
+        $this->importApproval($leader, $rows);
+        $this->importApproval($leader, $rows);
+
+        $this->assertSame(3, OdDocument::count());
+        $ik = $ik->fresh('status');
+        $this->assertSame(
+            ['SMI-001-IK-GA-INSTRUKSI KERJA PROSES CONTOH [PT SMI]', 'Release', '2026-01-08', '2026-01-15', 'Catatan aplikasi', $staff->id],
+            [$ik->title, $ik->status->name, $ik->submitted_at->toDateString(), $ik->received_at->toDateString(), $ik->catatan, $ik->pic_user_id],
+        );
+        // Rilis yang dicatat di aplikasi tidak dibatalkan sheet yang belum diperbarui.
+        $this->assertTrue($released->fresh()->status->isDone());
+        $this->assertSame('2026-01-20', $released->fresh()->received_at->toDateString());
+        $this->assertSame('PT SMI', $company->fresh()->badan_usaha);
+    }
+
+    public function test_similar_documents_in_the_sheet_stay_separate(): void
+    {
+        $leader = $this->leader();
+        $this->typed($leader, 'SE Libur Contoh', 'SE', '2025-01-05');
+        $this->typed($leader, 'SOP Retur Rev 01', 'SOP', '2026-01-05');
+        $this->typed($leader, 'IK Proses Contoh', 'IK', '2026-01-05');
+
+        $this->importApproval($leader, [
+            ['1', 'SE Libur Contoh', 'SE', 'PT SMI', 'Approval', '', '05/01/2026', '', ''],
+            ['2', 'SOP Retur Rev 02', 'SOP', 'PT SMI', 'Approval', '', '05/01/2026', '', ''],
+            ['3', 'IK Proses Contoh', 'IK', 'PT SMI', 'Approval', '', '05/01/2026', '', ''],
+            ['4', 'IK Proses Contoh', 'IK', 'CV TOP', 'Approval', '', '05/01/2026', '', ''],
+        ]);
+
+        $this->assertSame(6, OdDocument::count());
+        $this->assertSame(2, OdDocument::where('title', 'SE Libur Contoh')->count());
+        $this->assertSame(['CV TOP', 'PT SMI'], OdDocument::where('title', 'IK Proses Contoh')->orderBy('badan_usaha')->pluck('badan_usaha')->all());
+    }
+
+    public function test_row_without_a_submission_date_uses_its_received_date(): void
+    {
+        $this->importApproval($this->leader(), [
+            ['1', 'SOP Pertama', 'SOP', 'PT SMI', 'Released', '', '05/03/2025', '', ''],
+            ['2', 'SOP Kedua', 'SOP', 'PT SMI', 'Released', '', '', '10/01/2026', ''],
+            ['3', 'SOP Ketiga', 'SOP', 'PT SMI', 'Released', '', '', '', ''],
+        ]);
+
+        $this->assertSame(['2025-03-05', '2026-01-10', '2026-01-10'], OdDocument::orderBy('id')->get()->map(fn ($d) => $d->submitted_at->toDateString())->all());
     }
 
     public function test_private_sheet_fails_with_a_clear_message(): void

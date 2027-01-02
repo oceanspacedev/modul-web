@@ -7,11 +7,13 @@ use App\Models\DocumentCategory;
 use App\Models\OdDocument;
 use App\Models\OdDocumentStatus;
 use App\Services\OdDocumentService;
+use App\Services\OdSheetImport;
 use App\Support\OdDocumentTable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -49,17 +51,18 @@ class OdDocumentController extends Controller
             'statuses' => $statuses,
             'categories' => $categories,
             'counts' => $table->statusCounts(),
-            // Pilihan Ekspor Achievement Tahunan: tahun yang punya dokumen, terbaru dulu.
+            // Pilihan Ekspor Achievement Tahunan: tahun penyerahan dokumen, terbaru dulu.
             'years' => OdDocument::query()->manual()->visibleTo($request->user())
-                ->distinct()->orderByDesc('month')->pluck('month')
-                ->map(fn (string $month) => substr($month, 0, 4))->unique()->values(),
+                ->distinct()->orderByDesc('submitted_at')->pluck('submitted_at')
+                ->map(fn (Carbon $date) => $date->year)->unique()->values(),
+            'sheetConnected' => OdSheetImport::approvalSheet() !== null,
         ]);
     }
 
     public function store(OdDocumentRequest $request): RedirectResponse
     {
         $user = $request->user();
-        $data = $request->safe()->only(['title', 'jenis', 'badan_usaha', 'catatan']);
+        $data = $request->safe()->only(['title', 'jenis', 'badan_usaha', 'diproses_oleh', 'catatan']);
         $status = OdDocumentStatus::findOrFail($request->validated('od_document_status_id'));
 
         $document = new OdDocument([
@@ -108,7 +111,7 @@ class OdDocumentController extends Controller
         }
         $this->authorizeEdit($request, $document);
 
-        $data = $request->safe()->only(['title', 'jenis', 'badan_usaha', 'catatan']);
+        $data = $request->safe()->only(['title', 'jenis', 'badan_usaha', 'diproses_oleh', 'catatan']);
         $document->fill([...$data, 'badan_usaha' => ($data['badan_usaha'] ?? null) ?: '-']);
 
         if ($request->hasFile('file')) {
